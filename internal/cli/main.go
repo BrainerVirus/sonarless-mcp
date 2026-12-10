@@ -90,7 +90,10 @@ func Main(buildVersion, buildCommit, buildDate string) {
 	// The update notice: a release check while the command runs, one line on
 	// stderr after it (see notice.go).
 	var notice *updateNotice
-	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) { notice = startNotice(cmd, os.Stderr) }
+	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) {
+		refreshSkillsBefore(cmd)
+		notice = startNotice(cmd, os.Stderr)
+	}
 
 	ran, err := root.ExecuteContextC(ctx)
 	notice.print()

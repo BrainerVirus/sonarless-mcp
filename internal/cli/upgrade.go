@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
@@ -28,9 +29,9 @@ import (
 // The upgrade's side effects outside the binary; tests replace them.
 var (
 	newUpgrader = defaultUpgrader
-	// refreshSkills rewrites the installed agent skill copies; it returns
-	// how many it changed.
-	refreshSkills = func() int { return clients.RefreshSkills(clients.DefaultEnv()) }
+	// refreshSkills brings the installed agent skill copies to this
+	// version when a sync is due; it returns what it did per copy.
+	refreshSkills = func() []clients.SyncResult { return clients.RefreshSkills(skillEnv()) }
 	// newSkillSync runs `skill sync` with the binary an upgrade just
 	// installed, so the skill copies take its version now.
 	newSkillSync = func(ctx context.Context, exe string) ([]byte, error) {
@@ -58,6 +59,22 @@ func defaultUpgrader(cfg *config.Config, log io.Writer) *update.Upgrader {
 		Lock:        func() (func(), error) { return sonar.LockFile(cfg.CacheDir, "update.lock") },
 		Log:         log,
 	}
+}
+
+// refreshSkillsBefore is the first-run fallback that keeps the skill copies
+// current after an upgrade the new binary did not sync (one run by an older
+// sonarless-mcp, a package manager or a manual copy): before any command it
+// silently runs the refresh, which does nothing unless a sync is due. The
+// skill commands manage the copies themselves; upgrade reports its own
+// refresh; version is the upgrade's smoke test of a binary not yet in place.
+func refreshSkillsBefore(cmd *cobra.Command) {
+	for c := cmd; c != nil; c = c.Parent() {
+		switch c.Name() {
+		case "skill", "upgrade", "version", "help", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
+			return
+		}
+	}
+	refreshSkills()
 }
 
 // autoUpdate starts the background run when one is due: once a day (release
@@ -189,35 +206,71 @@ func runUpgrade(ctx context.Context, u *update.Upgrader, out, errOut io.Writer, 
 }
 
 // refreshSkillsAfter brings the agent skill copies in line after an upgrade
-// run. When a newer binary was installed, the running (old) one would stamp
-// its own version, so the new binary's `skill sync` rewrites them instead;
-// a release without that command (0.9.0 and older) refreshes them when it
-// next runs. A downgrade leaves the copies alone (they are newer; the older
-// binary keeps them). Without an install, this binary's own refresh runs.
+// run and prints one line per copy, like `ytrack upgrade`. When a newer
+// binary was installed, the running (old) one would stamp its own version,
+// so the new binary's `skill sync` rewrites them instead; a release without
+// that command (0.9.0 and older) refreshes them on its first run. A
+// downgrade leaves the copies alone (they are newer; the older binary keeps
+// them). Without an install, this binary's own refresh runs.
 func refreshSkillsAfter(ctx context.Context, res *update.Result, out io.Writer, stamp string) {
 	switch {
 	case res == nil || !res.Updated:
-		if n := refreshSkills(); n > 0 {
-			fmt.Fprintf(out, "%srefreshed the sonarless-mcp skill in %d client(s)\n", stamp, n)
+		var rows [][3]string
+		for _, r := range refreshSkills() {
+			rows = append(rows, [3]string{r.Action, r.Path, r.Version})
 		}
+		printSkillRows(out, stamp, rows)
 	case !res.Newer:
 		// A downgrade: never rewrite copies with an older skill.
 	default:
 		b, err := newSkillSync(ctx, res.Path)
-		if err != nil {
+		rows := parseSkillSync(b)
+		printSkillRows(out, stamp, rows)
+		switch {
+		case err != nil && len(rows) == 0:
 			fmt.Fprintf(out, "%sthe agent skill copies take sonarless-mcp %s the next time it runs\n", stamp, res.Latest)
-			return
-		}
-		n := 0
-		for _, l := range strings.Split(string(b), "\n") {
-			if strings.HasPrefix(l, clients.SyncUpdated+"\t") {
-				n++
-			}
-		}
-		if n > 0 {
-			fmt.Fprintf(out, "%srefreshed the sonarless-mcp skill in %d copies to %s\n", stamp, n, res.Latest)
+		case err != nil:
+			fmt.Fprintf(out, "%ssome agent skill copies were not updated; `sonarless-mcp skill list` shows them\n", stamp)
 		}
 	}
+}
+
+// parseSkillSync reads `skill sync` output: action, skill directory and
+// version per line, tab-separated. Other lines are skipped.
+func parseSkillSync(b []byte) [][3]string {
+	var rows [][3]string
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Split(strings.TrimRight(l, "\r"), "\t"); len(f) == 3 {
+			rows = append(rows, [3]string{f[0], f[1], f[2]})
+		}
+	}
+	return rows
+}
+
+// printSkillRows prints skill sync rows aligned, the home directory as ~:
+//
+//	updated    ~/.claude/skills/sonarless-mcp    0.17.0
+func printSkillRows(out io.Writer, stamp string, rows [][3]string) {
+	if len(rows) == 0 {
+		return
+	}
+	home := skillEnv().Home
+	tw := tabwriter.NewWriter(out, 0, 4, 4, ' ', 0)
+	for _, r := range rows {
+		fmt.Fprintf(tw, "%s%s\t%s\t%s\n", stamp, r[0], tildePath(home, r[1]), r[2])
+	}
+	_ = tw.Flush()
+}
+
+// tildePath writes a path under home as ~/rest.
+func tildePath(home, p string) string {
+	if home == "" {
+		return p
+	}
+	if rel, err := filepath.Rel(home, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+		return filepath.Join("~", rel)
+	}
+	return p
 }
 
 // runBackground is `upgrade --background`, which autoUpdate starts: its

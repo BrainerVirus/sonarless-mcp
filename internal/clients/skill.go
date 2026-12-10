@@ -189,44 +189,51 @@ func (c Client) RemoveSkill(e Env) error {
 	return nil
 }
 
-// RefreshSkills keeps the skill copies sonarless-mcp installed at the
-// running version, so an upgrade never leaves an older skill behind, and
-// returns how many copies it rewrote. It is silent and best-effort.
+// RefreshSkills keeps the skill copies in the home directory at the running
+// version, so an upgrade never leaves an older skill behind, and returns
+// what it did per copy (nothing when no sync was due). It never prints and
+// is best-effort.
 //
-// While the registry file does not exist yet, it adopts the copies already
-// in the clients' skills directories. When this binary is a release newer
-// than the version the copies were last synced to, and no managed copy is
-// newer than it, it takes the registry lock without waiting and rewrites
-// every managed copy (SkillRegistry.Sync): a copy the user deleted is
-// forgotten, never re-created, a copy in a repository is left for
-// `sonarless-mcp skill install --dir`, and a copy a newer sonarless-mcp wrote
-// is never rewritten. Development builds write no copy, so two binaries on
-// PATH never undo each other.
-func RefreshSkills(e Env) int {
+// It adopts unrecorded copies in the home-level skills directories (see
+// OpenSkillRegistry). When this binary is a release, no managed copy is
+// newer than it, and it is newer than the version the copies were last
+// synced to or some managed copy is older than it, it takes the registry
+// lock without waiting and rewrites every managed copy
+// (SkillRegistry.Sync): a copy the user deleted is forgotten, never
+// re-created, a copy in a repository is left for
+// `sonarless-mcp skill install --dir`, and a copy a newer sonarless-mcp
+// wrote is never rewritten. Development builds write no copy, so two
+// binaries on PATH never undo each other.
+func RefreshSkills(e Env) []SyncResult {
 	reg, err := OpenSkillRegistry(e)
 	if err != nil {
-		return 0
+		return nil
 	}
 	if reg.Dirty() {
 		_ = reg.Save()
 	}
 	if !skillSyncDue(reg) {
-		return 0
+		return nil
 	}
 	unlock, ok := LockSkills(0)
 	if !ok {
-		return 0
+		return nil
 	}
 	defer unlock()
 	// Another sonarless-mcp may have synced between the first read and the lock.
 	if reg, err = OpenSkillRegistry(e); err != nil || !skillSyncDue(reg) {
-		return 0
+		return nil
 	}
 	before := reg.Clone()
 	results, _ := reg.Sync(Version)
 	if !reg.Equal(before) {
 		_ = reg.Save()
 	}
+	return results
+}
+
+// CountUpdated returns how many results rewrote a copy.
+func CountUpdated(results []SyncResult) int {
 	n := 0
 	for _, r := range results {
 		if r.Action == SyncUpdated {
@@ -237,20 +244,23 @@ func RefreshSkills(e Env) int {
 }
 
 // skillSyncDue reports whether this binary should rewrite the recorded
-// copies: it is a release, newer than the version they were last synced to,
-// and no managed copy is newer than it.
+// copies: it is a release, no managed copy is newer than it, and it is newer
+// than the version they were last synced to or a managed copy is stale (one
+// adopted after that sync, say).
 func skillSyncDue(reg *SkillRegistry) bool {
 	v := Version
 	if len(reg.Dirs) == 0 || !update.IsRelease(v) {
 		return false
 	}
-	if update.IsRelease(reg.Synced) && !update.Newer(v, reg.Synced) {
-		return false
-	}
+	stale := false
 	for _, c := range reg.Copies(v) {
-		if c.Managed && c.State == StateNewer {
+		switch {
+		case !c.Managed:
+		case c.State == StateNewer:
 			return false
+		case c.State == StateStale:
+			stale = true
 		}
 	}
-	return true
+	return stale || !update.IsRelease(reg.Synced) || update.Newer(v, reg.Synced)
 }

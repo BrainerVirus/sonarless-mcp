@@ -30,7 +30,8 @@ func skillCommand() *cobra.Command {
 agents (Claude Code, Cursor, opencode, Codex) how to use sonarless-mcp. The
 skill is built into this binary and stamped with its version. sonarless-mcp
 remembers where it installed the skill and rewrites the copies in your home
-directory when a newer sonarless-mcp first runs. These commands work offline.`,
+directory when it upgrades, or when a newer sonarless-mcp first runs. These
+commands work offline.`,
 		Args: cobra.NoArgs,
 	}
 	cmd.AddCommand(skillPrintCommand(), skillInstallCommand(), skillListCommand(), skillSyncCommand(), skillUninstallCommand())
@@ -181,8 +182,10 @@ your home directory, which sonarless-mcp rewrites when a newer release first
 runs (or now, with skill sync); manual for a copy in a repository (a git work
 tree), which changes only when you run skill install --dir there.
 
-The first run also records copies installed before sonarless-mcp kept a list,
-in the skills directories of Claude Code, Cursor, opencode and Codex.
+Every run also records sonarless-mcp copies it finds unrecorded in a home
+skills directory: ~/.agents/skills and those of Claude Code, Cursor, opencode
+and Codex (copies installed before sonarless-mcp kept a list, or by another
+tool such as npx skills add).
 
 JSON fields (--json), an array:
   dir      the skills directory, e.g. /home/me/.claude/skills
@@ -280,7 +283,9 @@ for skill install --dir.
 A copy a newer sonarless-mcp installed is kept (it is not downgraded);
 --force rewrites it at this version too.
 
-sonarless-mcp does this by itself the first time a newer release runs.
+sonarless-mcp does this by itself when it upgrades, and the first time a newer
+release runs. It first records copies it finds unrecorded in a home skills
+directory, such as ~/.agents/skills.
 
 Prints one line per recorded directory: the action (updated, kept, dropped,
 manual or failed), the skill directory and the version it holds. Exits 1
