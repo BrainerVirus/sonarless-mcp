@@ -103,7 +103,7 @@ var (
 	longOpaque     = regexp.MustCompile(`\b[A-Za-z0-9_-]{32,}\b`)
 	email          = regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b`)
 	ipv4           = regexp.MustCompile(`(^|[^0-9.])(\d{1,3}(?:\.\d{1,3}){3})($|[^0-9])`)
-	ipv6           = regexp.MustCompile(`(^|[^0-9A-Za-z:])([0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:%[A-Za-z0-9_.-]+)?)($|[^0-9A-Za-z:])`)
+	ipv6           = regexp.MustCompile(`(^|[^0-9A-Za-z:])([0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:(?:\.\d{1,3}){3})?(?:%[A-Za-z0-9_.-]+)?)($|[^0-9A-Za-z:])`) // a dotted tail: ::ffff:192.0.2.1
 	hasDigitLetter = func(s string) bool {
 		return strings.ContainsAny(s, "0123456789") && strings.ContainsAny(strings.ToLower(s), "abcdefghijklmnopqrstuvwxyz")
 	}
@@ -199,6 +199,9 @@ func (s *scrubber) Scrub(text string) string {
 		return fmt.Sprintf("\x00%d\x00", len(kept)-1)
 	})
 
+	// Before the hosts: an address whose domain is a numbered host goes
+	// whole, not as its local part plus <remote-N>.
+	text = email.ReplaceAllString(text, "<email>")
 	hosts := make([]string, 0, len(s.urls))
 	for h := range s.urls {
 		hosts = append(hosts, h)
@@ -207,7 +210,6 @@ func (s *scrubber) Scrub(text string) string {
 	for _, h := range hosts {
 		text = word(text, h, s.urls[h])
 	}
-	text = email.ReplaceAllString(text, "<email>")
 	text = scrubIPs(text, ipv6)
 	text = scrubIPs(text, ipv4)
 	for _, r := range s.projects {
