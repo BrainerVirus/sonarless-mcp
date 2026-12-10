@@ -141,7 +141,7 @@ func TestSyncProject(t *testing.T) {
 	defer rs.Close()
 	defer ls.Close()
 
-	rep, err := SyncProject(context.Background(), NewToken(rs.URL, "t"), NewAdmin(ls.URL, "admin", "admin"), "UI-Kit", "UI Kit", "work")
+	rep, err := SyncProject(context.Background(), NewToken(rs.URL, "t"), NewAdmin(ls.URL, "admin", "admin"), "UI-Kit", "UI-Kit", "UI Kit", "work")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestSyncProject(t *testing.T) {
 
 	// A second sync replaces conditions instead of duplicating them.
 	remote.gates["Strict"] = []condition{{ID: json.RawMessage(`"1"`), Metric: "coverage", Op: "LT", Error: "70"}}
-	if _, err := SyncProject(context.Background(), NewToken(rs.URL, "t"), NewAdmin(ls.URL, "admin", "admin"), "UI-Kit", "UI Kit", "work"); err != nil {
+	if _, err := SyncProject(context.Background(), NewToken(rs.URL, "t"), NewAdmin(ls.URL, "admin", "admin"), "UI-Kit", "UI-Kit", "UI Kit", "work"); err != nil {
 		t.Fatal(err)
 	}
 	if c := local.gates["work: Strict"]; len(c) != 1 || c[0].Error != "70" {
@@ -183,7 +183,7 @@ func TestSyncCopiesBuiltInAcrossVersions(t *testing.T) {
 	rs, ls := httptest.NewServer(remote.handler(t)), httptest.NewServer(local.handler(t))
 	defer rs.Close()
 	defer ls.Close()
-	rep, err := SyncProject(context.Background(), NewToken(rs.URL, "t"), NewAdmin(ls.URL, "a", "a"), "p", "p", "work")
+	rep, err := SyncProject(context.Background(), NewToken(rs.URL, "t"), NewAdmin(ls.URL, "a", "a"), "p", "p", "p", "work")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestSyncContinuesPastFailures(t *testing.T) {
 	defer rs.Close()
 	defer ls.Close()
 
-	rep, err := SyncProject(context.Background(), NewToken(rs.URL, "t"), NewAdmin(ls.URL, "a", "a"), "p", "p", "work")
+	rep, err := SyncProject(context.Background(), NewToken(rs.URL, "t"), NewAdmin(ls.URL, "a", "a"), "p", "p", "p", "work")
 	if err != nil || rep == nil {
 		t.Fatalf("rep=%v err=%v", rep, err)
 	}
@@ -233,5 +233,26 @@ func TestSyncContinuesPastFailures(t *testing.T) {
 	}
 	if len(rep.ProfilesSkip) != 2 || !strings.Contains(strings.Join(rep.ProfilesSkip, "|"), "cobol: language not available") {
 		t.Errorf("skips = %v", rep.ProfilesSkip)
+	}
+}
+
+// Given a remote that knows the project under another key, when it is synced,
+// then the remote is read with its key and the local project gets the copies.
+func TestSyncUsesTheRemoteKeyThereAndTheLocalKeyHere(t *testing.T) {
+	remote, local := newFake("26.6"), newFake("26.6")
+	remote.gates["Strict"] = []condition{{ID: json.RawMessage(`"1"`), Metric: "coverage", Op: "LT", Error: "80"}}
+	remote.selected["com.acme:billing"] = "Strict"
+	rs, ls := httptest.NewServer(remote.handler(t)), httptest.NewServer(local.handler(t))
+	defer rs.Close()
+	defer ls.Close()
+	rep, err := SyncProject(context.Background(), NewToken(rs.URL, "t"), NewAdmin(ls.URL, "a", "a"), "com.acme:billing", "acme-billing", "Billing", "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Gate != "work: Strict" || local.selected["acme-billing"] != "work: Strict" {
+		t.Errorf("gate %q, local selections %v", rep.Gate, local.selected)
+	}
+	if local.newCode["acme-billing"] == "" {
+		t.Errorf("new code not set on the local key: %v", local.newCode)
 	}
 }

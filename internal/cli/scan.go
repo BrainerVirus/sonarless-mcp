@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
+	"github.com/BrainerVirus/sonarless-mcp/internal/remote"
 	"github.com/BrainerVirus/sonarless-mcp/internal/scan"
 	"github.com/spf13/cobra"
 )
@@ -72,6 +75,13 @@ func scanCommand(ctx context.Context) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if res.Gate == scan.GateFailed {
+				if us := unsyncedRemotes(e.cfg, e.project.Key, time.Now()); len(us) > 0 {
+					fmt.Fprintf(cmd.ErrOrStderr(), "hint: CI may judge this project with another gate or rule sets. "+
+						"`sonarless-mcp remote sync %s` copies them from %s (%s), so local scans fail on what CI fails on.%s\n",
+						us[0].name, us[0].name, us[0].why, alsoUnsynced(us))
+				}
+			}
 			return gateVerdict(res, failOnGate)
 		},
 	}
@@ -81,6 +91,51 @@ func scanCommand(ctx context.Context) *cobra.Command {
 	cmd.Flags().BoolVar(&opt.Verbose, "verbose", false, "stream the scanner's full output (it is always saved to the scan log)")
 	cmd.Flags().BoolVar(&failOnGate, "fail-on-gate", false, "exit 2 when the quality gate fails (for CI and scripts)")
 	return cmd
+}
+
+// syncStale is when an earlier `remote sync` is old enough that a failing
+// gate suggests syncing again (the remote's gate or rules may have changed).
+const syncStale = 30 * 24 * time.Hour
+
+// unsynced is a remote a project was not synced from recently, and why.
+type unsynced struct{ name, why string }
+
+// unsyncedRemotes lists the remotes the project localKey was never synced
+// from, then those not synced for syncStale; empty when there is no remote
+// or every remote was synced recently, so a scan stays quiet without remotes.
+func unsyncedRemotes(cfg *config.Config, localKey string, now time.Time) []unsynced {
+	rs, _ := remote.Load(cfg)
+	var never, stale []unsynced // never synced first: the likelier cause
+	for _, r := range rs {
+		last := remote.LastSynced(cfg, r.Name, localKey)
+		switch age := now.Sub(last); {
+		case last.IsZero():
+			never = append(never, unsynced{r.Name, "never synced for this project"})
+		case age > syncStale:
+			stale = append(stale, unsynced{r.Name, fmt.Sprintf("last synced %d days ago", int(age.Hours()/24))})
+		}
+	}
+	return append(never, stale...)
+}
+
+// maxUnsyncedNamed is how many unsynced remotes a hint names.
+const maxUnsyncedNamed = 3
+
+// alsoUnsynced names the unsynced remotes after the first (the one the hint
+// suggests), up to maxUnsyncedNamed in all, then counts the rest; "" when
+// there is only one.
+func alsoUnsynced(us []unsynced) string {
+	if len(us) < 2 {
+		return ""
+	}
+	var parts []string
+	for _, u := range us[1:min(len(us), maxUnsyncedNamed)] {
+		parts = append(parts, fmt.Sprintf("%s (%s)", u.name, u.why))
+	}
+	if n := len(us) - maxUnsyncedNamed; n > 0 {
+		parts = append(parts, fmt.Sprintf("+%d more", n))
+	}
+	return " Also unsynced: " + strings.Join(parts, ", ") + "."
 }
 
 // gateVerdict turns a finished scan's gate into the command's result: a

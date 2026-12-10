@@ -11,6 +11,7 @@ sonarless-mcp remote update work --branch main                # CI now analyzes 
 sonarless-mcp remote list                                     # name, reachable/unreachable, url, default branch
 sonarless-mcp remote import work --branch develop             # reuse a SonarQube MCP entry another client already has
 sonarless-mcp remote sync work                                # make local scans judge this project like CI
+sonarless-mcp remote sync work --key com.acme:billing         # ...when CI knows the project under another key (saved)
 sonarless-mcp remote remove work                              # the remote, its token and its MCP container
 ```
 
@@ -60,6 +61,71 @@ CI would (for example 80% coverage, 3% duplication) before you push. Copies are
 named `work: <name>`; nothing built in is changed, and built-in profiles that
 are identical on both servers (same SonarQube version) are left as they are.
 Run it again to pick up changes on the remote.
+
+The sync time is recorded per project and remote (`remote-syncs.json` in the
+cache dir). When a local `scan` fails its quality gate and the project was
+never synced from a configured remote, or not in the last 30 days, `scan`
+prints a hint on stderr naming `sonarless-mcp remote sync <name>` (never
+synced remotes first, by name) and the other unsynced remotes, up to three in
+all, then how many more; the agents' `sonarless_scan` adds the same hint to
+its result. Without remotes, or
+after a recent sync, it stays quiet.
+
+## When the remote knows the project under another key
+
+The project key comes from the workspace ([detection order](scanning.md#project-key-detection));
+with nothing declared it is the directory name, while CI may have analyzed the
+project as, say, `com.acme:billing`. sonarless-mcp then finds the project on
+the remote in this order:
+
+1. the key saved for this project and remote with `remote sync <name> --key <key>`;
+2. the detected key itself;
+3. the remote's projects (listed with `api/components/search`, at most 5,000;
+   the list is kept for 5 minutes and shared by the lookups and hints of one
+   process, so a burst of failing calls lists it once):
+   a project is a **strong match** when its key, the last `:` segment of its
+   key, or its name equals the detected key, its last segment or the
+   directory name, ignoring case and everything but letters and digits, and
+   that common form has at least 4 characters. `billing_service` matches
+   `com.acme:billing-service`; `app` matches nothing strongly. Only when
+   exactly **one** project matches strongly is it used, and then only to
+   read: MCP tools on that server default to it and say so with their first
+   result. When a call later fails because the remote no longer has that
+   key (or the detected one), the session drops it and looks the project up
+   once more; a key saved with `--key` is kept. The match is not saved, and
+   `remote sync` never copies a gate or rule sets from it (a same-named
+   project in another organization would match too): it applies nothing,
+   prints the match and the command that confirms it, and exits 1:
+
+   ```text
+   work has no project "billing-service" (detected from directory name); its only close match "com.acme:billing-service" was not synced. If it is this project, confirm it with `sonarless-mcp remote sync work --key com.acme:billing-service` (saved for this project)
+   ```
+
+   `sonarless_remote_sync` returns the same as a tool error, so the agent
+   asks you before passing `key`.
+
+Otherwise nothing is guessed: `remote sync` fails and an MCP tool call that
+fails on that server gets a note with the closest keys there (up to five, by
+name similarity), for example:
+
+```text
+project "billing" is not on server "work"; closest keys there: com.acme:billing-ui, com.acme:billing-service
+```
+
+Pick the right one and save it:
+
+```sh
+sonarless-mcp remote sync work --key com.acme:billing-ui
+```
+
+The key must exist on the remote. The mapping lives in `remotes.json` under
+the remote (`"projects": {"billing": "com.acme:billing-ui"}`, detected key to
+remote key); running MCP sessions pick it up on their next request, and later
+syncs need no `--key`. `--key` with the detected key itself removes the
+mapping. Agents can do the same with `sonarless_remote_sync` and its `key`
+argument. Local scans keep using the detected key; set
+`SONARLESS_PROJECT_KEY` (or `sonar-project.properties`) instead if you want
+the local project to carry CI's key too.
 
 ## Staying out of the way
 

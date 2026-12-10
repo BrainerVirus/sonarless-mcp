@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/BrainerVirus/sonarless-mcp/internal/docker"
 	"github.com/BrainerVirus/sonarless-mcp/internal/mcp"
 	"github.com/BrainerVirus/sonarless-mcp/internal/mcp/native"
+	"github.com/BrainerVirus/sonarless-mcp/internal/project"
 	"github.com/BrainerVirus/sonarless-mcp/internal/remote"
 	"github.com/BrainerVirus/sonarless-mcp/internal/sonar"
 	"github.com/spf13/cobra"
@@ -77,7 +79,7 @@ func shimBackends(e *env) ([]*mcp.Backend, error) {
 			about += " (branch " + r.Branch + " by default)"
 		}
 		b := &mcp.Backend{
-			Name: r.Name, About: about, APIURL: r.URL, MCPURL: c.URL(), Branch: r.Branch, Remote: true,
+			Name: r.Name, About: about, APIURL: r.URL, MCPURL: c.URL(), Branch: r.Branch, Remote: true, KeyMap: r.Projects,
 			Ensure: func(ctx context.Context) error {
 				// Run exactly the MCP server version the local container runs:
 				// agents see one tool list, so every server must share its schemas.
@@ -315,8 +317,9 @@ as is.`,
 	}
 	imp.Flags().StringVar(&importBranch, "branch", "", "default branch for tools that take one (e.g. develop)")
 
+	var syncKey string
 	sync := &cobra.Command{
-		Use:   "sync <name> [dir]",
+		Use:   "sync <name> [dir] [--key <key>]",
 		Short: "Make local scans judge the project like the remote (quality gate, rule sets, new code)",
 		Long: `Copy the remote server's quality gate, the quality profiles (rule sets) the
 project uses there and its new-code definition to the local server, and apply
@@ -324,7 +327,14 @@ them to the project. Local scans then pass or fail on the same conditions as CI.
 
 Copies are named "<remote>: <name>" so nothing local or built-in is changed;
 built-in profiles identical on both servers (same SonarQube version) are kept
-as they are. Run it again any time to pick up changes on the remote.`,
+as they are. Run it again any time to pick up changes on the remote.
+
+When the remote knows the project under another key than the detected one,
+--key <key> names it; the mapping is saved in remotes.json for this project
+and remote, so later syncs and the MCP tools (server: <name>) use it too.
+Without --key, a project the remote doesn't know is looked up among its
+projects and nothing is applied: a single strong match is printed with the
+--key command that confirms it, otherwise the closest keys are listed.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir := ""
@@ -347,15 +357,28 @@ as they are. Run it again any time to pick up changes on the remote.`,
 				return err
 			}
 			ctx := cmd.Context()
+			p := e.project
+			rc := sonar.NewToken(r.URL, token)
+			remoteKey, note, err := remoteProject(ctx, e.cfg, r, rc, p, syncKey, "pass the right one with --key <key> (saved for this project)")
+			if err != nil {
+				return err
+			}
+			if note != "" {
+				fmt.Println(note)
+			}
 			if err := e.server.Ensure(ctx); err != nil {
 				return err
 			}
-			p := e.project
-			fmt.Printf("Syncing %s (%s) from %s to the local server...\n", p.Key, p.KeySource, r.URL)
-			rep, syncErr := sonar.SyncProject(ctx, sonar.NewToken(r.URL, token), e.server.Admin(), p.Key, p.Name, r.Name)
+			if remoteKey == p.Key {
+				fmt.Printf("Syncing %s (%s) from %s to the local server...\n", p.Key, p.KeySource, r.URL)
+			} else {
+				fmt.Printf("Syncing %s (%s; %s on %s) to the local server...\n", p.Key, p.KeySource, remoteKey, r.URL)
+			}
+			rep, syncErr := sonar.SyncProject(ctx, rc, e.server.Admin(), remoteKey, p.Key, p.Name, r.Name)
 			if rep == nil {
 				return syncErr
 			}
+			markSynced(e, r.Name, rep, syncErr)
 			fmt.Printf("  quality gate:  %s\n", rep.Gate)
 			for _, s := range rep.GateSkipped {
 				fmt.Printf("    skipped condition: %s\n", s)
@@ -385,9 +408,75 @@ as they are. Run it again any time to pick up changes on the remote.`,
 			return nil
 		},
 	}
+	sync.Flags().StringVar(&syncKey, "key", "", "the project's key on the remote, when it differs from the detected one (saved)")
 
 	cmd.AddCommand(add, update, list, remove, imp, sync)
 	return cmd
+}
+
+// remoteProject finds the workspace project p on remote r and returns its
+// key there plus a note for the user ("" when nothing needs saying).
+// explicit (--key) must exist on the remote and is saved for p; otherwise
+// the saved key or the detected key must exist there. A key only guessed by
+// closest match is never synced from: the error names the command that
+// confirms it. fix tells the user how to name the key when the project isn't
+// found.
+func remoteProject(ctx context.Context, cfg *config.Config, r remote.Remote, c *sonar.Client, p *project.Project, explicit, fix string) (string, string, error) {
+	dir := filepath.Base(p.Root)
+	if explicit != "" {
+		ok, err := c.HasProject(ctx, explicit)
+		if err != nil {
+			return "", "", fmt.Errorf("look up %q on %s: %w", explicit, r.URL, err)
+		}
+		if !ok {
+			sugg, _ := remote.Suggest(ctx, c, explicit, dir)
+			return "", "", errors.New(remote.NotFound(r.Name, explicit, remote.Resolution{Suggestions: sugg}))
+		}
+		if explicit == r.ProjectKey(p.Key) {
+			return explicit, "", nil
+		}
+		if err := remote.SetProjectKey(cfg, r.Name, p.Key, explicit); err != nil {
+			return "", "", err
+		}
+		if explicit == p.Key {
+			return explicit, fmt.Sprintf("Saved: on %s this project is %q again, like here (mapping removed from remotes.json).", r.Name, explicit), nil
+		}
+		return explicit, fmt.Sprintf("Saved: on %s this project (%s here) is %q (remotes.json); later syncs and the MCP tools use it.", r.Name, p.Key, explicit), nil
+	}
+	res, err := remote.Resolve(ctx, c, r.Projects[p.Key], p.Key, dir)
+	if err != nil {
+		return "", "", fmt.Errorf("look up %q on %s: %w", p.Key, r.URL, err)
+	}
+	switch {
+	case res.Key == "":
+		return "", "", fmt.Errorf("%s; %s", remote.NotFound(r.Name, p.Key, res), fix)
+	case res.Found == remote.FoundMatched:
+		// A close match is only good enough to read from; copying a gate and
+		// rule sets from another org's same-named project needs a yes first.
+		return "", "", unconfirmedKey{fmt.Sprintf("%s has no project %q (detected from %s); its only close match %q was not synced. "+
+			"If it is this project, confirm it with `sonarless-mcp remote sync %s --key %s` (saved for this project)",
+			r.Name, p.Key, p.KeySource, res.Key, r.Name, res.Key), res.Key}
+	case res.MappedMissing != "":
+		return res.Key, fmt.Sprintf("note: the saved key %q is no longer on %s; using %q.", res.MappedMissing, r.Name, res.Key), nil
+	}
+	return res.Key, "", nil
+}
+
+// unconfirmedKey is remoteProject's refusal to sync from a key it only
+// guessed; key is the guess.
+type unconfirmedKey struct{ msg, key string }
+
+func (u unconfirmedKey) Error() string { return u.msg }
+
+// markSynced records a sync that applied at least the quality gate, so
+// `scan` stops suggesting one.
+func markSynced(e *env, name string, rep *sonar.SyncReport, syncErr error) {
+	if syncErr != nil && rep.Gate == "" {
+		return
+	}
+	if err := remote.MarkSynced(e.cfg, name, e.project.Key, time.Now()); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: could not record the sync: %v\n", err)
+	}
 }
 
 func addRemote(ctx context.Context, cfg *config.Config, r remote.Remote, token string) error {

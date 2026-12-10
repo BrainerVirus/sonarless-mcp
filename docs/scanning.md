@@ -83,6 +83,12 @@ should stop on a failing gate, pass `--fail-on-gate` or set
 passing gate, or a project with no gate (`NONE`), still exits 0. The agents'
 `sonarless_scan` tool is not affected.
 
+A failing gate with a [remote](remotes.md) configured that this project was
+never synced from (or not in the last 30 days) also prints a hint on stderr:
+CI may use another gate or rule sets, and `sonarless-mcp remote sync <name>`
+copies them so local scans fail on what CI fails on. Without remotes nothing
+is printed.
+
 Scanners, picked per project:
 
 - Maven: `./mvnw`, then `mvn`, then a Maven container;

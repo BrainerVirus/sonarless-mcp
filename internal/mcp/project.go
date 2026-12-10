@@ -177,15 +177,16 @@ func (s *Shim) fillDefaults(b *Backend, params json.RawMessage) (json.RawMessage
 	}
 	set := func(k string, v any) { args[k] = v; changed = true }
 	if s.Project != nil && b.inject.Load() {
+		key := b.projectKey(s.Project)
 		switch {
 		case props["projectKey"] && empty("projectKey"):
-			set("projectKey", s.Project.Key)
+			set("projectKey", key)
 		case !empty("files"):
 			// Files already name their project; adding it would mix qualifiers.
 		case props["projectKeys"] && empty("projectKeys"):
-			set("projectKeys", []any{s.Project.Key})
+			set("projectKeys", []any{key})
 		case props["projects"] && empty("projects"):
-			set("projects", []any{s.Project.Key})
+			set("projects", []any{key})
 		}
 	}
 	if b.Branch != "" && props["branch"] && empty("branch") {
