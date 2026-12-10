@@ -34,8 +34,9 @@ the new binary's first run: any command except `skill`, `upgrade` and
 silently. Restart your AI clients to use the new binary; the gateway restarts
 itself when its binary changes.
 
-A development build (`go install`, `go build`) never upgrades itself, and
-`upgrade` without `--version` refuses to replace it.
+A development build (`go install`, `go build`) never upgrades itself: it
+carries no [verifier helper](#the-verifier-helper), so `upgrade` prints the
+`go install` command instead and changes nothing.
 
 ## Background upgrades
 
@@ -80,7 +81,8 @@ release workflow on GitHub Actions. `upgrade` and the background run verify it
 against that identity before trusting the checksums, and refuse a release whose
 signature is missing or made by anyone else. Sigstore's trusted root comes from
 its TUF repository, anchored on the TUF root built into the binary and cached
-in `<cache dir>/sigstore-tuf`.
+in `<cache dir>/sigstore-tuf`. The check runs in a helper the binary carries
+([The verifier helper](#the-verifier-helper)).
 
 To check a download by hand:
 
@@ -110,3 +112,71 @@ The install scripts do the same check when `cosign` is on your PATH: they
 accept a missing signature only when the release (latest or a pinned
 `SONARLESS_MCP_VERSION`) is v0.8.1 or older. Without cosign they check the
 SHA-256 only.
+
+## The verifier helper
+
+sonarless-mcp checks signatures with [sigstore-go](https://github.com/sigstore/sigstore-go),
+whose dependency tree (Rekor's generated client, go-openapi, gRPC, protobuf,
+go-tuf) is about 200 packages. Go runs every linked package's `init` on every
+start, so linking it made every command and every stdio bridge pay for a check
+only `upgrade` uses. The check therefore runs in a separate executable,
+`sonarless-mcp-verify` (`cmd/sonarless-mcp-verify`), the only one that links
+sigstore-go. Its code is the same `VerifyBundle` as before
+(`internal/sigverify`), with the same checks: the Fulcio chain to the
+TUF-distributed trusted root, a Rekor entry or RFC 3161 timestamp, the SCT, the
+artifact's digest and the release workflow identity
+(`internal/update.ReleaseIdentity`), compiled into the helper. No flag changes
+the identity or turns a check off; its one test-only flag reads a trusted-root
+snapshot instead of TUF, and sonarless-mcp never passes it.
+
+Release builds embed the helper gzip-compressed, one per platform
+(`go run ./scripts/verifierblobs`, then `-tags verifierblob`). During an
+upgrade, sonarless-mcp writes it to a new private directory (mode 0700) next to
+the installed binary, which the upgrade must be able to write anyway (the
+system temp dir if it cannot), runs it on the downloaded `checksums.txt` and
+bundle, and removes it. It accepts the signature only if the helper exits 0
+**and** prints exactly `verified sha256:<digest of the bytes sonarless-mcp
+holds>`; a crash, a silent exit 0 or a confirmation of other bytes is a
+refusal. The helper is part of the binary, whose bytes the signed checksums
+covered when it was installed, so it needs no check of its own; anyone who can
+write to the install directory could replace sonarless-mcp itself.
+
+What does not change: the release archives (still `sonarless-mcp` plus
+`LICENSE` and `README.md`), `checksums.txt` and its signature, the install
+scripts, the `version` smoke test, `--allow-unsigned` for releases up to v0.8.1
+(they have no bundle, so the helper is not run), and the signing identity.
+Binaries already installed extract `sonarless-mcp` from the next release as
+before, and the binary they install carries its helper. A build without the
+helper (`go install`, `go build`) refuses to install any signed release; there
+is no fallback that skips the signature. A release cannot ship without it:
+`.goreleaser.yaml`'s before hook fails unless all six helpers are built, and
+`cmd/sonarless-mcp/deps_test.go` fails if `sonarless-mcp` links sigstore, TUF,
+go-openapi, gRPC or protobuf.
+
+Measured on linux/amd64 with release flags (`-s -w`), go1.27.5, 14 cores under
+a load average of 13 to 31, so wall times vary by about ±30%; medians of 100
+runs (20 for the bridge), before and after runs interleaved, isolated
+`SONARLESS_HOME` and a fake `docker` that always fails:
+
+| | before (v0.19.0) | after |
+| --- | --- | --- |
+| packages linked (`go list -deps ./cmd/sonarless-mcp`) | 607 | 266 |
+| of them sigstore, TUF, go-openapi, gRPC, protobuf | 206 | 0 |
+| package inits (`GODEBUG=inittrace=1`) | 265 | 115 |
+| `sonarless-mcp version` wall | 12.4 to 16.1 ms | 5.7 to 6.2 ms |
+| `sonarless-mcp --help` wall | 12.8 to 18.4 ms | 6.4 to 6.5 ms |
+| `mcp` stdio bridge, start to first `initialize` reply | 15.4 to 34.7 ms | 10.2 to 11.6 ms |
+| max RSS (`version`, `--help`) | 19.0 to 19.5 MB | 8.6 to 8.7 MB |
+| binary size | 23.8 MB | 18.4 MB (11.2 MB + 7.3 MB gzip helper) |
+
+The helper runs once per upgrade: writing it, starting it and verifying took
+1.5 s with a cold TUF cache and 0.7 s with a warm one, next to the downloads.
+The embedded bytes are read-only data that other commands never touch, so they
+add nothing to RSS.
+
+The design follows ytrack's (github.com/BrainerVirus/youtrack-cli,
+`docs/design/upgrade-verifier.md`), which also weighs shipping the helper in
+the archive (rejected: it changes the archive and installer contract, and every
+installed binary would install a successor without a helper) and verifying with
+the standard library (rejected: thousands of lines of new security-critical
+code that could not be shown as strong).

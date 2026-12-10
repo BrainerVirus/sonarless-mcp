@@ -18,7 +18,8 @@ in the README and LICENSE.
 
 | Path | Owns |
 |---|---|
-| `cmd/sonarless-mcp/` | `main`: the release build's version stamps, then `cli.Main` |
+| `cmd/sonarless-mcp/` | `main`: the release build's version stamps, then `cli.Main`; `deps_test.go` keeps sigstore-go out of it |
+| `cmd/sonarless-mcp-verify/` | the upgrade verifier helper, the only binary that links sigstore-go; release builds embed it (docs/upgrading.md, The verifier helper) |
 | `internal/cli/` | CLI commands (cobra; `newRootCommand` in `main.go` builds the tree, `NewRootCommand` exports it to the skill bench's fake); `setup.go` wizard, `gateway.go` `serve`/`ensure`, `status.go` `status`/`stop`, `remote.go`, `skill.go`, `upgrade.go` self-upgrade (`update` is an alias), `version.go`, `notice.go` the terminal update notice, `hints.go` flag typo hints, `agenttools.go` the `sonarless_*` MCP tools |
 | `internal/config/` | layered settings: defaults < user `config.env` < project `.sonarless.env` < env |
 | `internal/docker/` | thin `docker` CLI wrapper (no SDK) |
@@ -28,11 +29,13 @@ in the README and LICENSE.
 | `internal/project/` | project root + key detection from every config source |
 | `internal/scan/` | cli / maven / gradle / dotnet scanners |
 | `internal/idle/` | activity stamp, idle watcher, detached process spawning |
-| `internal/update/` | release check, Sigstore- and checksum-verified, smoke-tested atomic self-replace, the one-day soak of background upgrades, the upgrade state file; `updatetest/` a fake release server for tests |
+| `internal/update/` | release check, Sigstore- and checksum-verified, smoke-tested atomic self-replace, the one-day soak of background upgrades, the upgrade state file; `helper.go` writes, runs and checks the embedded verifier helper (`verifier_blob_*.go`, `-tags verifierblob`); `updatetest/` a fake release server and test Sigstore for tests |
+| `internal/sigverify/` | sigstore-go bundle verification, imported only by the helper and tests |
 | `internal/remote/` | remote SonarQube servers (remotes.json + private token files) |
 | `internal/clients/` | AI client detection, config editing (direct HTTP entry or stdio shim per client), gateway login autostart (systemd, launchd, Windows Run key), the embedded agent skill (`skill/SKILL.md`) |
 | `internal/tui/` | the setup picker (bubbletea) |
 | `docs/` | user docs, one page per topic; `README.md` stays the fast path and links them |
+| `scripts/verifierblobs/` | builds the six gzip-compressed helpers release builds embed (`go run ./scripts/verifierblobs`; `-check` is GoReleaser's before hook) |
 | `scripts/upstream/` | the daily upstream check, live smoke test and PR/issue publisher (`go run ./scripts/upstream`); with `.github/dependabot.yml`, `dependabot-automerge.yml`, `upstream.yml` and `ci-failure-issue.yml` it is described in `docs/automation.md` |
 | `scripts/perf/` | isolated memory and startup measurements (`SONARLESS_INSTANCE=perftest` only; each script refuses any other instance or a `SONARLESS_HOME` outside `PERF_DIR`); method and numbers in `docs/performance.md` |
 | `bench/` | the weak-model skill bench (`go run ./bench`, never in CI): a fake sonarless-mcp CLI and MCP server, cases and stored results |
@@ -99,6 +102,10 @@ git config core.hooksPath .githooks   # once per clone: local commit-msg check
   workflow or signing anything else changes it, and then every installed binary
   refuses the new release. Change all three together, and only with a release
   path for binaries already out there.
+- Release builds take `-tags verifierblob` and embed the verifier helper built
+  by `go run ./scripts/verifierblobs` (release.yml runs it before GoReleaser);
+  a build without it cannot install a signed release. Never import
+  `internal/sigverify` or sigstore-go from code `cmd/sonarless-mcp` links.
 - Never edit `CHANGELOG.md` by hand, create tags, or publish releases manually.
 - Installed binaries upgrade themselves from those releases (`internal/update`):
   checked daily, installed once a release is a day old. The archive names in

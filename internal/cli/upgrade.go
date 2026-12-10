@@ -116,7 +116,8 @@ made by this repository's release workflow on GitHub Actions, and the archive
 must match its SHA-256 in that file. The new binary must then run
 ` + "`sonarless-mcp version`" + `; only then is the running binary replaced, atomically.
 Any failed check refuses the upgrade and changes nothing; the next start runs
-the new binary.
+the new binary. A binary built from source (` + "`go install`" + `, ` + "`go build`" + `)
+carries no signature verifier; upgrade prints the ` + "`go install`" + ` command instead.
 
 Releases published before signing existed (v0.8.1 and older) carry no
 signature. To go back to one of them, name it and pass --allow-unsigned: it is
