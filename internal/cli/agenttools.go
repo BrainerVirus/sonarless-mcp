@@ -108,13 +108,14 @@ func statusText(ctx context.Context, e *env) string {
 		if c.URL != "" {
 			state += " (" + c.URL + ")"
 		}
+		// One line per container keeps the agent status compact.
+		if c.Role == "server" && r.ServerAOT != "" {
+			state += "; JDK AOT caches (faster restart): " + r.ServerAOT
+		}
 		fmt.Fprintf(&b, "%s: %s\n", label, state)
 	}
 	if r.AppCDS != nil {
 		fmt.Fprintf(&b, "local mcp class-data archive (AppCDS, faster start): %s\n", cdsLine(r.AppCDS))
-	}
-	if r.ServerAOT != "" {
-		fmt.Fprintf(&b, "local server JDK AOT caches (faster restart): %s\n", r.ServerAOT)
 	}
 	if g := r.Gateway; !g.Running {
 		fmt.Fprintf(&b, "gateway: not running (port %d)\n", g.Port)
