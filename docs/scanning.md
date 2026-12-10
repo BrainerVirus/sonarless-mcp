@@ -15,7 +15,10 @@ sonarless-mcp project                  # detected root, key, name, scanner and w
 ```
 
 `scan` prints the quality gate and the dashboard URL when the report is
-processed.
+processed. The scanner container keeps the analyzers and JRE it fetches from
+the server in `<cache dir>/scanner`, so only the first scan after a new
+SonarQube version downloads them (about 300 MB); a later scan of a small
+project takes about 40% less time ([Performance](performance.md#scanner-cache)).
 
 ### Exit status
 

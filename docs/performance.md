@@ -263,3 +263,24 @@ Afterwards remove only the perftest resources: the containers `perftest-server`,
 also drops the server's anonymous `/opt/sonarqube/temp` volume), the network
 `perftest` and the volumes `perftest-server-<version>-{data,extensions,logs}`
 and `perftest-cds`.
+
+## Scanner cache
+
+**Method.** On an isolated instance (SonarQube 26.12.0.136340-community,
+sonar-scanner-cli 12.5, a 13-file Go project), scan twice with the scanner
+container's `SONAR_USER_HOME` inside the throwaway container (as before), then
+run the same scanner container twice with `SONAR_USER_HOME` on a bind-mounted
+directory.
+
+| Run | Wall time | Scanner `Total time` | Downloaded |
+|---|---|---|---|
+| no cache, 1st scan | 33.2 s (incl. project creation) | 19.3 s | ~306 MB |
+| no cache, 2nd scan | 24.0 s | 15.2 s | ~306 MB |
+| cache, 1st run (fills it) | 21.5 s | 17.8 s | ~306 MB |
+| cache, 2nd run | 13.7 s | 11.6 s | 0 |
+
+The analysis itself took the same 8.9 to 9.9 s in every run; the saving is the
+JRE provisioning and analyzer download the scanner did on each start. Shipped:
+`scan` mounts `<cache dir>/scanner` as the scanner container's
+`SONAR_USER_HOME`.
+
