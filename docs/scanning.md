@@ -67,6 +67,15 @@ the server in `<cache dir>/scanner`, so only the first scan after a new
 SonarQube version downloads them (about 300 MB); a later scan of a small
 project takes about 40% less time ([Performance](performance.md#scanner-cache)).
 
+When `scan` (or the agents' `sonarless_scan` tool) returns, SonarQube has
+processed the report: the MCP tools already answer from the new analysis, so
+there is nothing to poll for. That includes a key passed with
+`-D sonar.projectKey=…`, which `scan` creates, waits for and reads the gate of.
+A tool call on server `local` about a project that is being scanned right now
+(for example sent in the same turn as the scan) waits up to 45 seconds for
+the scan to end; if it is still running then, the answer comes from the
+previous analysis and says so.
+
 ### Exit status
 
 | Status | When |

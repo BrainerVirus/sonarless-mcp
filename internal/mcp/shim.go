@@ -330,6 +330,10 @@ func (s *Shim) handle(ctx context.Context, msg message, out func(message)) {
 			return
 		}
 	}
+	var scanNote string
+	if msg.Method == "tools/call" && target == s.local() {
+		scanNote = s.waitForScan(ctx, msg.Params)
+	}
 	var replies []message
 	var err error
 	if msg.Method == "tools/call" {
@@ -362,6 +366,9 @@ func (s *Shim) handle(ctx context.Context, msg message, out func(message)) {
 				s.store("tools/list", r.Result)
 				r.Result = s.annotateTools(r.Result)
 			case "tools/call":
+				if scanNote != "" {
+					r.Result = appendText(r.Result, scanNote)
+				}
 				r.Result = withNotes(r.Result, notes)
 			}
 		}
