@@ -2,6 +2,19 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.21.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.20.0...v0.21.0) (2026-12-10)
+
+### Features
+
+* **remote:** find a project's key on a remote, remote sync --key, scan sync hint ([#41](https://github.com/BrainerVirus/sonarless-mcp/issues/41)) ([e25aa07](https://github.com/BrainerVirus/sonarless-mcp/commit/e25aa0700c697e7dd177868a42e3ffcb075edeb5))
+* **scan:** print a compact summary, save the full log; turn off scm when unusable ([#39](https://github.com/BrainerVirus/sonarless-mcp/issues/39)) ([de22c5e](https://github.com/BrainerVirus/sonarless-mcp/commit/de22c5e1425719c0e77397135d2bf47a5b0d7fe7))
+
+### Bug Fixes
+
+* **config:** validate typed settings; bad ports stop; ci lints the squash subject ([#44](https://github.com/BrainerVirus/sonarless-mcp/issues/44)) ([dd885fa](https://github.com/BrainerVirus/sonarless-mcp/commit/dd885fa87f0b7540dd8f9e6e41af949d4f451781)), closes [#n](https://github.com/BrainerVirus/sonarless-mcp/issues/n)
+* **mcp:** normalize tool arguments to the schema and split mixed issue searches ([#40](https://github.com/BrainerVirus/sonarless-mcp/issues/40)) ([60b7436](https://github.com/BrainerVirus/sonarless-mcp/commit/60b74362f21f6416fe827d78ebffbb539aad5b24))
+* **project:** use package.json's name only for JS/TS projects; read go.mod and others ([#43](https://github.com/BrainerVirus/sonarless-mcp/issues/43)) ([26f2b30](https://github.com/BrainerVirus/sonarless-mcp/commit/26f2b302d8ae2042cfc62a12f1340232b839f32b))
+
 ## [0.20.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.19.2...v0.20.0) (2026-12-10)
 
 ### Features
