@@ -1,0 +1,48 @@
+# Weekly dependency updates; docs/automation.md describes the whole pipeline.
+# Each ecosystem gives one grouped PR for its minor and patch updates, which
+# dependabot-automerge.yml merges once CI is green. Majors come one PR each
+# and wait for a human (label needs-review).
+#
+# The commit prefixes make the squash subject a Conventional Commit that
+# commitlint accepts: Go modules ship in the binary, so `fix(deps)` cuts a
+# patch release; npm (release tooling only) and actions are `chore`/`ci`,
+# which release nothing.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: fix
+      include: scope
+    groups:
+      gomod:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        update-types: [minor, patch]
+        # The release-signing path gets its own PRs, always reviewed by a
+        # human (dependabot-automerge.yml never merges them).
+        exclude-patterns:
+          - goreleaser/goreleaser-action
+          - sigstore/cosign-installer

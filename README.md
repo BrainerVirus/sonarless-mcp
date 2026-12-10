@@ -150,6 +150,7 @@ signing: [docs/upgrading.md](docs/upgrading.md).
 - [Configuration](docs/configuration.md): every setting, file locations, SonarQube versions
 - [Upgrading](docs/upgrading.md): upgrade, background upgrades, release signing
 - [Troubleshooting](docs/troubleshooting.md)
+- [Dependency automation](docs/automation.md): how dependency and upstream updates merge, release or open an issue, and the maintainer setup
 - [Performance](docs/performance.md): the memory and startup measurements behind the heap and JVM defaults, the MCP class-data archive and the native MCP engine
 
 `sonarless-mcp --help` lists every command and every `SONARLESS_*` variable;

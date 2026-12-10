@@ -1,0 +1,55 @@
+name: dependabot-automerge
+
+# Turns on auto-merge (squash) for Dependabot's minor and patch PRs, so they
+# land once the required ci checks pass; majors and the release-signing
+# actions get the needs-review label instead. See docs/automation.md.
+#
+# The merge must not be done with GITHUB_TOKEN: a push made with it starts no
+# workflow, so release.yml would never run for the merge commit. It uses the
+# AUTOMATION_TOKEN PAT, which must exist as a Dependabot secret too: workflows
+# Dependabot triggers read only Dependabot secrets.
+on: pull_request
+
+permissions: {}
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: auto-merge or ask for review
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          DEPENDENCIES: ${{ steps.meta.outputs.dependency-names }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::AUTOMATION_TOKEN is not set as a Dependabot secret (docs/automation.md)"
+            exit 1
+          fi
+          review=""
+          case "$UPDATE_TYPE" in
+            version-update:semver-patch|version-update:semver-minor) ;;
+            *) review="update type ${UPDATE_TYPE:-unknown}" ;;
+          esac
+          # The release-signing path is always reviewed by a human.
+          case ",$DEPENDENCIES," in
+            *goreleaser/goreleaser-action*|*sigstore/cosign-installer*) review="release-signing action" ;;
+          esac
+          if [ -n "$review" ]; then
+            echo "needs review: $review"
+            # The upstream workflow creates the labels too; this one may run first.
+            gh label create needs-review --force --color D93F0B --description "Dependency update that is not merged automatically"
+            gh pr edit "$PR_URL" --add-label needs-review
+          else
+            gh pr merge "$PR_URL" --auto --squash
+          fi

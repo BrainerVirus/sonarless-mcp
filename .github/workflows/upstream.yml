@@ -1,0 +1,93 @@
+name: upstream
+
+# Daily: check the upstreams sonarless-mcp wraps (SonarQube, the scanner
+# image, Go, the SonarQube MCP server, GoReleaser, cosign), smoke-test the
+# candidate pins live, then open or update the deps/upstream PR (auto-merged
+# when CI is green) or a break issue, plus review issues for what needs a
+# human. The smoke test runs every day even with nothing to bump, so a break
+# in the :latest MCP image opens an issue too. See docs/automation.md.
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the plan and change nothing
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: upstream
+  cancel-in-progress: false
+
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read # pushes and PRs use AUTOMATION_TOKEN
+      issues: write # labels, review and break issues
+    env:
+      DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '--dry-run=false' }}
+      # After check --apply bumps the go line, the build and the later
+      # `go run`s need that toolchain, which setup-go did not install.
+      GOTOOLCHAIN: auto
+    steps:
+      - name: require AUTOMATION_TOKEN
+        env:
+          AUTOMATION_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+        run: |
+          if [ -z "$AUTOMATION_TOKEN" ]; then
+            echo "::error::AUTOMATION_TOKEN is required: PRs opened with GITHUB_TOKEN start no CI (docs/automation.md)"
+            exit 1
+          fi
+      # The PAT stays in the checkout's git config: publish force-pushes
+      # deps/upstream with it so the push starts CI. Nothing is uploaded.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
+        with:
+          token: ${{ secrets.AUTOMATION_TOKEN }}
+          fetch-depth: 0
+      # This job holds write tokens, so it restores no cache.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: ensure labels
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create upstream --force --color 1D76DB --description "Upstream dependency automation"
+          gh label create upstream-break --force --color B60205 --description "An upstream update broke the smoke test or CI"
+          gh label create upstream-review --force --color FBCA04 --description "An upstream change a human should look at"
+          gh label create needs-review --force --color D93F0B --description "Dependency update that is not merged automatically"
+      - name: check
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UPSTREAM_ISSUES_TOKEN: ${{ github.token }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: go run ./scripts/upstream check --apply --plan "$RUNNER_TEMP_DIR/plan.json" "$DRY_RUN"
+      - name: build
+        env:
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: go build -o "$RUNNER_TEMP_DIR/sonarless-mcp" ./cmd/sonarless-mcp
+      # Candidate pins when there are bumps, the current ones otherwise; the
+      # MCP image is always :latest.
+      - name: smoke
+        id: smoke
+        env:
+          SONARLESS_SONARQUBE_VERSION: ${{ steps.check.outputs.sonarqube_version }}
+          SONARLESS_SCANNER_IMAGE: ${{ steps.check.outputs.scanner_image }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: go run ./scripts/upstream smoke --binary "$RUNNER_TEMP_DIR/sonarless-mcp" --report "$RUNNER_TEMP_DIR/smoke.json"
+      # Runs after a failed smoke too: that is what opens the break issue.
+      - name: publish
+        if: ${{ always() && steps.check.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+          UPSTREAM_ISSUES_TOKEN: ${{ github.token }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: go run ./scripts/upstream publish --plan "$RUNNER_TEMP_DIR/plan.json" --smoke "$RUNNER_TEMP_DIR/smoke.json" "$DRY_RUN"
