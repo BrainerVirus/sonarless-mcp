@@ -8,8 +8,9 @@ import (
 )
 
 // CheckValue reports whether name is a known setting, allowed in a project
-// file when project is true, and whether value passes the same checks Load
-// runs. c is the loaded configuration the value would join.
+// file when project is true, and whether value passes the checks Load runs.
+// The value is checked against the defaults, not the files: a file that
+// already holds a bad value elsewhere must not block fixing it.
 func (c *Config) CheckValue(name, value string, project bool) error {
 	k, ok := lookup(name)
 	if !ok {
@@ -22,8 +23,10 @@ func (c *Config) CheckValue(name, value string, project bool) error {
 		return nil
 	}
 	trial := &Config{values: map[string]string{}, sources: map[string]string{}, ConfigDir: c.ConfigDir, CacheDir: c.CacheDir}
-	for n, v := range c.values {
-		trial.values[n], trial.sources[n] = v, c.sources[n]
+	for _, d := range Keys {
+		if d.Default != "" {
+			trial.set(d.Name, d.Default, "default")
+		}
 	}
 	trial.set(name, value, "the new value")
 	return trial.validate()

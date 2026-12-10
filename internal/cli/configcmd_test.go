@@ -55,3 +55,24 @@ func TestConfigSetGetUnset(t *testing.T) {
 		t.Errorf("after unset: %q, want the 30m default", out)
 	}
 }
+
+func TestConfigSetFixesABadValueAlreadyInTheFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SONARLESS_HOME", home)
+	unsetenv(t, "SONARLESS_IDLE_TIMEOUT", "SONARLESS_WEB_HEAP")
+	file := filepath.Join(home, "config.env")
+	if err := os.WriteFile(file, []byte("SONARLESS_IDLE_TIMEOUT=bogus\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Another key can be set while the bad line is there...
+	if _, err := runConfig(t, "set", "SONARLESS_WEB_HEAP", "192m"); err != nil {
+		t.Fatalf("set another key: %v", err)
+	}
+	// ...and the bad value itself can be fixed.
+	if _, err := runConfig(t, "set", "SONARLESS_IDLE_TIMEOUT", "10m"); err != nil {
+		t.Fatalf("fix the bad value: %v", err)
+	}
+	if b, _ := os.ReadFile(file); string(b) != "SONARLESS_IDLE_TIMEOUT=10m\nSONARLESS_WEB_HEAP=192m\n" {
+		t.Errorf("config.env:\n%s", b)
+	}
+}
