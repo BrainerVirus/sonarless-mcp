@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
 	"github.com/BrainerVirus/sonarless-mcp/internal/idle"
@@ -187,6 +189,97 @@ func TestRunGateReportsAnUnreadableGate(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Quality gate: unknown (") {
 		t.Errorf("output does not say the gate is unknown:\n%s", out.String())
+	}
+}
+
+// A scan given another key (-D sonar.projectKey=…, e.g. in a scratch copy
+// whose directory name is not the key) must wait for that project's report
+// and read that project's gate: waiting on the detected key returned at once,
+// before the report was processed, so agents read the previous analysis.
+func TestScanWithAnOverriddenKeyWaitsForThatProjectsReport(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell-script fake docker")
+	}
+	old := pollEvery
+	pollEvery = 5 * time.Millisecond
+	t.Cleanup(func() { pollEvery = old })
+	// Given a server still processing the report of project "ci-key"
+	var mu sync.Mutex
+	pending := 3 // polls until the report is processed
+	var polled, gated []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/api/ce/component":
+			key := r.URL.Query().Get("component")
+			polled = append(polled, key)
+			if key == "ci-key" && pending > 0 {
+				pending--
+				_, _ = io.WriteString(w, `{"queue":[{"id":"t1","status":"IN_PROGRESS"}]}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"queue":[]}`)
+		case "/api/qualitygates/project_status":
+			key := r.URL.Query().Get("projectKey")
+			gated = append(gated, key)
+			status := "NONE"
+			if key == "ci-key" && pending == 0 {
+				status = "OK"
+			}
+			_, _ = io.WriteString(w, `{"projectStatus":{"status":"`+status+`"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	u, _ := url.Parse(srv.URL)
+	t.Setenv("SONARLESS_SERVER_PORT", u.Port())
+	cfg, p := scanEnv(t) // detected key "app"
+	var prepared string
+	var recorded []idle.Proc
+	fakePrepare(t, func(_ context.Context, cfg *config.Config, _ *sonar.Server, p *project.Project) (string, error) {
+		prepared = p.Key
+		recorded = idle.Running(cfg, idle.KindScan)
+		return "tok", nil
+	})
+	fakeScanner(t)
+	for _, define := range []string{"sonar.projectKey=ci-key", "-Dsonar.projectKey=ci-key"} {
+		t.Run(define, func(t *testing.T) {
+			mu.Lock()
+			pending, polled, gated = 3, nil, nil
+			mu.Unlock()
+			// When it is scanned with -D sonar.projectKey=ci-key
+			res, err := RunGate(context.Background(), cfg, &sonar.Server{Cfg: cfg, Log: io.Discard}, p,
+				Options{Out: io.Discard, ExtraArgs: []string{define, "sonar.projectName=CI name"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			// Then the scan returns only once ci-key's report is processed,
+			// with ci-key's gate, and every step used ci-key
+			if pending != 0 {
+				t.Errorf("returned with %d polls of ci-key's report still pending (polled %v)", pending, polled)
+			}
+			if res.Gate != "OK" || len(gated) != 1 || gated[0] != "ci-key" {
+				t.Errorf("gate %q read for %v, want OK for ci-key", res.Gate, gated)
+			}
+			for _, k := range polled {
+				if k != "ci-key" {
+					t.Errorf("polled the report queue of %q", k)
+				}
+			}
+			if prepared != "ci-key" {
+				t.Errorf("prepared project %q, want ci-key", prepared)
+			}
+			if len(recorded) != 1 || recorded[0].Project != "ci-key" {
+				t.Errorf("status listed %+v, want the scan of ci-key", recorded)
+			}
+			if p.Key != "app" {
+				t.Errorf("the caller's project changed to %q", p.Key)
+			}
+		})
 	}
 }
 
