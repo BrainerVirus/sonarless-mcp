@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.20.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.19.2...v0.20.0) (2026-12-10)
+
+### Features
+
+* **cli:** add doctor and feedback; agents get read-only MCP tools for both ([#38](https://github.com/BrainerVirus/sonarless-mcp/issues/38)) ([48ec228](https://github.com/BrainerVirus/sonarless-mcp/commit/48ec2282c520255c8c7adb537a502de864047fa2))
+
 ## [0.19.2](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.19.1...v0.19.2) (2026-12-10)
 
 ### Performance Improvements
