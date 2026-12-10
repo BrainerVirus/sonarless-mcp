@@ -29,7 +29,7 @@ func (c *Config) CheckValue(name, value string, project bool) error {
 		}
 	}
 	trial.set(name, value, "the new value")
-	return trial.validate()
+	return trial.checkKey(name)
 }
 
 // SetInFile sets name=value in a KEY=value file such as config.env: the

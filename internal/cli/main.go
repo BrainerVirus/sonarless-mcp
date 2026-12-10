@@ -35,9 +35,25 @@ type env struct {
 	mcp     *mcp.Container
 }
 
-// load resolves the project for dir (when withProject) and the config.
+// load resolves the project for dir (when withProject) and the config. An
+// invalid port setting is an error.
 func load(dir string, withProject bool) (*env, error) {
-	e := &env{}
+	e, problems, err := loadForRepair(dir, withProject)
+	if err != nil {
+		return nil, err
+	}
+	if len(problems) > 0 {
+		return nil, errors.Join(problems...)
+	}
+	return e, nil
+}
+
+// loadForRepair is load for the commands that show or repair the settings
+// (config, config get, doctor): an invalid port is kept as it is and
+// returned in problems. Nothing may start or reach a server with e while
+// problems is not empty.
+func loadForRepair(dir string, withProject bool) (e *env, problems []error, err error) {
+	e = &env{}
 	root := ""
 	if withProject {
 		if dir == "" {
@@ -45,9 +61,9 @@ func load(dir string, withProject bool) (*env, error) {
 		}
 		root = project.FindRoot(dir)
 	}
-	cfg, warnings, err := config.Load(root)
+	cfg, warnings, problems, err := config.LoadForRepair(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, w := range warnings {
 		fmt.Fprintln(os.Stderr, "warning:", w)
@@ -65,7 +81,7 @@ func load(dir string, withProject bool) (*env, error) {
 		}
 		e.project = p
 	}
-	return e, nil
+	return e, problems, nil
 }
 
 func dirArg(args []string) string {
@@ -235,15 +251,17 @@ Change one with ` + "`sonarless-mcp config set <KEY> <VALUE>`" + ` and remove it
 ` + "`sonarless-mcp config unset <KEY>`" + `.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			e, err := load(dirArg(args), true)
+			// An invalid port is shown as it is, then fails the command.
+			e, problems, err := loadForRepair(dirArg(args), true)
 			if err != nil {
 				return err
 			}
-			fmt.Printf("# user config: %s\n# project config: %s\n", e.cfg.UserConfigFile(), filepath.Join(e.project.Root, ".sonarless.env"))
+			w := cmd.OutOrStdout()
+			fmt.Fprintf(w, "# user config: %s\n# project config: %s\n", e.cfg.UserConfigFile(), filepath.Join(e.project.Root, ".sonarless.env"))
 			for _, l := range e.cfg.Describe() {
-				fmt.Println(l)
+				fmt.Fprintln(w, l)
 			}
-			return nil
+			return errors.Join(problems...)
 		},
 	}
 	configCmd.AddCommand(configSetCommand(), configUnsetCommand(), configGetCommand())

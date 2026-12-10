@@ -73,17 +73,122 @@ func TestIdleTimeout(t *testing.T) {
 			t.Errorf("%q -> %s, want %s", in, got, want)
 		}
 	}
-	setup(t, IdleTimeoutKey+"=soon\n", "")
-	if _, _, err := Load(""); err == nil {
-		t.Error("bad duration accepted")
-	}
 }
 
-func TestBadPort(t *testing.T) {
-	setup(t, MCPPort+"=abc\n", "")
-	if _, _, err := Load(""); err == nil {
-		t.Error("bad port accepted")
+// A bad value in a file or the environment must not stop every command: Load
+// says so and falls back to the default. Ports are the exception (below).
+func TestBadValuesWarnAndFallBack(t *testing.T) {
+	cases := []struct{ name, value, want string }{
+		{MCPReadOnly, "yes please", "is not true or false"},
+		{AutoUpdate, "maybe", "is not true or false"},
+		{ScanTests, "on", "is not true or false"},
+		{IdleTimeoutKey, "soon", "is not a duration"},
+		{IdleTimeoutKey, "-5m", "is not a duration"},
+		{CEHeap, "lots", "is not a heap size such as 256m or 1g"},
+		{MCPEngine, "graal", "is not java or native"},
+		{Scanner, "ant", "is not cli, maven, gradle or dotnet"},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name+"="+tc.value, func(t *testing.T) {
+			setup(t, tc.name+"="+tc.value+"\n", "")
+			c, warnings, err := Load("")
+			if err != nil {
+				t.Fatalf("Load failed: %v", err)
+			}
+			k, _ := lookup(tc.name)
+			wantSource := "default"
+			if k.Default == "" {
+				wantSource = "" // unset, as if the line were not there
+			}
+			if got := c.Get(tc.name); got != k.Default || c.Source(tc.name) != wantSource {
+				t.Errorf("%s = %q from %s, want the default %q", tc.name, got, c.Source(tc.name), k.Default)
+			}
+			joined := strings.Join(warnings, "\n")
+			if !strings.Contains(joined, tc.name+"=\""+tc.value+"\"") || !strings.Contains(joined, tc.want) || !strings.Contains(joined, "using the default") {
+				t.Errorf("warnings = %q, want one naming %s=%q, %q and the default", warnings, tc.name, tc.value, tc.want)
+			}
+		})
+	}
+	t.Run("from the environment", func(t *testing.T) {
+		setup(t, "", "")
+		t.Setenv(CEHeap, "lots")
+		c, warnings, err := Load("")
+		if err != nil || c.Get(CEHeap) != "384m" || !strings.Contains(strings.Join(warnings, "\n"), "(from env)") {
+			t.Errorf("heap %q, warnings %q, err %v", c.Get(CEHeap), warnings, err)
+		}
+	})
+	t.Run("good values pass", func(t *testing.T) {
+		setup(t, ServerPort+"=1\n"+MCPPort+"=65535\n"+MCPReadOnly+"=TRUE\n"+FailOnGate+"=0\n"+IdleTimeoutKey+"=0\n"+Scanner+"=gradle\n", "")
+		c, warnings, err := Load("")
+		if err != nil || len(warnings) != 0 || c.Int(ServerPort) != 1 || c.Int(MCPPort) != 65535 || !c.Bool(MCPReadOnly) || c.Get(Scanner) != "gradle" {
+			t.Errorf("warnings %q, err %v", warnings, err)
+		}
+	})
+}
+
+// An invalid port is an error, never a fallback to the default: a test or a
+// second install isolated on its own ports must not reach the real one's.
+func TestBadPortIsAnErrorNeverTheDefault(t *testing.T) {
+	cases := []struct{ name, value, where string }{
+		{ServerPort, "99999", "env"},
+		{MCPPort, "abc", "env"},
+		{GatewayPort, "0", "env"},
+		{ServerPort, "-1", "user"},
+		{GatewayPort, "70000", "user"},
+		{MCPPort, "9x35", "project"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.where+" "+tc.name+"="+tc.value, func(t *testing.T) {
+			var user, proj string
+			switch tc.where {
+			case "user":
+				user = tc.name + "=" + tc.value + "\n"
+			case "project":
+				proj = tc.name + "=" + tc.value + "\n"
+			}
+			root := setup(t, user, proj)
+			if tc.where == "env" {
+				t.Setenv(tc.name, tc.value)
+			}
+			wantSource := map[string]string{
+				"env":     "(from env)",
+				"user":    "(from " + filepath.Join(os.Getenv("SONARLESS_HOME"), "config.env") + ")",
+				"project": "(from " + filepath.Join(root, ".sonarless.env") + ")",
+			}[tc.where]
+
+			c, _, err := Load(root)
+			if err == nil {
+				t.Fatalf("Load accepted %s=%q: %s=%q from %s", tc.name, tc.value, tc.name, c.Get(tc.name), c.Source(tc.name))
+			}
+			for _, want := range []string{tc.name + "=\"" + tc.value + "\"", wantSource, "is not a port number (1-65535)"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not name %q", err, want)
+				}
+			}
+			if strings.Contains(err.Error(), "using the default") {
+				t.Errorf("error %q falls back to the default", err)
+			}
+
+			// The repair path still loads, keeps the bad value as it is
+			// (never the default) and reports the same problem.
+			c, _, problems, err := LoadForRepair(root)
+			if err != nil {
+				t.Fatalf("LoadForRepair: %v", err)
+			}
+			if len(problems) != 1 || !strings.Contains(problems[0].Error(), tc.name+"=\""+tc.value+"\"") {
+				t.Errorf("problems = %v", problems)
+			}
+			if tc.where != "project" && c.Get(tc.name) != tc.value {
+				t.Errorf("%s = %q, want the bad value %q kept", tc.name, c.Get(tc.name), tc.value)
+			}
+		})
+	}
+	t.Run("a good port in a project file is still only a warning", func(t *testing.T) {
+		root := setup(t, "", ServerPort+"=9300\n")
+		if _, warnings, err := Load(root); err != nil || !strings.Contains(strings.Join(warnings, "\n"), "machine-wide") {
+			t.Errorf("warnings %q, err %v", warnings, err)
+		}
+	})
 }
 
 func TestEnvFileQuirks(t *testing.T) {
@@ -131,8 +236,8 @@ func TestServerJavaOpts(t *testing.T) {
 
 	for _, bad := range []string{"256", "lots", "0m", "256m -Xss1m"} {
 		setup(t, CEHeap+"="+bad+"\n", "")
-		if _, _, err := Load(""); err == nil {
-			t.Errorf("%s=%q accepted", CEHeap, bad)
+		if c, warnings, _ := Load(""); c.Get(CEHeap) != "384m" || len(warnings) != 1 {
+			t.Errorf("%s=%q accepted: %q, warnings %q", CEHeap, bad, c.Get(CEHeap), warnings)
 		}
 	}
 }
@@ -182,7 +287,7 @@ func TestMCPEngine(t *testing.T) {
 		t.Errorf("native not selected: %v", err)
 	}
 	t.Setenv(MCPEngine, "graal")
-	if _, _, err := Load(""); err == nil || !strings.Contains(err.Error(), "is not java or native") {
-		t.Errorf("unknown engine accepted: %v", err)
+	if c, warnings, err := Load(""); err != nil || c.Native() || !strings.Contains(strings.Join(warnings, "\n"), "is not java or native") {
+		t.Errorf("unknown engine accepted: %v %q", err, warnings)
 	}
 }

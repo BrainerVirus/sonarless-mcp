@@ -154,15 +154,21 @@ install or refresh skill copies, start the gateway or the server, install
 the login service), asks y/N and applies them; --yes skips the question. It
 never deletes containers, volumes or data.
 
+An invalid port setting fails a config check of its own, and then no other
+check runs (they would probe the wrong ports) and --fix repairs nothing.
+
 Exit status: 0 when every check passes or warns, 1 when any check fails.`,
 		Example: `  sonarless-mcp doctor
   sonarless-mcp doctor --json
   sonarless-mcp doctor --fix`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			e, err := load("", true)
+			e, problems, err := loadForRepair("", true)
 			if err != nil {
 				return err
+			}
+			if len(problems) > 0 {
+				return reportConfigProblems(cmd.OutOrStdout(), problems, asJSON)
 			}
 			d := newDoctorEnv(e, checkLatest)
 			return runDoctor(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), d, doctorOptions{JSON: asJSON, Fix: fix, Yes: yes})
@@ -317,6 +323,36 @@ func collectDoctor(ctx context.Context, d *doctorEnv) doctorReport {
 		}
 	}
 	return r
+}
+
+// reportConfigProblems is doctor's report when a port setting is invalid:
+// one failing check per bad port with its fix, and no other check, since
+// they would probe (and --fix start) the wrong ports.
+func reportConfigProblems(w io.Writer, problems []error, asJSON bool) error {
+	r := doctorReport{Schema: doctorSchema, Version: version, OS: runtime.GOOS, Arch: runtime.GOARCH, Overall: checkFail}
+	for _, p := range problems {
+		var pe *config.PortError
+		if !errors.As(p, &pe) {
+			r.Checks = append(r.Checks, problem("config", checkFail, p.Error(), ""))
+			continue
+		}
+		fix := "sonarless-mcp config set " + pe.Name + " <port 1-65535>"
+		switch {
+		case pe.Source == "env":
+			fix = "unset " + pe.Name + " in your environment or set it to a port 1-65535"
+		case pe.Source != "" && filepath.Base(pe.Source) == ".sonarless.env":
+			fix = "remove " + pe.Name + " from " + pe.Source + " (a machine-wide setting; set it in config.env)"
+		}
+		r.Checks = append(r.Checks, problem("config."+pe.Name, checkFail,
+			pe.Error()+"; the other checks run once it is fixed", fix))
+	}
+	if asJSON {
+		b, _ := json.MarshalIndent(r, "", "  ")
+		fmt.Fprintln(w, string(b))
+	} else {
+		printDoctor(w, r)
+	}
+	return errChecksFailed
 }
 
 func pass(id, summary string) doctorCheck {

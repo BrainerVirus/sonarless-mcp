@@ -7,10 +7,12 @@ package config
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -179,15 +181,42 @@ func UserDirs() (configDir, cacheDir string, err error) {
 // UserConfigFile is the path of the user-level config.env.
 func (c *Config) UserConfigFile() string { return filepath.Join(c.ConfigDir, "config.env") }
 
+// PortError is an invalid port setting. It is an error, never a fallback to
+// the default: a second install or a test isolated on its own ports must not
+// reach the real install's.
+type PortError struct {
+	Name, Value, Source string
+}
+
+func (e *PortError) Error() string {
+	return fmt.Sprintf("%s=%q (from %s) is not a port number (1-65535)", e.Name, e.Value, e.Source)
+}
+
 // Load resolves the configuration. projectRoot may be empty; when set, its
-// .sonarless.env is applied (scan keys only).
+// .sonarless.env is applied (scan keys only). An invalid port setting from
+// any source is an error (every *PortError joined); another bad value is a
+// warning and its default applies.
 func Load(projectRoot string) (*Config, []string, error) {
-	cfgDir, cacheDir, err := UserDirs()
+	c, warnings, problems, err := LoadForRepair(projectRoot)
 	if err != nil {
 		return nil, nil, err
 	}
-	c := &Config{values: map[string]string{}, sources: map[string]string{}, ConfigDir: cfgDir, CacheDir: cacheDir}
-	var warnings []string
+	if len(problems) > 0 {
+		return nil, nil, errors.Join(problems...)
+	}
+	return c, warnings, nil
+}
+
+// LoadForRepair is Load for the commands that show or repair the settings
+// (config, config get/set/unset, doctor): an invalid port is kept as it is
+// and returned in problems instead of failing the load. Nothing may start or
+// reach a server with this configuration while problems is not empty.
+func LoadForRepair(projectRoot string) (c *Config, warnings []string, problems []error, err error) {
+	cfgDir, cacheDir, err := UserDirs()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	c = &Config{values: map[string]string{}, sources: map[string]string{}, ConfigDir: cfgDir, CacheDir: cacheDir}
 
 	for _, k := range Keys {
 		if k.Default != "" {
@@ -205,7 +234,7 @@ func Load(projectRoot string) (*Config, []string, error) {
 			c.set(name, vals[name], userFile)
 		}
 	} else if !os.IsNotExist(err) {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	if projectRoot != "" {
@@ -216,6 +245,10 @@ func Load(projectRoot string) (*Config, []string, error) {
 				switch {
 				case !ok:
 					warnings = append(warnings, fmt.Sprintf("%s: unknown key %s ignored", pf, name))
+				case !key.Project && slices.Contains(portKeys, name) && !validPort(vals[name]):
+					// Ignored either way, but a typo meant to isolate an
+					// install must not leave it on the default port.
+					problems = append(problems, &PortError{Name: name, Value: vals[name], Source: pf})
 				case !key.Project:
 					warnings = append(warnings, fmt.Sprintf("%s: %s is machine-wide (shared server); set it in %s instead", pf, name, userFile))
 				default:
@@ -223,7 +256,7 @@ func Load(projectRoot string) (*Config, []string, error) {
 				}
 			}
 		} else if !os.IsNotExist(err) {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 
@@ -233,31 +266,77 @@ func Load(projectRoot string) (*Config, []string, error) {
 		}
 	}
 
-	if err := c.validate(); err != nil {
-		return nil, nil, err
-	}
-	return c, warnings, nil
-}
-
-// validate checks the values whose format sonarless-mcp relies on.
-func (c *Config) validate() error {
-	if _, err := c.IdleTimeout(); err != nil {
-		return err
-	}
-	for _, n := range []string{WebHeap, CEHeap, SearchHeap} {
-		if v := c.values[n]; v != "" && !heapSize.MatchString(v) {
-			return fmt.Errorf("%s=%q (from %s) is not a heap size such as 256m or 1g", n, v, c.sources[n])
+	// A bad port is a problem, kept as it is. Any other bad value must not
+	// stop every command: say so and use the default instead.
+	for _, k := range Keys {
+		if slices.Contains(portKeys, k.Name) {
+			if v := c.values[k.Name]; !validPort(v) {
+				problems = append(problems, &PortError{Name: k.Name, Value: v, Source: c.sources[k.Name]})
+			}
+			continue
+		}
+		if err := c.checkKey(k.Name); err != nil {
+			def := k.Default
+			if def == "" {
+				def = "(none)"
+			}
+			warnings = append(warnings, fmt.Sprintf("%v; using the default %s", err, def))
+			if k.Default != "" {
+				c.set(k.Name, k.Default, "default")
+			} else {
+				delete(c.values, k.Name)
+				delete(c.sources, k.Name)
+			}
 		}
 	}
-	if v := c.values[MCPEngine]; v != EngineJava && v != EngineNative {
-		return fmt.Errorf("%s=%q (from %s) is not %s or %s", MCPEngine, v, c.sources[MCPEngine], EngineJava, EngineNative)
-	}
-	for _, n := range []string{ServerPort, MCPPort, GatewayPort} {
-		if _, err := strconv.Atoi(c.values[n]); err != nil {
-			return fmt.Errorf("%s=%q (from %s) is not a port number", n, c.values[n], c.sources[n])
+	return c, warnings, problems, nil
+}
+
+// Typed settings, checked on every load and by `config set`.
+var (
+	portKeys = []string{ServerPort, MCPPort, GatewayPort}
+	boolKeys = []string{MCPReadOnly, MCPAppCDS, ServerAOT, AgentTools, AutoUpdate, UpdateNotice, ScanTests, FailOnGate}
+	heapKeys = []string{WebHeap, CEHeap, SearchHeap}
+	// scanners are the SONARLESS_SCANNER values; empty detects the build.
+	scanners = []string{"cli", "maven", "gradle", "dotnet"}
+)
+
+// checkKey reports why a setting's value is unusable, or nil.
+func (c *Config) checkKey(name string) error {
+	v := c.values[name]
+	bad := func(why string) error { return fmt.Errorf("%s=%q (from %s) %s", name, v, c.sources[name], why) }
+	switch {
+	case slices.Contains(portKeys, name):
+		if !validPort(v) {
+			return &PortError{Name: name, Value: v, Source: c.sources[name]}
+		}
+	case slices.Contains(boolKeys, name):
+		if _, err := strconv.ParseBool(v); v != "" && err != nil {
+			return bad("is not true or false")
+		}
+	case slices.Contains(heapKeys, name):
+		if v != "" && !heapSize.MatchString(v) {
+			return bad("is not a heap size such as 256m or 1g")
+		}
+	case name == IdleTimeoutKey:
+		if d, err := c.IdleTimeout(); err != nil || d < 0 {
+			return bad("is not a duration such as 30m or 1h (a bare number is minutes; 0 disables)")
+		}
+	case name == MCPEngine:
+		if v != EngineJava && v != EngineNative {
+			return bad("is not " + EngineJava + " or " + EngineNative)
+		}
+	case name == Scanner:
+		if v != "" && !slices.Contains(scanners, v) {
+			return bad("is not cli, maven, gradle or dotnet (empty detects the build)")
 		}
 	}
 	return nil
+}
+
+func validPort(v string) bool {
+	n, err := strconv.Atoi(v)
+	return err == nil && n >= 1 && n <= 65535
 }
 
 func lookup(name string) (Key, bool) {

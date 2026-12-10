@@ -40,6 +40,38 @@ SONARLESS_IDLE_TIMEOUT=30m
 
 An unknown key in either file is ignored with a warning.
 
+Typed settings are checked on every start and by `config set`:
+
+| Settings | Valid values |
+|---|---|
+| `SONARLESS_SERVER_PORT`, `SONARLESS_MCP_PORT`, `SONARLESS_GATEWAY_PORT` | a port number, 1 to 65535 |
+| `SONARLESS_MCP_READ_ONLY`, `SONARLESS_MCP_APPCDS`, `SONARLESS_SERVER_AOT`, `SONARLESS_MCP_AGENT_TOOLS`, `SONARLESS_AUTO_UPDATE`, `SONARLESS_UPDATE_NOTICE`, `SONARLESS_SCAN_TESTS`, `SONARLESS_FAIL_ON_GATE` | `true` or `false` (also `1`/`0`, `t`/`f`, `TRUE`/`FALSE`, `True`/`False`) |
+| `SONARLESS_IDLE_TIMEOUT` | a duration such as `30m` or `1h30m`, a bare number of minutes, or `0` to never stop |
+| `SONARLESS_WEB_HEAP`, `SONARLESS_CE_HEAP`, `SONARLESS_SEARCH_HEAP` | a heap size such as `256m` or `1g` |
+| `SONARLESS_MCP_ENGINE` | `java` or `native` |
+| `SONARLESS_SCANNER` | `cli`, `maven`, `gradle`, `dotnet`, or empty to detect the build |
+
+`config set` refuses a value outside these. A bad value already in a file or
+the environment does not stop sonarless-mcp: it prints a warning naming the
+setting, the value and where it came from, and uses the default instead.
+
+Ports are the exception. An invalid `SONARLESS_SERVER_PORT`,
+`SONARLESS_MCP_PORT` or `SONARLESS_GATEWAY_PORT` from the environment,
+config.env or a project's .sonarless.env is an error (exit 1) naming the
+setting, the value and where it came from. sonarless-mcp never falls back to
+the default port, because a second install or a test isolated on its own
+ports would then reach your real one. These commands still run, so you can
+see and repair the value:
+
+- `sonarless-mcp config` and `config get <SETTING>` print the bad value as it
+  is, then exit 1.
+- `config set <SETTING> <port>` and `config unset <SETTING>` fix it.
+- `sonarless-mcp doctor` reports one failing `config.<SETTING>` check for
+  each bad port, with its fix, and exits 1. It skips the other checks and
+  `--fix` repairs nothing until the port is fixed.
+
+Every other command stops before it starts or reaches anything.
+
 ## Settings
 
 | Setting | Default | |

@@ -25,6 +25,10 @@ func TestGivenGitRemotesInTextWhenScrubbedThenTheirHostAndPathAreGone(t *testing
 		{"https://github.com/acme-corp/payments/pull/3", "https://github.com/<repo>"},
 		{"https://github.com/BrainerVirus/sonarless-mcp/issues/9", "https://github.com/BrainerVirus/sonarless-mcp/issues/9"},
 		{"mail alice@acme.com: it broke", "mail <email>: it broke"},
+		// An address on a host already numbered as a remote goes whole: the
+		// host rule must not leave its local part behind.
+		{"mail john.doe@Corp.Acme.io: it broke", "mail <email>: it broke"},
+		{"to ops@git.acme.io", "to <email>"},
 	})
 }
 
@@ -54,6 +58,9 @@ func TestGivenIPAddressesWhenScrubbedThenOnlyLoopbackStays(t *testing.T) {
 		{"addr 2001:db8:85a3::8a2e:370:7334, ok", "addr <ip>, ok"},
 		{"[2001:db8::1]:9000", "[<ip>]:9000"},
 		{"public 8.8.4.4 and 10.0.0.7", "public <ip> and <ip>"},
+		{"mapped ::ffff:192.0.2.1 here", "mapped <ip> here"},
+		{"[::FFFF:198.51.100.7]:443", "[<ip>]:443"},
+		{"mapped loopback ::ffff:127.0.0.1", "mapped loopback ::ffff:127.0.0.1"},
 		{"loopback ::1 and 127.0.0.1:9000", "loopback ::1 and 127.0.0.1:9000"},
 		{"at 18:16:33 and 12:34:56:78", "at 18:16:33 and 12:34:56:78"},
 		{`{"id":"port.server","summary":"127.0.0.1:9234 free"}`, `{"id":"port.server","summary":"127.0.0.1:9234 free"}`},
@@ -68,5 +75,23 @@ func TestGivenTheProjectDirectoryInAForeignPathWhenScrubbedThenItsNameIsGone(t *
 		{"~/.claude/projects/-home-alice-work-payments-api/x.jsonl", "~/.claude/projects/-home-<user>-work-<project>/x.jsonl"},
 		{"/mnt/c/work/payments-api", "/mnt/c/work/<project>"},
 		{"the payments-api-v2 dir", "the payments-api-v2 dir"},
+	})
+}
+
+// Go's \b and [A-Za-z] are ASCII-only: an address or a git remote with an
+// accented letter must still go whole, not leave a prefix or its host behind.
+func TestGivenNonASCIIAddressesWhenScrubbedThenTheyGoWhole(t *testing.T) {
+	s := newScrubber(scrubInput{})
+	scrubCases(t, s, []struct{ in, want string }{
+		{"ÁLVARO@Ñandú.com", "<email>"},
+		{"José@Ácme.com", "<email>"},
+		{"jose.garcía@empresa.es", "<email>"},
+		{"Ünal.Öz@sub.example.com", "<email>"},
+		{"de jose.garcía@empresa.es: falla", "de <email>: falla"},
+		{"(Ünal.Öz@sub.example.com)", "(<email>)"},
+		{"josé@git.acme.io:pagos/app.git", "<remote-1>"},
+		{"deploy@servidor-ñandú:repos/app.git", "<remote-2>"},
+		{"josé@github.com:BrainerVirus/sonarless-mcp.git", "josé@github.com:BrainerVirus/sonarless-mcp.git"},
+		{"version 2.0.0@1.2.3", "version 2.0.0@1.2.3"},
 	})
 }
