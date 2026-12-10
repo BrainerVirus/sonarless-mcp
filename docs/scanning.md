@@ -9,13 +9,60 @@ sonarless-mcp scan --tests             # build-based scans: run the tests too (c
 sonarless-mcp scan --scanner gradle    # force cli, maven, gradle or dotnet
 sonarless-mcp scan -D sonar.exclusions=**/gen/**   # extra analysis property (repeatable)
 sonarless-mcp scan --fail-on-gate      # CI and scripts: exit 2 when the quality gate fails
+sonarless-mcp scan --verbose           # stream the scanner's full output too
 sonarless-mcp results                  # key metrics, saved to sonar-metrics.json
 sonarless-mcp results -o metrics.json
 sonarless-mcp project                  # detected root, key, name, scanner and where they came from
 ```
 
-`scan` prints the quality gate and the dashboard URL when the report is
-processed. The scanner container keeps the analyzers and JRE it fetches from
+### Output
+
+`scan` prints a short summary, not the scanner's output:
+
+```text
+Scanning /home/dev/shop
+  project: shop (sonar-project.properties)
+  name:    shop
+  scanner: cli (sonar-scanner container)
+  scm:     off (not a git repository); -D sonar.scm.disabled=false keeps it on
+  log:     ~/.cache/sonarless-mcp/scans/shop.log
+Running the scanner (--verbose streams its output)...
+Scanner finished in 38s.
+Waiting for SonarQube to process the report ..
+Done. Quality gate: OK
+  metrics:   new issues 3, issues 41, bugs 0, vulnerabilities 0, code smells 41, hotspots 2, coverage 0.0%, duplications 1.2%
+  dashboard: http://127.0.0.1:9234/dashboard?id=shop
+  issues:    the MCP tool search_sonar_issues, or http://127.0.0.1:9234/project/issues?id=shop&resolved=false
+```
+
+The scanner's full output (build output too, for Maven, Gradle and .NET) is
+saved to `<cache dir>/scans/<project key>.log`, replaced by each scan of
+that project and readable by you only. `--verbose` streams it to the terminal
+as well; the summary is the same everywhere, a terminal or CI, so pass
+`--verbose` in CI if you want the full log in the job output. When the scanner
+fails, `scan` shows the last 40 lines of the log and the error names the log
+file.
+
+### SCM (git blame)
+
+The scanner reads git blame to date issues and find new code. When it could
+not, `scan` sets `sonar.scm.disabled=true` and says why in the `scm:` line,
+instead of a warning buried in the log:
+
+- the project is not in a git repository;
+- the scanner runs in a container (the CLI scanner, or the Maven or Gradle
+  container when there is no wrapper or local tool), which mounts only the
+  project root, and the git data is outside it: the git root is above the
+  project root, or the project is a git worktree or submodule;
+- the repository is a shallow clone (no blame data);
+- a local build (wrapper, `mvn`, `gradle`, `dotnet`) and `git` is not on
+  `PATH`.
+
+A value you set always wins: `-D sonar.scm.disabled=false` (or `=true`), or
+`sonar.scm.disabled` in the project's own settings (`sonar-project.properties`,
+`pom.xml` `<properties>`, Gradle `sonar { properties { ... } }`).
+
+The scanner container keeps the analyzers and JRE it fetches from
 the server in `<cache dir>/scanner`, so only the first scan after a new
 SonarQube version downloads them (about 300 MB); a later scan of a small
 project takes about 40% less time ([Performance](performance.md#scanner-cache)).

@@ -27,6 +27,7 @@ type Options struct {
 	Scanner   string   // force cli|maven|gradle|dotnet; "" = auto
 	Tests     bool     // run tests (coverage) in build-based scans
 	ExtraArgs []string // extra -Dsonar.x=y properties
+	Verbose   bool     // stream the scanner's output to Out, not only to the log
 	Out       io.Writer
 }
 
@@ -51,9 +52,13 @@ func RunGate(ctx context.Context, cfg *config.Config, srv *sonar.Server, p *proj
 	if opt.Out == nil {
 		opt.Out = os.Stdout
 	}
+	// The keepalive ends before RunGate returns: a goroutine still touching
+	// the activity stamp after the scan races whoever removes the cache dir
+	// next (a test's temp dir, for one).
 	kctx, stopKeepalive := context.WithCancel(ctx)
-	defer stopKeepalive()
-	go idle.Keepalive(kctx, cfg)
+	keepaliveDone := make(chan struct{})
+	go func() { defer close(keepaliveDone); idle.Keepalive(kctx, cfg) }()
+	defer func() { stopKeepalive(); <-keepaliveDone }()
 
 	scanner := opt.Scanner
 	if scanner == "" {
@@ -69,7 +74,11 @@ func RunGate(ctx context.Context, cfg *config.Config, srv *sonar.Server, p *proj
 		return Result{}, err
 	}
 	rec.Update(idle.ScanScanning)
-	fmt.Fprintf(opt.Out, "Scanning %s\n  project: %s (%s)\n  name:    %s\n  scanner: %s\n", p.Root, p.Key, p.KeySource, p.Name, scanner)
+	container, how, err := scannerRuns(scanner, p.Root)
+	if err != nil {
+		return Result{}, err
+	}
+	fmt.Fprintf(opt.Out, "Scanning %s\n  project: %s (%s)\n  name:    %s\n  scanner: %s%s\n", p.Root, p.Key, p.KeySource, p.Name, scanner, how)
 
 	// sonarless-mcp waits for the report itself and reports the gate; a
 	// scanner told to wait (sonar.qualitygate.wait in the project's settings)
@@ -79,23 +88,90 @@ func RunGate(ctx context.Context, cfg *config.Config, srv *sonar.Server, p *proj
 		k, v, _ := strings.Cut(strings.TrimPrefix(kv, "-D"), "=")
 		props[k] = v
 	}
+	// SCM off when the scanner could not read it anyway, rather than a
+	// warning and a slower scan; a value the user set wins.
+	if _, set := props[scmDisabled]; !set {
+		if _, set := p.Props[scmDisabled]; !set {
+			if why := scmOff(p.Root, container); why != "" {
+				props[scmDisabled] = "true"
+				fmt.Fprintf(opt.Out, "  scm:     off (%s); -D %s=false keeps it on\n", why, scmDisabled)
+			}
+		}
+	}
 
+	log, err := openLog(cfg, p.Key)
+	if err != nil {
+		return Result{}, err
+	}
+	defer log.Close()
+	fmt.Fprintf(opt.Out, "  log:     %s\n", log.Name())
+	sopt := opt
+	sopt.Out = log
+	if opt.Verbose {
+		sopt.Out = io.MultiWriter(opt.Out, log)
+	} else {
+		fmt.Fprintln(opt.Out, "Running the scanner (--verbose streams its output)...")
+	}
+
+	start := time.Now()
 	switch scanner {
 	case project.BuildMaven:
-		err = runMaven(ctx, cfg, p, token, props, opt)
+		err = runMaven(ctx, cfg, p, token, props, sopt)
 	case project.BuildGradle:
-		err = runGradle(ctx, cfg, p, token, props, opt)
+		err = runGradle(ctx, cfg, p, token, props, sopt)
 	case project.BuildDotnet:
-		err = runDotnet(ctx, cfg, p, token, props, opt)
+		err = runDotnet(ctx, cfg, p, token, props, sopt)
 	case project.BuildCLI:
-		err = runCLI(ctx, cfg, p, token, props, opt)
-	default:
-		return Result{}, fmt.Errorf("unknown scanner %q (want cli, maven, gradle or dotnet)", scanner)
+		err = runCLI(ctx, cfg, p, token, props, sopt)
 	}
+	took := time.Since(start).Round(time.Second)
 	if err != nil {
-		return Result{}, fmt.Errorf("%s scan failed: %w", scanner, err)
+		if !opt.Verbose {
+			fmt.Fprintf(opt.Out, "The scanner failed after %s. Last lines of its log:\n%s\n", took, indent(logTail(log.Name(), tailLines)))
+		}
+		return Result{}, fmt.Errorf("%s scan failed: %w (full log: %s)", scanner, err, log.Name())
 	}
+	fmt.Fprintf(opt.Out, "Scanner finished in %s.\n", took)
 	return waitProcessed(ctx, cfg, srv, p.Key, opt.Out)
+}
+
+// scannerRuns tells whether the scanner runs in a container (which mounts
+// only the project root) and a note on how it runs, for the header.
+func scannerRuns(scanner, root string) (container bool, how string, err error) {
+	switch scanner {
+	case project.BuildCLI:
+		return true, " (sonar-scanner container)", nil
+	case project.BuildMaven:
+		if mavenBin(root) == "" {
+			return true, " (no mvnw/mvn found; maven container)", nil
+		}
+	case project.BuildGradle:
+		if gradleBin(root) == "" {
+			return true, " (no gradlew/gradle found; gradle container)", nil
+		}
+	case project.BuildDotnet:
+	default:
+		return false, "", fmt.Errorf("unknown scanner %q (want cli, maven, gradle or dotnet)", scanner)
+	}
+	return false, "", nil
+}
+
+// mavenBin is the project's Maven wrapper, else mvn on PATH, else "".
+func mavenBin(root string) string {
+	if bin := wrapper(root, "mvnw"); bin != "" {
+		return bin
+	}
+	bin, _ := exec.LookPath("mvn")
+	return bin
+}
+
+// gradleBin is the project's Gradle wrapper, else gradle on PATH, else "".
+func gradleBin(root string) string {
+	if bin := wrapper(root, "gradlew"); bin != "" {
+		return bin
+	}
+	bin, _ := exec.LookPath("gradle")
+	return bin
 }
 
 // prepare starts the server (or waits for it), and returns an analysis
@@ -182,10 +258,7 @@ func runMaven(ctx context.Context, cfg *config.Config, p *project.Project, token
 		goals = append(goals, "-DskipTests")
 	}
 	goals = append(goals, "verify", "org.sonarsource.scanner.maven:sonar-maven-plugin:sonar")
-	if bin := wrapper(p.Root, "mvnw"); bin != "" {
-		return local(ctx, p.Root, bin, append(goals, hostProps(cfg, token, props)...), opt.Out)
-	}
-	if bin, err := exec.LookPath("mvn"); err == nil {
+	if bin := mavenBin(p.Root); bin != "" {
 		return local(ctx, p.Root, bin, append(goals, hostProps(cfg, token, props)...), opt.Out)
 	}
 	m2, err := cacheDir(".m2")
@@ -199,7 +272,6 @@ func runMaven(ctx context.Context, cfg *config.Config, p *project.Project, token
 	args = append(args, "maven:3-eclipse-temurin-21", "mvn", "-Duser.home=/tmp")
 	args = append(args, goals...)
 	args = append(args, networkProps(cfg, token, props)...)
-	fmt.Fprintln(opt.Out, "  (no mvnw/mvn found; using the maven container)")
 	return docker.Stream(ctx, opt.Out, args...)
 }
 
@@ -231,10 +303,7 @@ func runGradle(ctx context.Context, cfg *config.Config, p *project.Project, toke
 	} else {
 		tasks = append(tasks, "assemble", "sonar", "-x", "test")
 	}
-	if bin := wrapper(p.Root, "gradlew"); bin != "" {
-		return local(ctx, p.Root, bin, append(append([]string{"-I", initFile}, tasks...), hostProps(cfg, token, props)...), opt.Out)
-	}
-	if bin, err := exec.LookPath("gradle"); err == nil {
+	if bin := gradleBin(p.Root); bin != "" {
 		return local(ctx, p.Root, bin, append(append([]string{"-I", initFile}, tasks...), hostProps(cfg, token, props)...), opt.Out)
 	}
 	gh, err := cacheDir(".gradle")
@@ -248,7 +317,6 @@ func runGradle(ctx context.Context, cfg *config.Config, p *project.Project, toke
 	args = append(args, "gradle:jdk21", "gradle", "-I", "/sonarless-init.gradle")
 	args = append(args, tasks...)
 	args = append(args, networkProps(cfg, token, props)...)
-	fmt.Fprintln(opt.Out, "  (no gradlew/gradle found; using the gradle container)")
 	return docker.Stream(ctx, opt.Out, args...)
 }
 
@@ -344,7 +412,12 @@ func waitProcessed(ctx context.Context, cfg *config.Config, srv *sonar.Server, k
 	if err != nil {
 		gate, shown = "", "unknown ("+err.Error()+")"
 	}
-	fmt.Fprintf(out, "\nDone. Quality gate: %s\n  %s/dashboard?id=%s\n", shown, cfg.ServerURL(), key)
+	fmt.Fprintf(out, "\nDone. Quality gate: %s\n", shown)
+	if m := summarizeMeasures(ctx, admin, key); m != "" {
+		fmt.Fprintf(out, "  %s\n", m)
+	}
+	fmt.Fprintf(out, "  dashboard: %s/dashboard?id=%s\n", cfg.ServerURL(), key)
+	fmt.Fprintf(out, "  issues:    the MCP tool search_sonar_issues, or %s/project/issues?id=%s&resolved=false\n", cfg.ServerURL(), key)
 	return Result{Gate: gate, GateErr: err}, nil
 }
 

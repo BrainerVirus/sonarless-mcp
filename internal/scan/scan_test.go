@@ -98,6 +98,9 @@ func fakeSonar(t *testing.T, gateStatus string) {
 		switch r.URL.Path {
 		case "/api/ce/component":
 			_, _ = io.WriteString(w, `{"queue":[]}`)
+		case "/api/measures/component":
+			_, _ = io.WriteString(w, `{"component":{"measures":[{"metric":"bugs","value":"2"},`+
+				`{"metric":"new_violations","period":{"value":"3"}},{"metric":"coverage","value":"81.5"}]}}`)
 		case "/api/qualitygates/project_status":
 			if gateStatus == "" {
 				http.Error(w, `{"errors":[{"msg":"boom"}]}`, http.StatusInternalServerError)
@@ -120,11 +123,21 @@ func fakeSonar(t *testing.T, gateStatus string) {
 // scanner container.
 func fakeScanner(t *testing.T) {
 	t.Helper()
+	fakeDocker(t, "exit 0\n")
+}
+
+// fakeDocker puts a docker on PATH that runs body (a shell script) and
+// returns the file it can write to ($ARGS names it).
+func fakeDocker(t *testing.T, body string) string {
+	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	args := filepath.Join(dir, "args")
+	script := "#!/bin/sh\nARGS='" + args + "'\n" + body
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return args
 }
 
 func TestRunGateReturnsTheGate(t *testing.T) {
