@@ -157,8 +157,8 @@ Measured on the same machine and project; method in
 
 #### Native engine roadmap
 
-1. **Now: opt-in.** Add `SONARLESS_MCP_ENGINE=native` to `config.env` (or
-   export it) to use it; `java` stays the default.
+1. **Now: opt-in.** Run `sonarless-mcp config set SONARLESS_MCP_ENGINE native`
+   (or export the variable) to use it; `java` stays the default.
 2. **Next: the default.** `native` becomes the default once it has run on
    real installs for a while (remotes included), a daily automated check
    compares it against the latest sonarqube-mcp image, so a change upstream
