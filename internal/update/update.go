@@ -25,8 +25,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sigstore/sigstore-go/pkg/root"
-
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
 )
 
@@ -75,10 +73,8 @@ type Upgrader struct {
 	Current string // the running version
 	HTTP    *http.Client
 	APIURL  string // DefaultAPIURL when empty
-	// TrustedRoot returns the Sigstore trusted material signatures must
-	// chain to; NoSCT is for test Sigstores only.
-	TrustedRoot func() (root.TrustedMaterial, error)
-	NoSCT       bool
+	// Verifier checks release signatures.
+	Verifier Verifier
 	// Executable returns the path of the running binary.
 	Executable func() (string, error)
 	GOOS       string
@@ -244,13 +240,9 @@ func (u *Upgrader) install(ctx context.Context, rel *Release, res *Result, allow
 	RemoveOld(resolved)
 	refused := func(err error) error { return fmt.Errorf("%w; %s was not changed", err, resolved) }
 
-	material, err := u.TrustedRoot()
-	if err != nil {
-		return refused(fmt.Errorf("%w: %w", ErrRefused, err))
-	}
 	d := &Downloader{
 		HTTP:      u.HTTP,
-		Trust:     Trust{Material: material, Identity: ReleaseIdentity, NoSCT: u.NoSCT},
+		Verifier:  u.Verifier,
 		GOOS:      u.GOOS,
 		GOARCH:    u.GOARCH,
 		UserAgent: "sonarless-mcp/" + u.Current,

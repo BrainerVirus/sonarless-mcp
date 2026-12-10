@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/spf13/cobra"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/clients"
@@ -63,19 +62,18 @@ func newUpgradeFixture(t *testing.T, current string, releases ...*updatetest.Rel
 	version = current
 	newUpgrader = func(cfg *config.Config, log io.Writer) *update.Upgrader {
 		return &update.Upgrader{
-			Current:     version,
-			HTTP:        fx.srv.Client(),
-			APIURL:      fx.srv.URL,
-			TrustedRoot: func() (root.TrustedMaterial, error) { return s.VS, nil },
-			NoSCT:       true,
-			Executable:  func() (string, error) { return fx.exe, nil },
-			GOOS:        "linux",
-			GOARCH:      "amd64",
-			Run:         updatetest.Runner,
-			Now:         func() time.Time { return testNow },
-			StatePath:   update.StatePath(cfg.CacheDir),
-			Log:         log,
-			Sleep:       func(context.Context, time.Duration) error { return nil },
+			Current:    version,
+			HTTP:       fx.srv.Client(),
+			APIURL:     fx.srv.URL,
+			Verifier:   s.Verifier(),
+			Executable: func() (string, error) { return fx.exe, nil },
+			GOOS:       "linux",
+			GOARCH:     "amd64",
+			Run:        updatetest.Runner,
+			Now:        func() time.Time { return testNow },
+			StatePath:  update.StatePath(cfg.CacheDir),
+			Log:        log,
+			Sleep:      func(context.Context, time.Duration) error { return nil },
 		}
 	}
 	refreshSkills = func() []clients.SyncResult { fx.skills++; return nil }

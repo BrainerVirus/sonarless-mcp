@@ -15,13 +15,13 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/spf13/cobra"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/clients"
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
 	"github.com/BrainerVirus/sonarless-mcp/internal/docker"
 	"github.com/BrainerVirus/sonarless-mcp/internal/idle"
+	"github.com/BrainerVirus/sonarless-mcp/internal/sigverify"
 	"github.com/BrainerVirus/sonarless-mcp/internal/sonar"
 	"github.com/BrainerVirus/sonarless-mcp/internal/update"
 )
@@ -54,17 +54,23 @@ const refreshTimeout = 30 * time.Second
 
 func defaultUpgrader(cfg *config.Config, log io.Writer) *update.Upgrader {
 	return &update.Upgrader{
-		Current:     version,
-		HTTP:        &http.Client{Timeout: 5 * time.Minute},
-		TrustedRoot: func() (root.TrustedMaterial, error) { return update.PublicGoodTrustedRoot(cfg.CacheDir) },
-		Executable:  os.Executable,
-		GOOS:        runtime.GOOS,
-		GOARCH:      runtime.GOARCH,
-		Run:         update.RunBinary,
-		Now:         time.Now,
-		StatePath:   update.StatePath(cfg.CacheDir),
-		Lock:        func() (func(), error) { return sonar.LockFile(cfg.CacheDir, "update.lock") },
-		Log:         log,
+		Current: version,
+		HTTP:    &http.Client{Timeout: 5 * time.Minute},
+		Verifier: update.VerifierFunc(func(_ context.Context, bundle, artifact []byte) error {
+			material, err := sigverify.PublicGoodTrustedRoot(cfg.CacheDir)
+			if err != nil {
+				return err
+			}
+			return sigverify.VerifyBundle(bundle, artifact, sigverify.Trust{Material: material, Identity: update.ReleaseIdentity})
+		}),
+		Executable: os.Executable,
+		GOOS:       runtime.GOOS,
+		GOARCH:     runtime.GOARCH,
+		Run:        update.RunBinary,
+		Now:        time.Now,
+		StatePath:  update.StatePath(cfg.CacheDir),
+		Lock:       func() (func(), error) { return sonar.LockFile(cfg.CacheDir, "update.lock") },
+		Log:        log,
 	}
 }
 

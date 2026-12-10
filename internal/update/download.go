@@ -1,10 +1,10 @@
 // Ported from ytrack (github.com/BrainerVirus/youtrack-cli, internal/upgrade/upgrade.go).
 //
 // Trust chain: the release's checksums file must carry a Sigstore keyless
-// signature by this repository's release workflow (ReleaseIdentity); the
-// archive must match its SHA-256 in that file. Only then is the binary
-// extracted and swapped in. Any failed check refuses the upgrade and leaves
-// the installed binary untouched.
+// signature by this repository's release workflow (ReleaseIdentity), checked
+// by the Downloader's Verifier; the archive must match its SHA-256 in that
+// file. Only then is the binary extracted and swapped in. Any failed check
+// refuses the upgrade and leaves the installed binary untouched.
 
 package update
 
@@ -44,8 +44,10 @@ var retryDelays = []time.Duration{time.Second, 2 * time.Second}
 // User-Agent), and the signature and checksum checks run on the bytes either
 // way.
 type Downloader struct {
-	HTTP      *http.Client
-	Trust     Trust
+	HTTP *http.Client
+	// Verifier checks the checksums file's signature; nil refuses every
+	// signed release.
+	Verifier  Verifier
 	GOOS      string
 	GOARCH    string
 	UserAgent string
@@ -93,7 +95,10 @@ func (d *Downloader) Binary(ctx context.Context, rel *Release, allowUnsigned boo
 		if err != nil {
 			return nil, false, err
 		}
-		if err := VerifyBundle(sig, sums, d.Trust); err != nil {
+		if d.Verifier == nil {
+			return nil, false, fmt.Errorf("%w: %s: %w: no verifier", ErrRefused, checksums.Name, errSignature)
+		}
+		if err := d.Verifier.Verify(ctx, sig, sums); err != nil {
 			return nil, false, fmt.Errorf("%w: %s: %w", ErrRefused, checksums.Name, err)
 		}
 	}
