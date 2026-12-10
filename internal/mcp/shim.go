@@ -189,6 +189,8 @@ type Shim struct {
 	degradedSent atomic.Bool   // answered initialize/tools/list without SonarQube's tools
 	touchMu      sync.Mutex
 	lastTouch    time.Time
+	schemasMu    sync.Mutex // one tools/list at a time for calls with unknown schemas
+	schemasAt    time.Time  // when that list was last fetched (guarded by schemasMu)
 }
 
 type message struct {
@@ -498,11 +500,50 @@ func (s *Shim) route(ctx context.Context, params json.RawMessage) (*Backend, jso
 		}
 	}
 	b.checkProject(ctx, s.Project, false)
+	var call struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(params, &call)
+	s.ensureSchemas(ctx, b, call.Name)
 	out, notes, err := s.fillDefaults(b, params)
 	if err != nil {
 		return nil, nil, nil, toolError{err}
 	}
 	return b, out, notes, nil
+}
+
+// schemaWait bounds the tools/list a call fetches when its schema is unknown.
+var schemaWait = 10 * time.Second
+
+// ensureSchemas makes sure the cached tools/list has the tool's schema,
+// which fillDefaults reads to know where the project goes. A call sent
+// right after initialize (before the client's tools/list was answered, or
+// with no tools/list at all) would otherwise go out without the project
+// default. A tool still unknown after a fresh list is not fetched again
+// for a minute.
+func (s *Shim) ensureSchemas(ctx context.Context, b *Backend, tool string) {
+	if tool == "" || toolSchema(tool, s.cached("tools/list")) != nil {
+		return
+	}
+	s.schemasMu.Lock()
+	defer s.schemasMu.Unlock()
+	list := s.cached("tools/list")
+	if toolSchema(tool, list) != nil || (list != nil && time.Since(s.schemasAt) < time.Minute) {
+		return // listed meanwhile, or listed lately without this tool
+	}
+	lctx, cancel := context.WithTimeout(ctx, schemaWait)
+	defer cancel()
+	id := json.RawMessage(`"sonarless-schemas"`)
+	replies, err := s.forward(lctx, b, message{JSONRPC: "2.0", ID: id, Method: "tools/list"})
+	if err != nil {
+		return
+	}
+	for _, r := range replies {
+		if string(r.ID) == string(id) && r.Error == nil && len(r.Result) > 0 {
+			s.store("tools/list", r.Result)
+			s.schemasAt = time.Now()
+		}
+	}
 }
 
 // toolError is a failure the agent should see as a failed tool call (it can
