@@ -50,6 +50,16 @@ func addRemote(s *Shim, inject bool) *Backend {
 	return r
 }
 
+// filled is fillDefaults' arguments, failing the test on a refused call.
+func filled(t *testing.T, s *Shim, b *Backend, in string) json.RawMessage {
+	t.Helper()
+	out, _, err := s.fillDefaults(b, json.RawMessage(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 func args(t *testing.T, params json.RawMessage) map[string]any {
 	t.Helper()
 	var p struct {
@@ -89,14 +99,14 @@ func TestFillDefaults(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := args(t, s.fillDefaults(local, json.RawMessage(tc.in))); !reflect.DeepEqual(got, tc.want) {
+			if got := args(t, filled(t, s, local, tc.in)); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
 		})
 	}
 
 	local.inject.Store(false) // project unknown to that server: never guess
-	if got := args(t, s.fillDefaults(local, json.RawMessage(`{"name":"get_component_measures","arguments":{}}`))); len(got) != 0 {
+	if got := args(t, filled(t, s, local, `{"name":"get_component_measures","arguments":{}}`)); len(got) != 0 {
 		t.Errorf("injected without a known project: %v", got)
 	}
 }
@@ -104,12 +114,12 @@ func TestFillDefaults(t *testing.T) {
 func TestRemoteDefaults(t *testing.T) {
 	s := newTestShim(t)
 	work := addRemote(s, true)
-	got := args(t, s.fillDefaults(work, json.RawMessage(`{"name":"get_component_measures","arguments":{"server":"work"}}`)))
+	got := args(t, filled(t, s, work, `{"name":"get_component_measures","arguments":{"server":"work"}}`))
 	want := map[string]any{"projectKey": "acme_web", "branch": "develop"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
-	got = args(t, s.fillDefaults(work, json.RawMessage(`{"name":"get_component_measures","arguments":{"branch":"feature/x"}}`)))
+	got = args(t, filled(t, s, work, `{"name":"get_component_measures","arguments":{"branch":"feature/x"}}`))
 	if got["branch"] != "feature/x" {
 		t.Errorf("explicit branch overridden: %v", got)
 	}
@@ -217,7 +227,7 @@ func TestUnreachableRemoteFailsFast(t *testing.T) {
 	s.Backends = append(s.Backends, work)
 
 	start := time.Now()
-	_, _, err := s.route(context.Background(), json.RawMessage(`{"name":"show_rule","arguments":{"server":"work"}}`))
+	_, _, _, err := s.route(context.Background(), json.RawMessage(`{"name":"show_rule","arguments":{"server":"work"}}`))
 	var te toolError
 	if !errors.As(err, &te) || !strings.Contains(err.Error(), "unreachable") {
 		t.Fatalf("err = %v", err)
@@ -230,12 +240,12 @@ func TestUnreachableRemoteFailsFast(t *testing.T) {
 	}
 	// Cached: a second call doesn't probe again.
 	start = time.Now()
-	_, _, _ = s.route(context.Background(), json.RawMessage(`{"name":"show_rule","arguments":{"server":"work"}}`))
+	_, _, _, _ = s.route(context.Background(), json.RawMessage(`{"name":"show_rule","arguments":{"server":"work"}}`))
 	if time.Since(start) > 100*time.Millisecond {
 		t.Error("probe not cached")
 	}
 
-	_, _, err = s.route(context.Background(), json.RawMessage(`{"name":"show_rule","arguments":{"server":"nope"}}`))
+	_, _, _, err = s.route(context.Background(), json.RawMessage(`{"name":"show_rule","arguments":{"server":"nope"}}`))
 	if err == nil || errors.As(err, &te) {
 		t.Errorf("unknown server: %v", err)
 	}

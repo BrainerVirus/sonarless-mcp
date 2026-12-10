@@ -139,6 +139,35 @@ these tools.
 Every SonarQube tool also takes an optional `server` argument: `local`
 (default) or the name of a [remote](remotes.md).
 
+### Argument fixes
+
+The SonarQube tools reject any argument their schema doesn't declare, or of the
+wrong JSON type, with a validator error agents tend to misread. With either
+[engine](configuration.md#mcp-engine), sonarless-mcp checks each call against
+the tool's schema first. A call the schema accepts is sent unchanged;
+otherwise:
+
+- An older or Web API name is read as the tool's own: `projects`,
+  `projectKey` and `componentKeys` as `projectKeys` on the issue search,
+  `sinceLeakPeriod` as `inNewCodePeriod` (and the reverse on
+  `search_security_hotspots`), `ps` / `p` as `pageSize` / `pageIndex`,
+  `metrics` as `metricKeys`, `rule` as `show_rule`'s `key`. The result says what
+  was read as what.
+- An array sent as a string, JSON (`"[\"a\",\"b\"]"`) or comma-separated
+  (`"a,b"`), becomes the array; booleans and numbers sent as strings become
+  booleans and numbers; enum values in the wrong case (`high`) are fixed.
+- A new-code filter on a tool without one is dropped, with a note.
+- Any other unknown argument fails the call with the tool's real argument
+  names, before it reaches SonarQube.
+
+SonarQube's issue search can't mix a project, source files and test files in
+one query (it answers 400, "All components must have the same qualifier").
+When `search_sonar_issues_in_projects` gets `files` together with the project
+they belong to, the project is dropped (the files already scope the search);
+when the files are of both kinds, each is searched on its own and the results
+are merged into the page asked for, in the order given (at most 50 files per
+call).
+
 ## Agent skill
 
 `sonarless-mcp setup` also installs a `sonarless-mcp` skill, a short guide
