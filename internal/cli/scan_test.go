@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,6 +158,47 @@ func TestScanSuggestsSyncingAnUnsyncedRemote(t *testing.T) {
 				t.Errorf("unexpected hint: %s", stderr)
 			}
 			if c.want != "" && !strings.Contains(stderr, c.want) {
+				t.Errorf("stderr %q lacks %q", stderr, c.want)
+			}
+		})
+	}
+}
+
+func TestScanHintNamesEveryUnsyncedRemote(t *testing.T) {
+	cases := []struct {
+		name    string
+		remotes []string
+		stale   string // synced 40 days ago
+		want    string
+	}{
+		{"Given two remotes never synced, when the gate fails, then the hint names both (by name)",
+			[]string{"work", "qa"}, "",
+			"`sonarless-mcp remote sync qa` copies them from qa (never synced for this project), so local scans fail on what CI fails on. " +
+				"Also unsynced: work (never synced for this project).\n"},
+		{"Given five unsynced remotes, when the gate fails, then three are named and the rest counted",
+			[]string{"r1", "r2", "r3", "r4", "r5"}, "r1",
+			"`sonarless-mcp remote sync r2` copies them from r2 (never synced for this project), so local scans fail on what CI fails on. " +
+				"Also unsynced: r3 (never synced for this project), r4 (never synced for this project), +2 more.\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := scanCmdEnv(t)
+			cfg, _, err := config.Load("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, name := range c.remotes {
+				if _, err := remote.Add(cfg, remote.Remote{Name: name, URL: fmt.Sprintf("http://198.51.100.%d:9000", i+1)}, "squ_0123456789abcdef"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.stale != "" {
+				if err := remote.MarkSynced(cfg, c.stale, project.Detect(dir).Key, time.Now().Add(-40*24*time.Hour)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, stderr := runScanCommandStderr(t, dir, scan.Result{Gate: scan.GateFailed}, nil)
+			if !strings.Contains(stderr, c.want) {
 				t.Errorf("stderr %q lacks %q", stderr, c.want)
 			}
 		})

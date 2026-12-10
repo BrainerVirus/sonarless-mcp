@@ -65,8 +65,10 @@ Run it again to pick up changes on the remote.
 The sync time is recorded per project and remote (`remote-syncs.json` in the
 cache dir). When a local `scan` fails its quality gate and the project was
 never synced from a configured remote, or not in the last 30 days, `scan`
-prints a hint on stderr naming `sonarless-mcp remote sync <name>`; the
-agents' `sonarless_scan` adds the same hint to its result. Without remotes, or
+prints a hint on stderr naming `sonarless-mcp remote sync <name>` (never
+synced remotes first, by name) and the other unsynced remotes, up to three in
+all, then how many more; the agents' `sonarless_scan` adds the same hint to
+its result. Without remotes, or
 after a recent sync, it stays quiet.
 
 ## When the remote knows the project under another key

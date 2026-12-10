@@ -281,9 +281,9 @@ func scanText(ctx context.Context, e *env, args map[string]any) (string, bool) {
 	}
 	summary, status := gateSummary(ctx, e)
 	if status == scan.GateFailed {
-		if name, why := unsyncedRemote(e.cfg, e.project.Key, time.Now()); name != "" {
+		if us := unsyncedRemotes(e.cfg, e.project.Key, time.Now()); len(us) > 0 {
 			summary += fmt.Sprintf("\nCI may judge this project with another gate or rule sets: sonarless_remote_sync "+
-				"with remote %q copies them (%s); offer it to the user, then scan again.", name, why)
+				"with remote %q copies them (%s); offer it to the user, then scan again.%s", us[0].name, us[0].why, alsoUnsynced(us))
 		}
 	}
 	return fmt.Sprintf("Scanned %s.\n%s\nThe SonarQube tools (server \"local\") now reflect this scan.",
