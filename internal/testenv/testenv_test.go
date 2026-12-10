@@ -95,3 +95,35 @@ func TestTheRealPortsAreUnreachable(t *testing.T) {
 		}
 	}
 }
+
+// A test binary that starts itself again (os.Executable() as a detached
+// `serve`, say) exits at once with TrapExit instead of re-running the suite.
+func TestTheTestBinaryRefusesToRunAgain(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(self, "serve")
+	cmd.Env = append(os.Environ(), "SL_TEST_STOP_CHILD=1") // ends an unfixed child before it recurses
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != testenv.TrapExit {
+		t.Fatalf("the test binary run as `serve` exited with %v, want status %d; output:\n%s", err, testenv.TrapExit, out)
+	}
+	if want := testenv.SelfMarker + " serve"; !strings.Contains(string(out), want) {
+		t.Errorf("output %q lacks %q", out, want)
+	}
+}
+
+// A test that runs its own binary on purpose (a fake helper) opts in.
+func TestSelfExecOKLetsATestRunItsBinary(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(self, "-test.run=^$")
+	cmd.Env = append(os.Environ(), testenv.SelfExecOK+"=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("opted-in re-run failed: %v\n%s", err, out)
+	}
+}

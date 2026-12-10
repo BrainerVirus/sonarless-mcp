@@ -12,12 +12,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
 	"github.com/BrainerVirus/sonarless-mcp/internal/docker"
+	"github.com/BrainerVirus/sonarless-mcp/internal/testmode"
 	"github.com/gofrs/flock"
 )
 
@@ -101,6 +103,15 @@ func Spawn(cfg *config.Config, logName string, args ...string) error {
 // SpawnExe is Spawn for a given executable: a long-lived process whose own
 // binary was replaced (self-update) passes the path it was started from.
 func SpawnExe(exe string, cfg *config.Config, logName string, args ...string) error {
+	if testmode.Active() {
+		if TestSpawn != nil {
+			return TestSpawn(exe, logName, args...)
+		}
+		if isSelf(exe) {
+			return fmt.Errorf("refusing to spawn the test binary (%s %s) from %s: set idle.TestSpawn or replace the caller's spawner",
+				filepath.Base(exe), strings.Join(args, " "), spawnCaller())
+		}
+	}
 	if err := os.MkdirAll(cfg.CacheDir, 0o755); err != nil {
 		return err
 	}
@@ -113,6 +124,42 @@ func SpawnExe(exe string, cfg *config.Config, logName string, args ...string) er
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, logf, logf
 	detach(cmd)
 	return start(cmd)
+}
+
+// TestSpawn, when a test sets it, replaces every detached spawn. Without it
+// a test binary refuses to spawn itself: the child would re-run the suite,
+// which spawns again. Production never sets it.
+var TestSpawn func(exe, logName string, args ...string) error
+
+// isSelf reports whether exe is the running binary.
+func isSelf(exe string) bool {
+	self, err := os.Executable()
+	if err != nil {
+		return true // unknown: treat as self
+	}
+	if self == exe {
+		return true
+	}
+	a, err1 := os.Stat(self)
+	b, err2 := os.Stat(exe)
+	return err1 == nil && err2 == nil && os.SameFile(a, b)
+}
+
+// spawnCaller names the function that asked for the spawn
+// ("mcp.EnsureGateway"), for the refusal.
+func spawnCaller() string {
+	pcs := make([]uintptr, 16)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	for {
+		f, more := frames.Next()
+		name := f.Function[strings.LastIndex(f.Function, "/")+1:]
+		if name != "idle.Spawn" && name != "idle.SpawnExe" {
+			return name
+		}
+		if !more {
+			return "unknown"
+		}
+	}
 }
 
 // start starts a detached cmd and reaps it when it exits, so a long-lived

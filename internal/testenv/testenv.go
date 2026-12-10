@@ -38,9 +38,21 @@ const ReachMarker = "TEST TRIED TO REACH"
 // them, so http.DefaultTransport refuses them under Guard.
 var DefaultPorts = []string{"9233", "9234", "9235"}
 
+// SelfMarker starts the line a test binary prints when it is started again
+// (a spawn of os.Executable() that escaped its guard) and exits TrapExit.
+const SelfMarker = "TEST BINARY STARTED ITSELF:"
+
+// SelfExecOK, set to 1, lets a test run its own binary on purpose (a fake
+// helper dispatched from TestMain).
+const SelfExecOK = "SL_TEST_SELF_EXEC_OK"
+
 // trapEnv is set by Guard so the test binary, started under a trap's name,
 // knows to act as the trap.
 const trapEnv = "SL_TEST_TRAP"
+
+// selfEnv is set by Guard to the test binary's path, so a copy of it started
+// again (under its own name) knows to stop before re-running the suite.
+const selfEnv = "SL_TEST_SELF"
 
 // Traps are the external commands production code runs (or looks up and
 // then runs). Read-only helpers (ps, lsof, git, sh) stay real.
@@ -56,6 +68,11 @@ func init() {
 	if os.Getenv(trapEnv) == "" {
 		return
 	}
+	actAsTrap()
+	refuseSelf()
+}
+
+func actAsTrap() {
 	name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
 	for _, t := range Traps {
 		if name == t {
@@ -63,6 +80,26 @@ func init() {
 			os.Exit(TrapExit)
 		}
 	}
+}
+
+// refuseSelf ends a test binary its own tests started again: unchecked, a
+// detached `<test binary> serve` re-runs the suite, which spawns again.
+func refuseSelf() {
+	parent := os.Getenv(selfEnv)
+	if parent == "" || os.Getenv(SelfExecOK) == "1" {
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	a, err1 := os.Stat(self)
+	b, err2 := os.Stat(parent)
+	if err1 != nil || err2 != nil || !os.SameFile(a, b) {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "%s %s\n", SelfMarker, strings.Join(os.Args[1:], " "))
+	os.Exit(TrapExit)
 }
 
 // Guard isolates the test binary, runs the tests and returns their exit
@@ -99,6 +136,10 @@ func isolate(dir string) error {
 	if err := installTraps(bin); err != nil {
 		return err
 	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
 	set := map[string]string{
 		"HOME": home, "USERPROFILE": home,
 		"XDG_CONFIG_HOME": filepath.Join(home, ".config"), "XDG_DATA_HOME": filepath.Join(home, ".local", "share"),
@@ -113,6 +154,7 @@ func isolate(dir string) error {
 		"SONARLESS_INSTANCE": "gotest" + strconv.Itoa(os.Getpid()),
 		"PATH":               bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 		trapEnv:              "1",
+		selfEnv:              self,
 	}
 	for _, k := range []string{"SONARLESS_SERVER_PORT", "SONARLESS_MCP_PORT", "SONARLESS_GATEWAY_PORT"} {
 		p, err := closedPort()
