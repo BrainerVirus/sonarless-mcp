@@ -108,6 +108,10 @@ func statusText(ctx context.Context, e *env) string {
 		if c.URL != "" {
 			state += " (" + c.URL + ")"
 		}
+		// One line per container keeps the agent status compact.
+		if c.Role == "server" && r.ServerAOT != "" {
+			state += "; JDK AOT caches (faster restart): " + r.ServerAOT
+		}
 		fmt.Fprintf(&b, "%s: %s\n", label, state)
 	}
 	if r.AppCDS != nil {

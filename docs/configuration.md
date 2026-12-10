@@ -39,6 +39,7 @@ An unknown key in either file is ignored with a warning.
 | `SONARLESS_MCP_READ_ONLY` | `false` | disable the MCP write tools |
 | `SONARLESS_MCP_JAVA_OPTS` | `-Xmx64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=32m -XX:MaxMetaspaceSize=128m -Xss512k` | JVM options of the shared MCP server (`JAVA_TOOL_OPTIONS`), about 200 MiB instead of ~300 with the same tool latency; `none` keeps the JVM defaults; measured in [Performance](performance.md#mcp-jvm-native-memory) |
 | `SONARLESS_MCP_APPCDS` | `true` | start the MCP server from a class-data archive built in the background for its image and JVM options: ready in about 2 s instead of 3.5 to 4, about 30 MiB less memory; `false` neither builds nor uses one ([below](#mcp-class-data-archive-appcds)) |
+| `SONARLESS_SERVER_AOT` | `true` | start SonarQube's web server and compute engine from JDK AOT caches each JVM writes when the server stops: a restart is ready in about 19 s instead of 30 on the measured machine; `false` neither writes nor uses them ([below](#sonarqube-aot-caches)) |
 | `SONARLESS_IDLE_TIMEOUT` | `30m` | stop the containers after this long unused; a bare number is minutes; `0` keeps them running |
 | `SONARLESS_WEB_HEAP` / `SONARLESS_CE_HEAP` / `SONARLESS_SEARCH_HEAP` | `256m` / `384m` / `256m` | Java heaps of SonarQube's web server, compute engine and Elasticsearch (SonarQube's own: 512m each); raise `SONARLESS_CE_HEAP` if a big project's report fails with OutOfMemoryError. Changing one recreates the server container; its data is kept. The 256m Elasticsearch heap is [measured](performance.md#elasticsearch-heap-256m-against-384m) |
 | `SONARLESS_INSTANCE` | `sonarless` | names the containers (`-server`, `-mcp`), network and volumes |
@@ -203,6 +204,41 @@ The native engine (`SONARLESS_MCP_ENGINE=native`) runs no JVM and uses no
 archive. `SONARLESS_MCP_APPCDS=false` recreates the MCP containers without the archive
 on next use and builds none; `docker volume rm <instance>-cds` frees its disk
 space.
+
+### SonarQube AOT caches
+
+SonarQube's web server loads, links and compiles its classes anew at every
+start. With `SONARLESS_SERVER_AOT=true` (the default) its JVM and the compute
+engine's start from a JDK AOT cache (JDK 25, the SonarQube image's Java) holding those
+classes already loaded and linked: on the measured machine a restart after an
+idle stop was ready in 19 s instead of 30, and the web server used about
+20 MiB less memory ([measured](performance.md#sonarqube-restart-jdk-aot-cache)).
+
+- **Written on the way down.** A server start without a cache runs both JVMs
+  in training mode; each writes its cache as it exits, when the server stops
+  (the idle stop, `sonarless-mcp stop`). That stop takes about 30 s instead of
+  a few; the container gets a 120 s stop grace period for it. The next start
+  maps the caches. Nothing ever waits for them, and the container is not
+  recreated for them.
+- **Elasticsearch has none.** It patches the JDK's `java.base` module, which
+  turns class-data sharing off for its JVM.
+- **In the server's data volume**, `/opt/sonarqube/data/sonarless-aot`
+  (about 250 MiB for the two), named after the image and the web and compute
+  engine options. A new image (a new SonarQube version gets its own volume
+  anyway) or a new heap setting trains new caches; the old ones are removed
+  at the next start.
+- **Never a failed start.** The JVM checks a cache against itself (JDK,
+  options, class path, jar times) and its checksum (`-XX:+VerifySharedSpaces`)
+  and runs without it when it does not fit. After each start sonarless-mcp
+  checks in `/proc/<pid>/maps` that the web server mapped its cache; a cache it
+  did not map is removed and trained again at the next stop, and a second
+  rejection in a row turns the caches off for a day.
+- **`status`** shows `training` (written at the next stop), `used`, `off`
+  (rejected twice; with the time it is tried again) or `disabled`.
+
+`SONARLESS_SERVER_AOT=false` recreates the server container on next use
+without them (its data kept); the cache files stay in the data volume until
+`sonarless-mcp reset`.
 
 ## Files
 

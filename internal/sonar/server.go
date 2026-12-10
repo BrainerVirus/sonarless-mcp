@@ -54,6 +54,9 @@ func (s *Server) spec() string {
 	}
 	// Heap options join the spec, so changing one recreates the container (data kept).
 	parts = append(parts, s.Cfg.ServerJavaOpts()...)
+	if a := s.aotSpec(); a != "" {
+		parts = append(parts, a)
+	}
 	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(h[:8])
 }
@@ -128,7 +131,11 @@ func (s *Server) Ensure(ctx context.Context) error {
 			return err
 		}
 	}
-	return s.waitReady(ctx)
+	if err := s.waitReady(ctx); err != nil {
+		return err
+	}
+	s.checkAOT(ctx)
+	return nil
 }
 
 func (s *Server) create(ctx context.Context) error {
@@ -147,7 +154,10 @@ func (s *Server) create(ctx context.Context) error {
 	for _, env := range s.Cfg.ServerJavaOpts() {
 		args = append(args, "-e", env)
 	}
+	before, after := s.aotRunArgs(ctx)
+	args = append(args, before...)
 	args = append(args, s.Cfg.ServerImage())
+	args = append(args, after...)
 	_, err := docker.Run(ctx, args...)
 	if hinted := portHint(err, s.Cfg.Get(config.ServerPort), config.ServerPort); hinted != err {
 		_ = docker.Remove(ctx, s.name()) // don't leave a container that can never start

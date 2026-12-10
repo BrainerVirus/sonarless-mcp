@@ -16,6 +16,8 @@ Measured on 2026-11-25: Linux 6.8, 14 cores, 31 GiB RAM, Docker 29.10, SonarQube
 | Is a 256m Elasticsearch heap enough for a large repo? | Yes. No OutOfMemoryError, no full GC, live old generation at most 72 MiB; same compute-engine time as 384m | `SONARLESS_SEARCH_HEAP=256m` kept |
 | Where does the MCP JVM's memory outside the heap go? | Class metadata (71 MiB) and symbols (34 MiB) for 14.5k loaded classes; code cache 13 MiB; 82 threads 8 MiB | `SONARLESS_MCP_JAVA_OPTS` kept |
 | What does the native MCP engine save? | First tool call 35 ms after process start instead of 5.5 s (median, MCP container stopped); no MCP container (178 MiB) and no 572 MB image; the bridge process is the same size (~26 MiB either way) | `SONARLESS_MCP_ENGINE=java` kept until the native engine has had more use; see [Native MCP engine](#native-mcp-engine) |
+| Does a JDK AOT cache speed up a SonarQube restart? | Yes: ready in 19.4 s instead of 30.2 s (median of 4 restarts each, alternating), web server RSS 22 MiB lower; only the web server and compute engine can use one | `SONARLESS_SERVER_AOT=true`: each JVM writes its cache when the server stops, the next start maps it; see [AOT cache](#sonarqube-restart-jdk-aot-cache) |
+| Can SonarQube's JVMs use less memory under a scan? | Candidates save about 370 MiB at the peak (launcher -86 MiB, compute engine -221 MiB), but one run each showed a slower compute engine (16.4 s against 13.4 s) and the launcher's old generation near its cap | Nothing shipped; see [Server memory](#sonarqube-server-memory) |
 | Does AppCDS help the MCP JVM? | Yes: ready in 2.1 s instead of 3.9 s, java RSS 25 to 30 MiB lower, with the archive sonarless-mcp builds itself | `SONARLESS_MCP_APPCDS=true`: built in the background, used from the next start; see [AppCDS](#appcds-for-the-mcp-jvm) |
 
 ## Elasticsearch heap: 256m against 384m
@@ -276,6 +278,157 @@ touched the hotspot. A run's write calls change what the next run reads, and
 SonarQube orders metrics of equal sort key differently between requests, so
 compare one engine's session against the other's, not against an older one.
 
+## SonarQube restart: JDK AOT cache
+
+Measured on 2026-12-10, same machine (Linux 6.8, 14 cores, 31 GiB), SonarQube
+`26.6.0.123539-community` (Temurin 25.0.3), with about 30 other containers
+running on the machine, so the numbers move with its load; each comparison
+below alternates the variants in one sitting.
+
+**Where a restart goes.** The common start is a restart of an existing
+container after the idle stop. SonarQube's launcher (a JVM) starts
+Elasticsearch through its own launcher JVM, then the web server, then the
+compute engine. `/api/system/status` says `UP` once the web server is up; the
+compute engine comes up a few seconds later, off that path. From `sonar.log`
+in a plain restart of 47 s: about 7 s until the Elasticsearch JVM runs, 19 s until it
+is up, 21 s for the web server, then 9 s for the compute engine.
+
+**Which JVMs can use a cache.** The image ships a full JDK 25 with its base
+CDS archive, so JEP 483/514 AOT caches (`-XX:AOTCacheOutput` to train and
+write in one run, `-XX:AOTCache` to use) work. Elasticsearch starts with
+a patch-module option for java.base (its entitlement bridge jar), and a patched
+`java.base` turns class-data sharing off: its JVM maps no archive at all
+(`/proc/<pid>/maps` has no `.jsa`), and no option changes that. The web server
+and compute engine take extra options through `SONAR_WEB_JAVAADDITIONALOPTS`
+and `SONAR_CE_JAVAADDITIONALOPTS`.
+
+**Training.** With `-XX:AOTCacheOutput=<file>` each JVM records what it loads
+and writes the cache when it exits. SonarQube stops its processes gracefully
+on `docker stop` (given time: Docker's default grace period is 10 s), so the
+cache is written at the server's stop: the web server's took 12.6 s (172 to
+174 MiB), the compute engine's 4.8 s (71 MiB), and the whole stop 34 s. A
+training run served requests normally.
+
+**Method.** `scripts/perf/server-boot.sh` recreates the perftest server
+container the way sonarless-mcp does (same volumes, heaps and port) plus the
+options under test, waits for `UP`, then stops and starts it N times, timing
+`docker start` to `/api/system/status` `UP` (polled every 0.25 s), and 20 s
+after each `UP` records the RSS of every JVM.
+
+| Restarts | Ready, median (range) | Launcher | ES launcher | Elasticsearch | Web | Compute engine |
+|---|---|---|---|---|---|---|
+| Plain, 5 (busier machine) | 47.8 s (45.4 to 87.1) | 178 MiB | 108 MiB | 577 MiB | 506 MiB | 313 MiB |
+| AOT caches, 5 (same hour) | 25.4 s (20.8 to 38.1) | 176 MiB | 110 MiB | 565 MiB | 482 MiB | 315 MiB |
+| Plain, 4 | 30.2 s (27.9 to 37.5) | 178 MiB | 105 MiB | 570 MiB | 499 MiB | 317 MiB |
+| AOT caches, 4 (right after) | 19.4 s (18.2 to 19.9) | 179 MiB | 107 MiB | 562 MiB | 476 MiB | 312 MiB |
+
+With the cache the web server was up 8 s after its launch instead of 21 s,
+and the compute engine 3 s after instead of 9. The ready time falls by a
+third to a half, and the web server's RSS by 22 to 24 MiB (its metadata
+comes from the mapped cache). The compute engine's RSS did not change.
+
+**What the JVM does with a bad cache** (Temurin 25.0.3, a small program;
+the default `-XX:AOTMode=auto`):
+
+| Cache | Without `-XX:+VerifySharedSpaces` | With it |
+|---|---|---|
+| Missing file | runs without it, logs `[error][aot] Unable to map shared spaces` | the same |
+| Truncated | `[warning][aot] The AOT cache has been truncated.`, runs without it | the same |
+| 4 bytes overwritten in the middle | **maps it** | `[warning][aot] Checksum verification failed.`, runs without it |
+| Other heap and GC options, or the jar touched | runs, silently | the same |
+
+As with the MCP archive, only the checksum catches a damaged file, at about
+40 ms per start on a 10 MiB cache.
+
+### As shipped
+
+`SONARLESS_SERVER_AOT` ([Configuration](configuration.md#sonarqube-aot-caches)).
+It follows the MCP AppCDS design where it fits, and differs where SonarQube
+differs:
+
+- **No build container.** Training needs a running SonarQube, and a second
+  one cannot share the data volume (H2 locks it). So the server trains itself:
+  the container's entrypoint is a small bash wrapper around the image's own,
+  which at every start passes `-XX:AOTCache=<file> -XX:+VerifySharedSpaces`
+  for a cache on disk and `-XX:AOTCacheOutput=<file>` otherwise. The
+  decision is made in the container at each start, so a cache never needs a
+  recreated container, and a start never waits for one.
+- **A 120 s stop grace period** (the container's Docker stop timeout), so
+  the training JVMs finish writing at the stop.
+- **Keyed by image ID and options**: the files are
+  `<key>-web.aot` and `<key>-ce.aot`, the key a hash of the image ID and the
+  `SONAR_*_JAVAOPTS` values; the wrapper deletes every other file in the
+  directory, a killed training's `.config` file included.
+- **In the data volume** (`/opt/sonarqube/data/sonarless-aot`): per SonarQube
+  version, owned by the image's user, gone with `reset`.
+- **`used` is checked.** After `UP`, one `docker exec` looks for the web cache
+  in `/proc/*/maps`. A cache on disk that is not mapped is removed (the next
+  stop trains again) and marked; a second rejection in a row writes
+  `<key>.off`, which the wrapper honours for a day (both JVMs run plain).
+
+The live checks on the perftest instance, with the built binary: a first start
+recreated the container with the wrapper (`status`: `training`); the stop took
+34 s and left the two caches; the next start mapped both
+(`/proc/<pid>/maps` of the web and compute-engine JVMs; `status`: `used`);
+4 bytes overwritten in the web cache gave `Checksum verification failed` in
+the container log, a plain start, the caches removed and the rejection
+marked (`status`: `training` again); `SONARLESS_SERVER_AOT=false` recreated
+the container with the image's own entrypoint (`status`: `disabled`).
+
+## SonarQube server memory
+
+**Method.** `scripts/perf/server-mem.sh` samples the RSS of each SonarQube JVM
+every 2 s, idle, through a re-analysis of the Workit copy (`b6948b8b`, scanned
+once before as a warm-up) and through the 60 issue searches of
+`es-burst.sh`, and counts OutOfMemoryError and GC-overhead lines in the logs.
+The variant ran in a container recreated by `server-boot.sh` with the spec
+label sonarless-mcp gave the plain one, so `scan` used it as it was. One run
+each; the machine was shared with about 30 other containers.
+
+The JVMs at the defaults (heaps 256m/384m/256m, `SONARLESS_SERVER_AOT=false`):
+SonarQube's launcher runs with the JVM's defaults (`java -jar
+lib/sonarqube.jar`: G1 and a heap of a quarter of the machine's memory), and
+Elasticsearch's launcher stays up next to it with its own
+`-Xms4m -Xmx64m -XX:+UseSerialGC`.
+
+| JVM | Plain: after the warm-up scan | Plain: scan peak | Plain: burst peak | Lean: idle | Lean: scan peak | Lean: burst peak |
+|---|---|---|---|---|---|---|
+| Launcher | 177 MiB | 178 | 178 | 91 | 91 | 91 |
+| Elasticsearch launcher | 108 | 108 | 108 | 109 | 109 | 109 |
+| Elasticsearch | 606 | 629 | 732 | 582 | 590 | 704 |
+| Web server | 696 | 704 | 722 | 449 | 637 | 688 |
+| Compute engine | 522 | 660 | 660 | 256 | 439 | 439 |
+| Sum | 2109 | 2279 | 2400 | 1487 | 1866 | 2026 |
+
+| | Scan wall | Compute engine | 60 issue searches | OOM / GC overhead |
+|---|---|---|---|---|
+| Plain | 176.9 s | 13.4 s | 15.1 s | 0 |
+| Lean | 188.9 s | 16.4 s | 17.4 s | 0 |
+
+Lean is `-XX:+UseSerialGC` for the web server and compute engine (through
+`SONAR_*_JAVAADDITIONALOPTS`, heaps unchanged) and the launcher started as
+`java -Xms8m -Xmx32m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -jar
+lib/sonarqube.jar` (the container's command).
+
+**Conclusion: nothing shipped.**
+
+- The launcher is the clearest saving (86 MiB, no work of its own in a scan),
+  but at `-Xmx32m` its old generation held 19.9 of 20.1 MiB committed after
+  the scan (no full GC yet), too close to ship; and setting its options means
+  replacing the image's command with its own `java -jar lib/sonarqube.jar`
+  line, which older SonarQube images (`SONARLESS_SONARQUBE_VERSION`) do not
+  share. Worth a follow-up with 48m to 64m and several runs.
+- Serial GC moved the compute engine's peak down by 221 MiB, but its report
+  took 16.4 s against 13.4 s, and the burst 17.4 s against 15.1 s, in single
+  runs on a busy machine. That is within the noise seen before (compute
+  engine 10.6 to 15.4 s for the same scan at the same options) but not shown
+  to be free; it needs alternating repeated runs before a default change.
+- Not measured for lack of time: smaller heaps (web 192m, compute engine
+  256m), a lower `MaxDirectMemorySize` for Elasticsearch, `-Xss` and
+  `MaxMetaspaceSize`. As the MCP measurements showed, a metaspace cap frees
+  nothing; the heap is not most of these JVMs' RSS (the web server sits near
+  450 to 700 MiB with a 256m heap).
+
 ## Repeat the measurements
 
 Sourcing `scripts/perf/env.sh` points `HOME`, the `XDG_*` dirs and every
@@ -309,6 +462,21 @@ git -C <repo> archive HEAD | tar -x -C "$PERF_DIR/repo"
   scripts/perf/mcp-run.sh plain "$opts"
   scripts/perf/mcp-run.sh appcds "$opts -XX:SharedArchiveFile=/cds/$key.jsa -Xshare:auto -XX:+VerifySharedSpaces" \
     --mount type=volume,src=perftest-cds,dst=/cds,readonly
+  # SonarQube restarts: plain, then with caches trained by one run that wrote
+  # them at its stop (-XX:AOTCacheOutput=/opt/sonarqube/data/aot/web.aot and
+  # ce.aot through SONAR_*_JAVAADDITIONALOPTS, then docker stop -t 180).
+  scripts/perf/server-boot.sh plain 4
+  scripts/perf/server-boot.sh aot 4 \
+    -e SONAR_WEB_JAVAADDITIONALOPTS=-XX:AOTCache=/opt/sonarqube/data/aot/web.aot \
+    -e SONAR_CE_JAVAADDITIONALOPTS=-XX:AOTCache=/opt/sonarqube/data/aot/ce.aot
+  # JVM memory under a scan: give the variant container the spec label of the
+  # one sonarless-mcp made, so `scan` does not recreate it.
+  spec=$(docker inspect perftest-server --format '{{index .Config.Labels "sonarless-mcp.spec"}}')
+  scripts/perf/server-mem.sh base-mem "$PERF_DIR/repo" <project key>
+  scripts/perf/server-boot.sh lean 1 --label sonarless-mcp.spec=$spec \
+    -e SONAR_WEB_JAVAADDITIONALOPTS=-XX:+UseSerialGC -e SONAR_CE_JAVAADDITIONALOPTS=-XX:+UseSerialGC \
+    -- /opt/java/openjdk/bin/java -Xms8m -Xmx32m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -jar lib/sonarqube.jar -Dsonar.log.console=true
+  scripts/perf/server-mem.sh lean-mem "$PERF_DIR/repo" <project key>
 )
 ```
 
