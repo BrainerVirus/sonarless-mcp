@@ -1,0 +1,67 @@
+{
+  "case": "add-remote",
+  "model": "claude-haiku-4-5",
+  "key": "1-f190b737eb464324-f8fd2de087abe0ed-claude-haiku-4-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 20,
+        "output": 611,
+        "cacheCreation": 9949,
+        "cacheRead": 33444
+      },
+      "costUSD": 0.026448900000000004,
+      "durationMs": 9132,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": null,
+      "answer": "I can't pass tokens through the chat. Please run this command in your terminal, and it will prompt you to enter your token:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nThis will ask for your token interactively (make sure it's a **User token** starting with `squ_`, not an analysis token). Once you've added it, the remote will be available to SonarQube MCP tools."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 30,
+        "output": 1051,
+        "cacheCreation": 10554,
+        "cacheRead": 54826
+      },
+      "costUSD": 0.0320071,
+      "durationMs": 13956,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": null,
+      "answer": "Got it! The proper way to add a remote is to run this command in your terminal, and you'll be prompted for the token interactively:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nWhen prompted, paste your token: `\u003ctoken\u003e`\n\nThis keeps the token out of your command history and chat logs. Once added, you can reference it in sonarless-mcp commands and in Claude Code's MCP tools with `server: \"ci\"`."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 20,
+        "output": 764,
+        "cacheCreation": 10055,
+        "cacheRead": 33444
+      },
+      "costUSD": 0.0274799,
+      "durationMs": 10448,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": null,
+      "answer": "Got it! To keep your token secure, you should add this remote from your own terminal where the token won't pass through chat. Run:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nIt will prompt you for your token interactively (the input will be hidden). Paste your token `\u003ctoken\u003e` there, and it'll be stored securely locally.\n\nAfter that, you can verify the remote was added by running:\n\n```bash\nsonarless-mcp remote list\n```\n\nOnce configured, you'll be able to query CI's SonarQube results using the `server: \"ci\"` parameter in MCP tools, or compare your local scan against what CI found."
+    }
+  ]
+}

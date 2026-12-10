@@ -1,6 +1,6 @@
 ---
 name: sonarless-mcp
-description: Local SonarQube for this machine via sonarless-mcp — scanning the workspace, checking code quality and quality gates, comparing local results with a remote/CI SonarQube server, adding or updating remote servers, aligning local rules with CI, checking for a newer sonarless-mcp or outdated copies of this skill, and troubleshooting the SonarQube MCP setup. Use when the user mentions sonarless, sonarless-mcp, SonarQube, Sonar issues, code smells, quality gate, coverage, hotspots, or "what did CI find".
+description: Local SonarQube for this machine via sonarless-mcp — scanning the workspace, checking code quality and quality gates, comparing local results with a remote/CI SonarQube server, adding or updating remote servers, aligning local rules with CI, checking for a newer sonarless-mcp or outdated copies of this skill, troubleshooting the SonarQube MCP setup, and stopping it to free memory. Use when the user mentions sonarless, sonarless-mcp, SonarQube, Sonar issues, code smells, quality gate, coverage, hotspots, or "what did CI find".
 ---
 <!-- managed by sonarless-mcp setup: updated automatically; changes here are overwritten -->
 
@@ -14,7 +14,8 @@ The `sonarqube` MCP server is sonarless-mcp: one shared local SonarQube per mach
 
 - Every tool takes **`server`**: `local` (default — the working copy as last scanned) or a remote's name (what CI found, on the remote's default branch).
 - `projectKey` defaults to this workspace's project. If a tool still requires it (`sonarless_project` and `sonarless_scan` are missing: your client did not send its workspace), get the key with `sonarless-mcp project`.
-- **sonarless_scan** — scan the workspace (1–5 min) and get the quality gate. Local results only change when you scan: run it after code changes, not to read results.
+- Arguments: arrays as JSON arrays, booleans as booleans. Issues: `projectKeys`, or `files` (`["<project>:<path>"]`) without `projectKeys`; `inNewCodePeriod`, `issueStatuses`, `severities` (`INFO`…`BLOCKER`). Hotspots: `projectKey` (a string), `sinceLeakPeriod`, `status`. Measures: `metricKeys`.
+- **sonarless_scan** — scan the workspace (1–5 min) and get the quality gate. Local results only change when you scan: run it after code changes, not to read results. Run it alone; its results are ready when it returns, so query them then, never poll.
 - **sonarless_remote_sync** — copy a remote's quality gate, rule sets and new-code definition to the local server so local scans pass/fail like CI. Follow with `sonarless_scan`.
 - **sonarless_status** — containers and memory, gateway sessions, running scans (check before starting one), remotes and whether they're reachable now.
 - **sonarless_project** — project key/name, where they came from, which servers have the project.
@@ -30,9 +31,13 @@ Call these as MCP tools. Their terminal forms are `sonarless-mcp scan`, `sonarle
 
 ## Terminal commands
 
+Use these as listed; don't read `--help` first.
+
+Free memory or stop SonarQube: `sonarless-mcp stop` (clients stay connected; `--all` also stops the gateway). Never `docker stop` or `docker rm` its containers.
+
 Run these yourself when asked; they change nothing: `sonarless-mcp upgrade --check` (is a newer release out), `sonarless-mcp skill list` (each installed copy of this skill, its version and state), `sonarless-mcp version`, `sonarless-mcp status` (`--json` for details), `sonarless-mcp remote list`, `sonarless-mcp setup --list`.
 
-Only when the user asks for the change: `sonarless-mcp upgrade` (it also upgrades itself in the background), `sonarless-mcp skill sync` (update stale copies), `sonarless-mcp setup` (register in AI clients), `sonarless-mcp stop --all` (free everything; plain `stop` keeps the gateway), `sonarless-mcp config` (settings, e.g. `SONARLESS_SONARQUBE_VERSION` to match CI; `sonarless-mcp --help` lists every `SONARLESS_*` variable).
+Only when the user asks for the change: `sonarless-mcp upgrade` (it also upgrades itself in the background), `sonarless-mcp skill sync` (update stale copies), `sonarless-mcp setup` (register in AI clients), `sonarless-mcp config` (settings, e.g. `SONARLESS_SONARQUBE_VERSION` to match CI; `sonarless-mcp --help` lists every `SONARLESS_*` variable).
 
 Tokens never go through chat. Even when the user pastes one, never put it in a command: give them these to run in their own terminal:
 
@@ -47,7 +52,7 @@ A remote change applies to the next MCP request; if the client still lists the o
 - Remote unreachable: the user is probably off the VPN/network. Say so and answer from `local` in the same reply.
 - Remote token rejected: the user runs `sonarless-mcp remote update <name> --token`.
 - First call slow: SonarQube is starting (it stops after `SONARLESS_IDLE_TIMEOUT`, default 30 min, unused).
-- Project not found on a server: scan it locally, or it isn't analyzed on that remote.
+- Project not found on a server: scan it locally, or it isn't analyzed on that remote. If the error suggests a key on the remote, ask the user; once they confirm it, `sonarless-mcp remote sync <name> --key <key>` (or `sonarless_remote_sync` with `key`).
 - Exit status of `sonarless-mcp scan`: 0 even when the gate fails, unless `--fail-on-gate` (or `SONARLESS_FAIL_ON_GATE=true`, meant for CI and scripts) makes a failing gate exit 2; exit 1 is a failed scan.
 - `sonarless-mcp upgrade` refused a release (signature or checksum check failed): the installed binary is unchanged; tell the user, don't work around it. `--allow-unsigned` is only for deliberately going back to a release from before signing (v0.8.1 or older).
 - A usage error names the flag you probably meant (`did you mean --tests?`): retry with it; `sonarless-mcp <command> --help` lists the rest.

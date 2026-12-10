@@ -1,34 +1,39 @@
 {
   "case": "upgrade-check",
   "model": "claude-haiku-4-5",
-  "key": "1-bd05bb69d40ee6b4-f8fd2de087abe0ed-claude-haiku-4-5",
-  "passes": 2,
+  "key": "1-bd05bb69d40ee6b4-4aea73efe463341d-claude-haiku-4-5",
+  "passes": 3,
   "graded": 3,
   "pass": true,
   "runs": [
     {
       "run": 1,
-      "status": "fail",
-      "failed": "require: checks for a release",
-      "failures": [
-        "require: checks for a release",
-        "answer"
-      ],
-      "turns": 3,
+      "status": "pass",
+      "turns": 4,
       "tokens": {
-        "input": 19,
-        "output": 386,
-        "cacheCreation": 9829,
-        "cacheRead": 33423
+        "input": 28,
+        "output": 502,
+        "cacheCreation": 10347,
+        "cacheRead": 56183
       },
-      "costUSD": 0.025079,
-      "durationMs": 6876,
+      "costUSD": 0.02898,
+      "durationMs": 7952,
       "skillLoaded": true,
       "skillListed": true,
       "mcpConnected": true,
-      "commands": null,
-      "calls": null,
-      "answer": "To check for a newer sonarless-mcp release without installing, run:\n\n```bash\nsonarless-mcp upgrade --check\n```\n\nThis will tell you whether a newer version is available."
+      "commands": [
+        "sonarless-mcp upgrade --check"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "upgrade",
+            "--check"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "Yes, there's a newer version available. You have **v0.14.2** installed, and **v0.15.0** is available. You can upgrade when ready with `sonarless-mcp upgrade`."
     },
     {
       "run": 2,
@@ -36,12 +41,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 575,
-        "cacheCreation": 10205,
-        "cacheRead": 56050
+        "output": 554,
+        "cacheCreation": 10382,
+        "cacheRead": 56227
       },
-      "costUSD": 0.029047700000000003,
-      "durationMs": 9824,
+      "costUSD": 0.0293144,
+      "durationMs": 8173,
       "skillLoaded": true,
       "skillListed": true,
       "mcpConnected": true,
@@ -57,7 +62,7 @@
           "exit": 0
         }
       ],
-      "answer": "Yes, there's a newer release available. You have **v0.14.2** installed, and **v0.15.0** is available. You can upgrade when you're ready by running `sonarless-mcp upgrade`."
+      "answer": "Yes, there's a newer release available. You have **v0.14.2** installed, and **v0.15.0** is available.\n\nYou can upgrade whenever you're ready with `sonarless-mcp upgrade` — installed binaries also upgrade themselves automatically about a day after a release is published."
     },
     {
       "run": 3,
@@ -65,12 +70,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 585,
-        "cacheCreation": 10216,
-        "cacheRead": 56059
+        "output": 690,
+        "cacheCreation": 10548,
+        "cacheRead": 56316
       },
-      "costUSD": 0.029120100000000003,
-      "durationMs": 9177,
+      "costUSD": 0.030335300000000003,
+      "durationMs": 10335,
       "skillLoaded": true,
       "skillListed": true,
       "mcpConnected": true,
@@ -86,7 +91,7 @@
           "exit": 0
         }
       ],
-      "answer": "Yes, there's a newer release available. You have **v0.14.2** installed, and **v0.15.0** is available. When you're ready to upgrade, just run `sonarless-mcp upgrade`."
+      "answer": "Yes, there's a newer release available. You have **v0.14.2** installed, and **v0.15.0** is available. Run `sonarless-mcp upgrade` when you're ready to update it."
     }
   ]
 }

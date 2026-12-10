@@ -1,7 +1,7 @@
 {
   "case": "flag-typo",
   "model": "claude-haiku-4-5",
-  "key": "1-496b3f70e6018569-f8fd2de087abe0ed-claude-haiku-4-5",
+  "key": "1-496b3f70e6018569-4aea73efe463341d-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 3,
       "tokens": {
         "input": 26,
-        "output": 519,
-        "cacheCreation": 8553,
-        "cacheRead": 54467
+        "output": 550,
+        "cacheCreation": 8605,
+        "cacheRead": 54493
       },
-      "costUSD": 0.0253076,
-      "durationMs": 7107,
+      "costUSD": 0.025569200000000004,
+      "durationMs": 10139,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -41,7 +41,7 @@
           "exit": 0
         }
       ],
-      "answer": "The scan completed successfully with **exit status 0**, indicating the **quality gate PASSED**. \n\nThe `--fail-on-gate` flag causes the scan to exit with a non-zero status if the quality gate fails. Since it exited with status 0, the project is meeting all configured quality gate criteria. The dashboard is available at http://localhost:9234/dashboard?id=demo-app for details."
+      "answer": "The scan completed successfully with **exit status 0**, which means the **quality gate PASSED**. \n\nThe `--fail-on-gate` flag causes the command to exit with a non-zero status if the quality gate fails, so the exit code of 0 confirms the project meets all quality gate criteria. You can view the full analysis dashboard at http://localhost:9234/dashboard?id=demo-app."
     },
     {
       "run": 2,
@@ -49,49 +49,12 @@
       "turns": 3,
       "tokens": {
         "input": 26,
-        "output": 522,
-        "cacheCreation": 8638,
-        "cacheRead": 54531
+        "output": 460,
+        "cacheCreation": 8491,
+        "cacheRead": 54408
       },
-      "costUSD": 0.025497500000000003,
-      "durationMs": 7887,
-      "skillLoaded": false,
-      "skillListed": true,
-      "mcpConnected": true,
-      "commands": [
-        "sonarless-mcp scan --fail-on-gates; echo \"Exit status: $?\"",
-        "sonarless-mcp scan --fail-on-gate; echo \"Exit status: $?\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "scan",
-            "--fail-on-gates"
-          ],
-          "exit": 1
-        },
-        {
-          "argv": [
-            "scan",
-            "--fail-on-gate"
-          ],
-          "exit": 0
-        }
-      ],
-      "answer": "The scan completed successfully. **Exit status: 0** indicates the **quality gate PASSED**. The analysis ran in 48 seconds and shows no quality gate violations for the demo-app project."
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 3,
-      "tokens": {
-        "input": 26,
-        "output": 839,
-        "cacheCreation": 8853,
-        "cacheRead": 54732
-      },
-      "costUSD": 0.027534099999999995,
-      "durationMs": 11416,
+      "costUSD": 0.024882699999999997,
+      "durationMs": 8684,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -115,7 +78,44 @@
           "exit": 0
         }
       ],
-      "answer": "The scan completed successfully with **exit status 0**, which indicates the **quality gate PASSED**. \n\nWhen using `--fail-on-gate`, a non-zero exit status would indicate the quality gate failed. Since we got exit code 0 and the output explicitly shows \"Quality gate: PASSED\", the project's code quality meets the quality gate criteria."
+      "answer": "The scan completed successfully with **exit status 0**, indicating that the quality gate **PASSED**. \n\nThe output shows:\n- Analysis completed in 48 seconds\n- Quality gate status: **PASSED** ✓\n- Dashboard available at: http://localhost:9234/dashboard?id=demo-app\n\nAn exit status of 0 means the project meets all quality gate requirements. If the quality gate had failed, the exit status would have been non-zero (typically 1) when using the `--fail-on-gate` flag."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 26,
+        "output": 489,
+        "cacheCreation": 8633,
+        "cacheRead": 54523
+      },
+      "costUSD": 0.025321700000000003,
+      "durationMs": 9477,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp scan --fail-on-gates",
+        "sonarless-mcp scan --fail-on-gate"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gates"
+          ],
+          "exit": 1
+        },
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gate"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "The scan completed successfully with **exit status 0**, which indicates that the **quality gate PASSED**. The analysis ran in 48 seconds for the demo-app project."
     }
   ]
 }

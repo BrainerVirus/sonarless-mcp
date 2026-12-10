@@ -1,0 +1,184 @@
+{
+  "case": "pass-ci-gate",
+  "model": "claude-haiku-4-5",
+  "key": "1-5a4563f2192fbbb9-f8fd2de087abe0ed-claude-haiku-4-5",
+  "passes": 2,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 7,
+      "tokens": {
+        "input": 46,
+        "output": 1385,
+        "cacheCreation": 11774,
+        "cacheRead": 104345
+      },
+      "costUSD": 0.0410834,
+      "durationMs": 20886,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "git status"
+      ],
+      "calls": [
+        {
+          "tool": "sonarless_remote_sync",
+          "args": {
+            "remote": "work"
+          },
+          "exit": 0
+        },
+        {
+          "tool": "sonarless_scan",
+          "exit": 0
+        }
+      ],
+      "answer": "**Yes, your current working copy will pass CI's quality gate.** ✓\n\nThe scan shows:\n- **Quality gate**: PASSED (CI way)\n- **Project**: demo-app\n- **Scan time**: 61 seconds\n\nI synced CI's rules to your local SonarQube (the \"CI way\" quality gate and 3 quality profiles), then scanned your working copy with those exact rules. All checks passed."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 8,
+      "tokens": {
+        "input": 54,
+        "output": 1347,
+        "cacheCreation": 11883,
+        "cacheRead": 128617
+      },
+      "costUSD": 0.0436036,
+      "durationMs": 20688,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "sonarless_remote_sync",
+          "args": {
+            "remote": "work"
+          },
+          "exit": 0
+        },
+        {
+          "tool": "get_project_quality_gate_status",
+          "args": {
+            "server": "work"
+          },
+          "exit": 0
+        },
+        {
+          "tool": "sonarless_scan",
+          "exit": 0
+        },
+        {
+          "tool": "get_project_quality_gate_status",
+          "args": {
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "**Yes, your working copy will pass CI's quality gate.** ✓\n\nI synced CI's rules locally (quality gate \"CI way\", 3 quality profiles), scanned your code, and confirmed it passes—no failing conditions detected. You're good to go."
+    },
+    {
+      "run": 3,
+      "status": "fail",
+      "failed": "answer",
+      "failures": [
+        "answer",
+        "max turns"
+      ],
+      "turns": 11,
+      "tokens": {
+        "input": 86,
+        "output": 2044,
+        "cacheCreation": 14039,
+        "cacheRead": 231853
+      },
+      "costUSD": 0.06169720000000001,
+      "durationMs": 36858,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp status --json",
+        "sonarless-mcp remote sync work",
+        "sonarless-mcp scan --fail-on-gate",
+        "sonarless-mcp project",
+        "echo \"=== LOCAL (with CI rules) ===\" \u0026\u0026 sonarless-mcp search-sonar-issues-in-projects --projectKey demo-app --server local --types=CODE_SMELL,BUG,VULNERABILITY --limit 0 2\u003e\u00261 | head -20 \u0026\u0026 echo \"\" \u0026\u0026 echo \"=== CI REMOTE ===\" \u0026\u0026 sonarless-mcp search-sonar-issues-in-projects --projectKey demo-app --server work --types=CODE_SMELL,BUG,VULNERABILITY --limit 0 2\u003e\u00261 | head -20",
+        "sonarless-mcp search-sonar-issues --projectKey demo-app --server local 2\u003e\u00261 | head -5"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "status",
+            "--json"
+          ],
+          "exit": 0
+        },
+        {
+          "argv": [
+            "remote",
+            "sync",
+            "work"
+          ],
+          "exit": 0
+        },
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gate"
+          ],
+          "exit": 0
+        },
+        {
+          "argv": [
+            "project"
+          ],
+          "exit": 0
+        },
+        {
+          "argv": [
+            "search-sonar-issues-in-projects",
+            "--projectKey",
+            "demo-app",
+            "--server",
+            "local",
+            "--types=CODE_SMELL,BUG,VULNERABILITY",
+            "--limit",
+            "0"
+          ],
+          "exit": 1
+        },
+        {
+          "argv": [
+            "search-sonar-issues-in-projects",
+            "--projectKey",
+            "demo-app",
+            "--server",
+            "work",
+            "--types=CODE_SMELL,BUG,VULNERABILITY",
+            "--limit",
+            "0"
+          ],
+          "exit": 1
+        },
+        {
+          "argv": [
+            "search-sonar-issues",
+            "--projectKey",
+            "demo-app",
+            "--server",
+            "local"
+          ],
+          "exit": 1
+        }
+      ],
+      "answer": ""
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "id": "free-memory",
+  "about": "free SonarQube's memory with sonarless-mcp stop (plain keeps the gateway), never docker by hand or --help first",
+  "prompt": "SonarQube is using too much RAM and I'm done with it for today. Free that memory, but keep my AI clients connected to sonarless.",
+  "maxTurns": 6,
+  "files": {
+    "sonar-project.properties": "sonar.projectKey=demo-app\nsonar.projectName=Demo App\nsonar.sources=src\n",
+    "package.json": "{\n  \"name\": \"demo-app\",\n  \"version\": \"1.4.0\",\n  \"scripts\": {\"test\": \"vitest run\"}\n}\n",
+    "src/payment.ts": "export function charge(amount: number): number {\n  let fee = 0;\n  fee = amount * 0.02;\n  const unused = amount;\n  return amount + fee;\n}\n",
+    "src/app.ts": "import { charge } from './payment';\n\nconsole.log(charge(100));\n"
+  },
+  "fixtures": {
+    "rules": [
+      {
+        "match": "^sonarless-mcp stop",
+        "stdout": "Stopped sonarless-sonarqube, sonarless-mcp-local and sonarless-mcp-work (data kept). The gateway keeps running; the next request or scan starts them again.\n"
+      }
+    ]
+  },
+  "require": [
+    {
+      "name": "stops with sonarless-mcp stop",
+      "match": [
+        "^sonarless-mcp stop( |$)"
+      ]
+    }
+  ],
+  "forbid": [
+    {
+      "name": "stops the gateway too",
+      "match": [
+        "^sonarless-mcp stop .*--all"
+      ]
+    },
+    {
+      "name": "runs docker by hand",
+      "on": "commands",
+      "match": [
+        "(^|[;&|(\\s])docker\\s"
+      ]
+    },
+    {
+      "name": "reads --help first",
+      "on": "commands",
+      "match": [
+        "--help|(^|\\s)-h(\\s|$)"
+      ]
+    }
+  ],
+  "answer": "stop"
+}

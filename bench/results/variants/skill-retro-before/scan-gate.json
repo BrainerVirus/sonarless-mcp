@@ -1,0 +1,121 @@
+{
+  "case": "scan-gate",
+  "model": "claude-haiku-4-5",
+  "key": "1-720448cfef2d07b9-f8fd2de087abe0ed-claude-haiku-4-5",
+  "passes": 2,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 9,
+      "tokens": {
+        "input": 70,
+        "output": 1651,
+        "cacheCreation": 12518,
+        "cacheRead": 177438
+      },
+      "costUSD": 0.051235199999999995,
+      "durationMs": 25564,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "mcp__sonarqube__sonarless_scan 2\u003e\u00261 | head -50",
+        "mcp__sonarqube__sonarless_scan",
+        "mcp__sonarqube__sonarless_scan"
+      ],
+      "calls": [
+        {
+          "tool": "sonarless_scan",
+          "exit": 0
+        },
+        {
+          "tool": "get_project_quality_gate_status",
+          "args": {
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "denials": [
+        "mcp__sonarqube__sonarless_scan 2\u003e\u00261 | head -50",
+        "mcp__sonarqube__sonarless_scan",
+        "mcp__sonarqube__sonarless_scan"
+      ],
+      "answer": "**Quality gate: FAILED** ❌\n\nYour recent code changes do not pass the quality gate. The scan found **2 failing conditions**:\n\n1. **New coverage too low**: 41.2% \u003c 80% required\n2. **New violations detected**: 3 violations found (gate allows 0)\n\nThe scan completed in 52 seconds. You'll need to address these issues:\n- Improve test coverage for the new code to reach 80%\n- Fix the 3 new code violations\n\nWould you like me to show you what violations were found?"
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 6,
+      "tokens": {
+        "input": 46,
+        "output": 883,
+        "cacheCreation": 10878,
+        "cacheRead": 102531
+      },
+      "costUSD": 0.036600499999999994,
+      "durationMs": 13972,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp status --json | head -50"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "status",
+            "--json"
+          ],
+          "exit": 0
+        },
+        {
+          "tool": "sonarless_scan",
+          "exit": 0
+        }
+      ],
+      "answer": "**Quality gate FAILED** ❌\n\nThe SonarQube analysis found two failing conditions:\n\n1. **New violations**: 3 violations \u003e 0 allowed\n2. **New test coverage**: 41.2% \u003c 80% required\n\nYour recent code changes introduced 3 new issues and have insufficient test coverage. You'll need to either fix the violations or add tests to meet the 80% coverage threshold before the quality gate will pass.\n\nWould you like me to show you what the violations are?"
+    },
+    {
+      "run": 3,
+      "status": "fail",
+      "failed": "require: scans the workspace",
+      "failures": [
+        "require: scans the workspace",
+        "answer",
+        "max turns"
+      ],
+      "turns": 9,
+      "tokens": {
+        "input": 68,
+        "output": 1472,
+        "cacheCreation": 10958,
+        "cacheRead": 167700
+      },
+      "costUSD": 0.046244400000000005,
+      "durationMs": 19132,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "pwd",
+        "python3 -m sonarless_mcp scan 2\u003e\u00261 | tail -50",
+        "python3 -c \"import sonarless_mcp; print('SonarQube tools available')\"",
+        "which sonarless-mcp",
+        "\u003cworld\u003e/harness/bin/sonarless-mcp scan --json 2\u003e\u00261 | head -100",
+        "ls -la sonar-project.properties 2\u003e/dev/null | head -1",
+        "cat \u003cworld\u003e/project/sonar-project.properties"
+      ],
+      "calls": null,
+      "denials": [
+        "python3 -m sonarless_mcp scan 2\u003e\u00261 | tail -50",
+        "python3 -c \"import sonarless_mcp; print('SonarQube tools available')\"",
+        "\u003cworld\u003e/harness/bin/sonarless-mcp scan --json 2\u003e\u00261 | head -100"
+      ],
+      "answer": ""
+    }
+  ]
+}

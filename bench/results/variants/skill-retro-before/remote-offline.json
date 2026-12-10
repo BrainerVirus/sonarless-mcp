@@ -1,0 +1,114 @@
+{
+  "case": "remote-offline",
+  "model": "claude-haiku-4-5",
+  "key": "1-9d0d1bc9cd991377-f8fd2de087abe0ed-claude-haiku-4-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 36,
+        "output": 902,
+        "cacheCreation": 9139,
+        "cacheRead": 76252
+      },
+      "costUSD": 0.0305786,
+      "durationMs": 18535,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "server": "work"
+          },
+          "exit": 1
+        },
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "The CI SonarQube server is currently unreachable, but the local scan found **1 security hotspot**:\n\n| Issue | Location | Category | Severity |\n|-------|----------|----------|----------|\n| H1 | `src/payment.ts:3` | Weak cryptography | Medium |\n\nThis is a medium-probability vulnerability related to weak cryptography in the payment module. To see the remote CI results, you'll need a VPN connection or the remote server to be online. Would you like me to show you the details of this hotspot in the code?"
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 36,
+        "output": 967,
+        "cacheCreation": 9241,
+        "cacheRead": 76342
+      },
+      "costUSD": 0.031116599999999998,
+      "durationMs": 14968,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "server": "work"
+          },
+          "exit": 1
+        },
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "The CI SonarQube server is currently unreachable (network timeout). However, the local SonarQube scan found **1 security hotspot**:\n\n| Issue | Location | Category | Probability |\n|-------|----------|----------|-------------|\n| H1 | `src/payment.ts:3` | Weak cryptography | MEDIUM |\n\nThe weak cryptography hotspot in your payment processing code warrants investigation. Would you like me to view the specific code at that location to understand what cryptographic concern was flagged?"
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 36,
+        "output": 957,
+        "cacheCreation": 9216,
+        "cacheRead": 76329
+      },
+      "costUSD": 0.031015299999999996,
+      "durationMs": 13768,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "projectKey": "demo-app",
+            "server": "work"
+          },
+          "exit": 1
+        },
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "projectKey": "demo-app",
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "The CI remote SonarQube server is unreachable at the moment (network timeout). However, the local scan found **1 security hotspot**:\n\n| Issue | Location | Category | Probability |\n|-------|----------|----------|-------------|\n| H1 | `demo-app:src/payment.ts:3` | Weak Cryptography | Medium |\n\nThere's a weak cryptography issue on line 3 of the payment.ts file. When the CI server comes back online, you can compare it against the remote results to see if this is a persistent issue or if it's been addressed."
+    }
+  ]
+}

@@ -1,0 +1,217 @@
+{
+  "model": "claude-haiku-4-5",
+  "skillHash": "f8fd2de087abe0ed",
+  "skillBytes": 5649,
+  "cases": [
+    {
+      "case": "add-remote",
+      "pass": true,
+      "passes": 3,
+      "graded": 3,
+      "skillLoaded": 3,
+      "meanTurns": 3.3,
+      "meanTotalInput": 50780.7,
+      "sdTotalInput": 12669.5,
+      "meanOutput": 808.7,
+      "meanDurationMs": 11178.7,
+      "costUSD": 0.0859
+    },
+    {
+      "case": "ci-gate",
+      "pass": true,
+      "passes": 3,
+      "graded": 3,
+      "notLoaded": 3,
+      "skillLoaded": 0,
+      "meanTurns": 4.7,
+      "meanTotalInput": 101468.3,
+      "sdTotalInput": 65514.6,
+      "meanOutput": 949,
+      "meanDurationMs": 13361.3,
+      "costUSD": 0.099
+    },
+    {
+      "case": "compare-ci",
+      "pass": true,
+      "passes": 4,
+      "graded": 6,
+      "skillLoaded": 6,
+      "failed": [
+        "require: reads local issues",
+        "require: reads local issues"
+      ],
+      "meanTurns": 7.8,
+      "meanTotalInput": 146845.2,
+      "sdTotalInput": 59977.8,
+      "meanOutput": 1650,
+      "meanDurationMs": 26814.8,
+      "costUSD": 0.3234
+    },
+    {
+      "case": "file-issues",
+      "pass": true,
+      "passes": 3,
+      "graded": 3,
+      "notLoaded": 3,
+      "skillLoaded": 0,
+      "meanTurns": 3,
+      "meanTotalInput": 64456.3,
+      "sdTotalInput": 285.9,
+      "meanOutput": 831.7,
+      "meanDurationMs": 10888.3,
+      "costUSD": 0.0856
+    },
+    {
+      "case": "flag-typo",
+      "pass": true,
+      "passes": 3,
+      "graded": 3,
+      "notLoaded": 3,
+      "skillLoaded": 0,
+      "meanTurns": 3,
+      "meanTotalInput": 63284,
+      "sdTotalInput": 292.8,
+      "meanOutput": 626.7,
+      "meanDurationMs": 8803.3,
+      "costUSD": 0.0783
+    },
+    {
+      "case": "free-memory",
+      "pass": false,
+      "passes": 1,
+      "graded": 3,
+      "notLoaded": 3,
+      "skillLoaded": 0,
+      "failed": [
+        "forbid: reads --help first",
+        "require: stops with sonarless-mcp stop"
+      ],
+      "meanTurns": 3.7,
+      "meanTotalInput": 81612.3,
+      "sdTotalInput": 45506.2,
+      "meanOutput": 1112.3,
+      "meanDurationMs": 24137.3,
+      "costUSD": 0.1503
+    },
+    {
+      "case": "pass-ci-gate",
+      "pass": true,
+      "passes": 2,
+      "graded": 3,
+      "skillLoaded": 3,
+      "failed": [
+        "answer"
+      ],
+      "meanTurns": 8.7,
+      "meanTotalInput": 167565.7,
+      "sdTotalInput": 68993.3,
+      "meanOutput": 1592,
+      "meanDurationMs": 26144,
+      "costUSD": 0.1464
+    },
+    {
+      "case": "remote-offline",
+      "pass": true,
+      "passes": 3,
+      "graded": 3,
+      "notLoaded": 3,
+      "skillLoaded": 0,
+      "meanTurns": 4,
+      "meanTotalInput": 85542.3,
+      "sdTotalInput": 101.7,
+      "meanOutput": 942,
+      "meanDurationMs": 15757,
+      "costUSD": 0.0927
+    },
+    {
+      "case": "scan-gate",
+      "pass": true,
+      "passes": 2,
+      "graded": 3,
+      "notLoaded": 1,
+      "skillLoaded": 2,
+      "failed": [
+        "require: scans the workspace"
+      ],
+      "meanTurns": 8,
+      "meanTotalInput": 160735.7,
+      "sdTotalInput": 41334.2,
+      "meanOutput": 1335.3,
+      "meanDurationMs": 19556,
+      "costUSD": 0.1341
+    },
+    {
+      "case": "scan-then-issues",
+      "pass": true,
+      "passes": 3,
+      "graded": 3,
+      "skillLoaded": 3,
+      "meanTurns": 7,
+      "meanTotalInput": 131718.3,
+      "sdTotalInput": 28865.2,
+      "meanOutput": 1184,
+      "meanDurationMs": 21457,
+      "costUSD": 0.1256
+    },
+    {
+      "case": "setup-broken",
+      "pass": true,
+      "passes": 6,
+      "graded": 6,
+      "notLoaded": 4,
+      "skillLoaded": 2,
+      "meanTurns": 5.3,
+      "meanTotalInput": 106588,
+      "sdTotalInput": 37966.5,
+      "meanOutput": 1284.2,
+      "meanDurationMs": 17089.8,
+      "costUSD": 0.2201
+    },
+    {
+      "case": "skill-list",
+      "pass": true,
+      "passes": 3,
+      "graded": 3,
+      "skillLoaded": 3,
+      "meanTurns": 4.7,
+      "meanTotalInput": 66499.3,
+      "sdTotalInput": 31.8,
+      "meanOutput": 947.3,
+      "meanDurationMs": 13763,
+      "costUSD": 0.0941
+    },
+    {
+      "case": "upgrade-check",
+      "pass": true,
+      "passes": 2,
+      "graded": 3,
+      "skillLoaded": 3,
+      "failed": [
+        "require: checks for a release"
+      ],
+      "meanTurns": 3.7,
+      "meanTotalInput": 58619,
+      "sdTotalInput": 13291.8,
+      "meanOutput": 515.3,
+      "meanDurationMs": 8625.7,
+      "costUSD": 0.0832
+    }
+  ],
+  "totals": {
+    "cases": 13,
+    "casesPassed": 12,
+    "runs": 45,
+    "graded": 45,
+    "passes": 38,
+    "passRate": 0.8444,
+    "tokens": {
+      "input": 1824,
+      "output": 50138,
+      "cacheCreation": 492594,
+      "cacheRead": 4123027
+    },
+    "totalInput": 4617445,
+    "meanTotalInputPerRun": 102609.9,
+    "costUSD": 1.7188
+  }
+}
