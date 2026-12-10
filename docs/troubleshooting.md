@@ -144,6 +144,13 @@ link to report it privately ([SECURITY.md](../SECURITY.md)).
   keeps working.
 - **Token rejected.** `sonarless-mcp remote update <name> --token`. Use a User
   token (`squ_…`), not an analysis token.
+- **"the … MCP bridge dropped the connection".** The MCP container in front
+  of the server crashed or restarted mid-call. The bridge restarts it and
+  sends a read-only call (searches, measures, gate status) once more; a call
+  that changes data (an issue or hotspot status) is not sent again, because
+  it may already have been applied. If it happens again, `sonarless-mcp status`
+  shows the container's state and `sonarless-mcp remote list` whether the
+  remote answers.
 - **A new remote does not show up.** The next tool call already accepts it; if
   the client still lists the old `server` choices, reconnect the MCP server
   ([Remotes](remotes.md#asking-about-a-remote)).

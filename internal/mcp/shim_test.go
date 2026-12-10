@@ -359,7 +359,7 @@ func TestNoReplyGetsAnswered(t *testing.T) {
 
 func TestSlowFirstStartIsDegradedThenListChanged(t *testing.T) {
 	s := newTestShim(t)
-	_ = os.Remove(s.cacheFile()) // first ever start: nothing cached
+	clearCache(s) // first ever start: nothing cached
 	s.Local = []LocalTool{{Name: "sonarless_status", Run: func(context.Context, map[string]any) (string, bool) { return "ok", false }}}
 	release := make(chan struct{})
 	b := s.local()

@@ -189,6 +189,8 @@ type Shim struct {
 	degradedSent atomic.Bool   // answered initialize/tools/list without SonarQube's tools
 	touchMu      sync.Mutex
 	lastTouch    time.Time
+	schemasMu    sync.Mutex // one tools/list at a time for calls with unknown schemas
+	schemasAt    time.Time  // when that list was last fetched (guarded by schemasMu)
 }
 
 type message struct {
@@ -330,6 +332,10 @@ func (s *Shim) handle(ctx context.Context, msg message, out func(message)) {
 			return
 		}
 	}
+	var scanNote string
+	if msg.Method == "tools/call" && target == s.local() {
+		scanNote = s.waitForScan(ctx, msg.Params)
+	}
 	var replies []message
 	var err error
 	if msg.Method == "tools/call" {
@@ -362,6 +368,9 @@ func (s *Shim) handle(ctx context.Context, msg message, out func(message)) {
 				s.store("tools/list", r.Result)
 				r.Result = s.annotateTools(r.Result)
 			case "tools/call":
+				if scanNote != "" {
+					r.Result = appendResultText(r.Result, scanNote)
+				}
 				r.Result = withNotes(r.Result, notes)
 			}
 		}
@@ -385,6 +394,82 @@ func notConnected(err error) bool {
 		return true
 	}
 	return errors.Is(err, syscall.ECONNREFUSED)
+}
+
+// dropped reports whether the connection failed after the request was sent:
+// the bridge reset or closed it (crashed, restarted, killed) before answering.
+func dropped(err error) bool {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNABORTED) || errors.Is(err, syscall.EPIPE) {
+		return true
+	}
+	// Windows reports WSAECONNRESET and friends, which are not the errnos above.
+	msg := strings.ToLower(err.Error())
+	for _, s := range []string{"connection reset", "broken pipe", "forcibly closed", "connection was aborted"} {
+		if strings.Contains(msg, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// resendable reports whether sending msg twice has the same effect as once:
+// any request but tools/call (initialize, tools/list, ping), and calls of
+// tools the server marks read-only. A tool without the hint is assumed to
+// change data.
+func (s *Shim) resendable(msg message) bool {
+	if msg.Method != "tools/call" {
+		return true
+	}
+	var p struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(msg.Params, &p)
+	return readOnlyTool(p.Name, s.cached("tools/list"))
+}
+
+// readOnlyTool reads a tool's readOnlyHint annotation from a tools/list.
+func readOnlyTool(tool string, list json.RawMessage) bool {
+	var r struct {
+		Tools []struct {
+			Name        string `json:"name"`
+			Annotations struct {
+				ReadOnlyHint bool `json:"readOnlyHint"`
+			} `json:"annotations"`
+		} `json:"tools"`
+	}
+	if json.Unmarshal(list, &r) != nil {
+		return false
+	}
+	for _, t := range r.Tools {
+		if t.Name == tool {
+			return t.Annotations.ReadOnlyHint
+		}
+	}
+	return false
+}
+
+// droppedError explains a connection the backend's MCP bridge dropped: what
+// happened to the call, and how the agent (or user) checks the bridge.
+func (s *Shim) droppedError(b *Backend, msg message, err, bootErr error, resent bool) error {
+	check := "Check: `sonarless-mcp status` (or the sonarless_status tool) shows whether its container runs"
+	if b.Remote {
+		check += ", `sonarless-mcp remote list` whether the remote answers; meanwhile server \"local\" still works"
+	}
+	check += "."
+	switch {
+	case !s.resendable(msg):
+		return fmt.Errorf("the %s MCP bridge dropped the connection during the call (%v); it was not sent again because "+
+			"the tool can change data, so it may or may not have been applied: check before calling again. %s",
+			b.Name, err, check)
+	case bootErr != nil:
+		return fmt.Errorf("the %s MCP bridge dropped the connection (%v) and could not be restarted: %v. %s",
+			b.Name, err, bootErr, check)
+	case resent:
+		return fmt.Errorf("the %s MCP bridge dropped the connection again after a restart (%v); the call was tried twice. %s",
+			b.Name, err, check)
+	}
+	return fmt.Errorf("the %s MCP bridge dropped the connection (%v). %s", b.Name, err, check)
 }
 
 // route picks the backend for a tools/call (its `server` argument, default
@@ -415,11 +500,50 @@ func (s *Shim) route(ctx context.Context, params json.RawMessage) (*Backend, jso
 		}
 	}
 	b.checkProject(ctx, s.Project, false)
+	var call struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(params, &call)
+	s.ensureSchemas(ctx, b, call.Name)
 	out, notes, err := s.fillDefaults(b, params)
 	if err != nil {
 		return nil, nil, nil, toolError{err}
 	}
 	return b, out, notes, nil
+}
+
+// schemaWait bounds the tools/list a call fetches when its schema is unknown.
+var schemaWait = 10 * time.Second
+
+// ensureSchemas makes sure the cached tools/list has the tool's schema,
+// which fillDefaults reads to know where the project goes. A call sent
+// right after initialize (before the client's tools/list was answered, or
+// with no tools/list at all) would otherwise go out without the project
+// default. A tool still unknown after a fresh list is not fetched again
+// for a minute.
+func (s *Shim) ensureSchemas(ctx context.Context, b *Backend, tool string) {
+	if tool == "" || toolSchema(tool, s.cached("tools/list")) != nil {
+		return
+	}
+	s.schemasMu.Lock()
+	defer s.schemasMu.Unlock()
+	list := s.cached("tools/list")
+	if toolSchema(tool, list) != nil || (list != nil && time.Since(s.schemasAt) < time.Minute) {
+		return // listed meanwhile, or listed lately without this tool
+	}
+	lctx, cancel := context.WithTimeout(ctx, schemaWait)
+	defer cancel()
+	id := json.RawMessage(`"sonarless-schemas"`)
+	replies, err := s.forward(lctx, b, message{JSONRPC: "2.0", ID: id, Method: "tools/list"})
+	if err != nil {
+		return
+	}
+	for _, r := range replies {
+		if string(r.ID) == string(id) && r.Error == nil && len(r.Result) > 0 {
+			s.store("tools/list", r.Result)
+			s.schemasAt = time.Now()
+		}
+	}
 }
 
 // toolError is a failure the agent should see as a failed tool call (it can
@@ -468,10 +592,12 @@ func (s *Shim) waitBooted(ctx context.Context, max time.Duration) error {
 }
 
 // forward POSTs one message to a backend and returns the JSON-RPC replies.
-// It recovers once from a rejected token and once from stopped containers
-// (e.g. after the idle watcher ran).
+// It recovers once from a rejected token, and once from a connection that
+// failed: containers stopped (e.g. after the idle watcher ran), or a bridge
+// that dropped the connection mid-request (crashed or restarting).
 func (s *Shim) forward(ctx context.Context, b *Backend, msg message) ([]message, error) {
 	body, _ := json.Marshal(msg)
+	rebooted := false
 	for attempt := 0; ; attempt++ {
 		replies, status, err := s.post(ctx, b, body)
 		switch {
@@ -480,17 +606,26 @@ func (s *Shim) forward(ctx context.Context, b *Backend, msg message) ([]message,
 				return nil, rerr
 			}
 			continue
-		case err != nil && attempt == 0 && ctx.Err() == nil && notConnected(err):
-			// Containers stopped (idle) or restarting: nothing was sent, so
-			// booting and sending again is safe. Errors after sending are not
-			// retried: the call (e.g. changing an issue) may have happened.
+		case err != nil && !rebooted && ctx.Err() == nil && (notConnected(err) || dropped(err) && s.resendable(msg)):
+			// Nothing was sent (containers stopped or restarting), or the
+			// request reached a bridge that dropped it and sending it twice
+			// changes nothing (a read-only tool): boot and send again, once.
+			// Other calls are not resent: one that changes an issue may have
+			// happened.
+			rebooted = true
 			b.ready.Store(false)
 			berr := b.boot(ctx, s.Project)
 			s.afterBoot(berr)
 			if berr != nil {
+				if dropped(err) {
+					return nil, s.droppedError(b, msg, err, berr, false)
+				}
 				return nil, berr
 			}
 			continue
+		case err != nil && ctx.Err() == nil && dropped(err):
+			b.ready.Store(false) // the next call checks the bridge (and restarts it) first
+			return nil, s.droppedError(b, msg, err, nil, rebooted)
 		case err != nil:
 			return nil, err
 		case status == http.StatusUnauthorized:
@@ -728,28 +863,132 @@ func (s *Shim) touch() {
 
 func (s *Shim) cacheFile() string { return filepath.Join(s.Cfg.CacheDir, "mcp-cache.json") }
 
+// cacheMu guards cacheMem and serializes this process's cache writes: a
+// gateway runs many shims, and all of them share the one cache file.
+var cacheMu sync.Mutex
+
+// cacheMem holds, per cache file, the results this process has stored or read.
+// In-process readers answer from it, so a call never loses its tool schemas
+// because the file was being replaced (on Windows a reader and a rename lock
+// each other out; macOS readers can fail transiently too). The file is only
+// how the next process starts warm.
+var cacheMem = map[string]map[string]json.RawMessage{}
+
+// cacheTries and cacheRetryWait bound the retries of a cache read or replace
+// that failed because another reader or writer had the file at that moment.
+const (
+	cacheTries     = 5
+	cacheRetryWait = 10 * time.Millisecond
+)
+
 func (s *Shim) cached(method string) json.RawMessage {
-	b, err := os.ReadFile(s.cacheFile())
+	path := s.cacheFile()
+	cacheMu.Lock()
+	r, ok := cacheMem[path][method]
+	cacheMu.Unlock()
+	if ok {
+		return r
+	}
+	c, err := readCache(path)
 	if err != nil {
+		return nil // unknown for now; the next call reads the file again
+	}
+	r, ok = c[method]
+	if !ok {
 		return nil
 	}
-	var c map[string]json.RawMessage
-	if json.Unmarshal(b, &c) != nil {
-		return nil
+	cacheMu.Lock()
+	if _, seen := cacheMem[path][method]; !seen { // a store meanwhile wins
+		remember(path, method, r)
 	}
-	return c[method]
+	r = cacheMem[path][method]
+	cacheMu.Unlock()
+	return r
 }
 
+// remember records a result in cacheMem; the caller holds cacheMu.
+func remember(path, method string, result json.RawMessage) {
+	if cacheMem[path] == nil {
+		cacheMem[path] = map[string]json.RawMessage{}
+	}
+	cacheMem[path][method] = result
+}
+
+// readCache reads the cache file, retrying briefly when the read fails or
+// finds partial JSON. A missing file is an empty cache; any other failure is
+// returned, so callers treat the cache as unknown rather than empty.
+func readCache(path string) (map[string]json.RawMessage, error) {
+	var err error
+	for try := 0; try < cacheTries; try++ {
+		if try > 0 {
+			time.Sleep(cacheRetryWait)
+		}
+		var b []byte
+		if b, err = os.ReadFile(path); errors.Is(err, os.ErrNotExist) {
+			return map[string]json.RawMessage{}, nil
+		} else if err != nil {
+			continue
+		}
+		c := map[string]json.RawMessage{}
+		if err = json.Unmarshal(b, &c); err == nil {
+			return c, nil
+		}
+	}
+	return nil, err
+}
+
+// store records a result in memory and in the cache file. Each write goes to
+// its own temp file, renamed over the cache once complete: writers sharing one
+// temp name truncated the file another had just renamed into place, so a
+// concurrent reader saw an empty cache. The read-modify-write runs under a lock
+// (in-process and across processes) so concurrent stores of different methods
+// don't drop each other; if the file can't be read, the entries this process
+// knows are written rather than an otherwise empty cache.
 func (s *Shim) store(method string, result json.RawMessage) {
+	path := s.cacheFile()
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+	remember(path, method, result)
+	if unlock, err := sonar.LockFile(s.Cfg.CacheDir, "mcp-cache.lock"); err == nil {
+		defer unlock()
+	}
 	c := map[string]json.RawMessage{}
-	if b, err := os.ReadFile(s.cacheFile()); err == nil {
-		_ = json.Unmarshal(b, &c)
+	for m, r := range cacheMem[path] {
+		c[m] = r
+	}
+	if disk, err := readCache(path); err == nil {
+		for m, r := range disk {
+			c[m] = r
+		}
 	}
 	c[method] = result
 	b, _ := json.Marshal(c)
 	_ = os.MkdirAll(s.Cfg.CacheDir, 0o755)
-	tmp := fmt.Sprintf("%s.%d.tmp", s.cacheFile(), os.Getpid())
-	if os.WriteFile(tmp, b, 0o644) == nil {
-		_ = os.Rename(tmp, s.cacheFile())
+	f, err := os.CreateTemp(s.Cfg.CacheDir, "mcp-cache-*.tmp")
+	if err != nil {
+		return
 	}
+	_, werr := f.Write(b)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil || replaceFile(f.Name(), path) != nil {
+		_ = os.Remove(f.Name())
+	}
+}
+
+// replaceFile renames src over dst, retrying briefly: on Windows the rename
+// fails while another process reads dst (Go opens files without
+// FILE_SHARE_DELETE), and the reader is done within moments.
+func replaceFile(src, dst string) error {
+	var err error
+	for try := 0; try < cacheTries; try++ {
+		if try > 0 {
+			time.Sleep(cacheRetryWait)
+		}
+		if err = os.Rename(src, dst); err == nil {
+			return nil
+		}
+	}
+	return err
 }

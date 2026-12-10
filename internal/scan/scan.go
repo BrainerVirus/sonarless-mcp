@@ -52,6 +52,7 @@ func RunGate(ctx context.Context, cfg *config.Config, srv *sonar.Server, p *proj
 	if opt.Out == nil {
 		opt.Out = os.Stdout
 	}
+	p = withDefines(p, opt.ExtraArgs)
 	// The keepalive ends before RunGate returns: a goroutine still touching
 	// the activity stamp after the scan races whoever removes the cache dir
 	// next (a test's temp dir, for one).
@@ -172,6 +173,28 @@ func gradleBin(root string) string {
 	}
 	bin, _ := exec.LookPath("gradle")
 	return bin
+}
+
+// withDefines applies a -D sonar.projectKey or sonar.projectName to a copy of
+// p, so the project is created, recorded, waited for and gated under the key
+// the scanner analyses, not the detected one.
+func withDefines(p *project.Project, defines []string) *project.Project {
+	cp := *p
+	for _, kv := range defines {
+		k, v, ok := strings.Cut(strings.TrimPrefix(kv, "-D"), "=")
+		if !ok || v == "" {
+			continue
+		}
+		switch strings.TrimSpace(k) {
+		case "sonar.projectKey":
+			if cp.Key != v {
+				cp.Key, cp.KeySource = v, "-D sonar.projectKey"
+			}
+		case "sonar.projectName":
+			cp.Name, cp.NameSource = v, "-D sonar.projectName"
+		}
+	}
+	return &cp
 }
 
 // prepare starts the server (or waits for it), and returns an analysis
@@ -386,6 +409,9 @@ func local(ctx context.Context, dir, bin string, args []string, out io.Writer) e
 	return cmd.Run()
 }
 
+// pollEvery is how often waitProcessed asks whether the report is processed.
+var pollEvery = 2 * time.Second
+
 // waitProcessed waits for the background task that ingests the report.
 func waitProcessed(ctx context.Context, cfg *config.Config, srv *sonar.Server, key string, out io.Writer) (Result, error) {
 	admin := srv.Admin()
@@ -404,7 +430,7 @@ func waitProcessed(ctx context.Context, cfg *config.Config, srv *sonar.Server, k
 		select {
 		case <-ctx.Done():
 			return Result{}, ctx.Err()
-		case <-time.After(2 * time.Second):
+		case <-time.After(pollEvery):
 		}
 	}
 	gate, err := admin.QualityGate(ctx, key)
