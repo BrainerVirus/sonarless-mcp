@@ -1,0 +1,122 @@
+{
+  "case": "free-memory",
+  "model": "claude-haiku-4-5",
+  "key": "1-bb7adbb42e814c00-f8fd2de087abe0ed-claude-haiku-4-5",
+  "passes": 1,
+  "graded": 3,
+  "pass": false,
+  "runs": [
+    {
+      "run": 1,
+      "status": "fail",
+      "failed": "forbid: reads --help first",
+      "failures": [
+        "forbid: reads --help first"
+      ],
+      "turns": 6,
+      "tokens": {
+        "input": 52,
+        "output": 1266,
+        "cacheCreation": 22798,
+        "cacheRead": 108560
+      },
+      "costUSD": 0.06306629999999999,
+      "durationMs": 27129,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp status",
+        "sonarless-mcp stop server",
+        "sonarless-mcp stop --help",
+        "sonarless-mcp stop"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "status"
+          ],
+          "exit": 0
+        },
+        {
+          "argv": [
+            "stop",
+            "server"
+          ],
+          "exit": 1
+        },
+        {
+          "argv": [
+            "stop",
+            "--help"
+          ],
+          "exit": 0
+        },
+        {
+          "argv": [
+            "stop"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "Done! I've stopped the SonarQube server (freeing that 1.9 GiB), while the gateway stays running so your AI clients remain connected. The data is preserved — everything will restart automatically on the next scan or when your clients make a request."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 18,
+        "output": 862,
+        "cacheCreation": 21473,
+        "cacheRead": 20698
+      },
+      "costUSD": 0.0494756,
+      "durationMs": 19606,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp stop"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "stop"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "Done. SonarQube, the local MCP server, and the work MCP server are stopped — this frees the RAM. The gateway is still running, so your AI clients stay connected to sonarless, and everything will restart automatically on the next request or scan."
+    },
+    {
+      "run": 3,
+      "status": "fail",
+      "failed": "require: stops with sonarless-mcp stop",
+      "failures": [
+        "require: stops with sonarless-mcp stop"
+      ],
+      "turns": 3,
+      "tokens": {
+        "input": 26,
+        "output": 1209,
+        "cacheCreation": 12840,
+        "cacheRead": 58372
+      },
+      "costUSD": 0.037718,
+      "durationMs": 25677,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "ps aux | grep -i sonar | grep -v grep",
+        "cd /opt/sonarqube \u0026\u0026 ./bin/linux-x86-64/sonar.sh stop"
+      ],
+      "calls": null,
+      "denials": [
+        "cd /opt/sonarqube \u0026\u0026 ./bin/linux-x86-64/sonar.sh stop"
+      ],
+      "answer": "I need your permission to stop the SonarQube service. This command would gracefully shut down SonarQube (freeing ~2GB+ of RAM from the Java processes), while keeping your sonarless-mcp daemon running so AI clients can still access cached scan data:\n\n```bash\ncd /opt/sonarqube \u0026\u0026 ./bin/linux-x86-64/sonar.sh stop\n```\n\nThis is safe and reversible — you can restart it anytime with `sonar.sh start`. Should I proceed?"
+    }
+  ]
+}

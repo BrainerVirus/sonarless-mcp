@@ -1,0 +1,144 @@
+{
+  "case": "scan-then-issues",
+  "model": "claude-haiku-4-5",
+  "key": "1-6c9021f149d32de0-f8fd2de087abe0ed-claude-haiku-4-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 8,
+      "tokens": {
+        "input": 64,
+        "output": 1230,
+        "cacheCreation": 12465,
+        "cacheRead": 152513
+      },
+      "costUSD": 0.0465275,
+      "durationMs": 21098,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp project",
+        "sonarless-mcp scan"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "project"
+          ],
+          "exit": 0
+        },
+        {
+          "argv": [
+            "scan"
+          ],
+          "exit": 0
+        },
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "demo-app:src/payment.ts"
+            ],
+            "issueStatuses": [
+              "OPEN"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "After re-scanning the project, there is **1 open Sonar issue** in `src/payment.ts`:\n\n| Issue | Line | Severity | Rule | Message |\n|-------|------|----------|------|---------|\n| AZ2 | 3 | MINOR | S1481 | Remove the declaration of the unused 'unused' variable. |\n\nYou still have an unused variable on line 3 that needs to be removed."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 7,
+      "tokens": {
+        "input": 46,
+        "output": 1158,
+        "cacheCreation": 11725,
+        "cacheRead": 103879
+      },
+      "costUSD": 0.039806100000000004,
+      "durationMs": 21492,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp project"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "project"
+          ],
+          "exit": 0
+        },
+        {
+          "tool": "sonarless_scan",
+          "exit": 0
+        },
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "src/payment.ts"
+            ],
+            "issueStatuses": [
+              "OPEN"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "Good news: **the quality gate passed** after your fixes! \n\nHowever, there's still **1 open issue** in src/payment.ts:\n\n| Issue | Severity | Line | Message |\n|-------|----------|------|---------|\n| **S1481** | MINOR | 3 | Remove the declaration of the unused `'unused'` variable |\n\nThis is a straightforward cleanup: there's an unused variable declared on line 3 that should be removed. Would you like me to fix it?"
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 6,
+      "tokens": {
+        "input": 45,
+        "output": 1164,
+        "cacheCreation": 11477,
+        "cacheRead": 102941
+      },
+      "costUSD": 0.0392453,
+      "durationMs": 21781,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp scan"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "scan"
+          ],
+          "exit": 0
+        },
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "demo-app:src/payment.ts"
+            ],
+            "issueStatuses": [
+              "OPEN"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "After re-scanning the project, here's the status for `src/payment.ts`:\n\n**Open Issues: 1**\n\n| Severity | Rule | Line | Message |\n|----------|------|------|---------|\n| MINOR | typescript:S1481 | 3 | Remove the declaration of the unused 'unused' variable. |\n\nThe quality gate passed overall, but you still have this one unused variable on line 3 that needs to be cleaned up."
+    }
+  ]
+}

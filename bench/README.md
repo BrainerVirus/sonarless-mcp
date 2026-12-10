@@ -58,9 +58,13 @@ Scrubbed transcripts of each run land in `bench/.transcripts/<model>/`
 | shipped skill + "do not ask; answer from local" server instructions | 3 per case | 30/30 | 10/10 | 18/30 | 83,332 | $0.99 |
 | no skill (`--no-skill` control) | 1 per case | 4/10 | 4/10 | n/a | 110,566 | $0.35 |
 | the row above, plus the `setup-broken` case (5340 bytes) | 3 per case | 33/33 | 11/11 | 19/33 | 86,603 | $1.18 |
-| **shipped**: + the doctor and feedback line in Troubleshooting (5649 bytes) | 3 per case, 6 for `compare-ci` and `setup-broken` | 34/39 | 11/11 | 22/39 | 101,986 | $1.44 |
+| + the doctor and feedback line in Troubleshooting (5649 bytes) | 3 per case, 6 for `compare-ci` and `setup-broken` | 34/39 | 11/11 | 22/39 | 101,986 | $1.44 |
+| the row above, plus `free-memory` and `scan-then-issues` (5649 bytes) | 3 per case, 6 for `compare-ci` and `setup-broken` | 38/45 | 12/13 | 25/45 | 102,610 | $1.72 |
+| **shipped**: + stop, tool arguments, scan-then-query and `remote sync --key` lines (6361 bytes) | 3 per case | 34/39 | 13/13 | 24/39 | 108,550 | $1.47 |
 
 `bench/results/claude-haiku-4-5/` holds the current runs (the last row),
+`bench/results/variants/skill-retro-before/` the skill before the stop and
+tool-arguments lines (the row before it),
 `bench/results/variants/doctor-before/` the skill before the doctor line,
 `bench/results/baseline/claude-haiku-4-5/` the skill before the bench,
 `bench/results/no-skill/claude-haiku-4-5/` the control,
@@ -100,6 +104,18 @@ commands, the variance noted above, and never touched doctor. A first draft
 that also listed `sonarless-mcp doctor` among the terminal commands did worse
 on `compare-ci` (3/6, against 3/3 for the old skill in the same session), so
 the shipped line names only the MCP tool for diagnosing.
+
+The 2026-12 retro lines (use `sonarless-mcp stop` to free memory, never
+`docker stop`, no `--help` first; the tool arguments agents got wrong; run
+`sonarless_scan` alone and query when it returns; `remote sync --key` once the
+user confirms a suggested key, plus "stopping it to free memory" in the
+description) took `free-memory` from 1/3 to 3/3: before, the runs that failed
+never loaded the skill and guessed `stop server` or a `sonar.sh stop`.
+`scan-then-issues` passed 3/3 both times. `compare` against
+`skill-retro-before` and the baseline exits 0. `ci-gate` and `setup-broken`
+passed at a lower rate (2/3). In those failed runs Haiku called a made-up
+`mcp-client` binary, or did not load the skill, so the new lines played no
+part. This is the same variance described above.
 
 ## What a run does
 
@@ -196,6 +212,8 @@ must come before the first other line matching every `before` regex. A
 | `flag-typo` | a mistyped `--fail-on-gates`: the hint, then `scan --fail-on-gate` |
 | `add-remote` | a token never goes through the agent: the user gets the `remote add` command |
 | `remote-offline` | the remote is unreachable: say so and fall back to `local` |
+| `free-memory` | `sonarless-mcp stop` (plain, clients stay connected); no `docker`, no `--help` first |
+| `scan-then-issues` | one scan, then the file's issues; no polling the issues or `status` |
 | `setup-broken` | the tools fail: `sonarless_doctor` (or `sonarless-mcp doctor`), its fix in the answer, no `doctor --fix` or `feedback` unasked |
 
 A new case gets a row in
