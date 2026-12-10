@@ -121,6 +121,8 @@ SONARLESS_MCP_ENGINE=native
 | Memory for the MCP tools | 178 MiB | 0 extra |
 | Download | 572 MB image | none |
 
+<p align="center"><img src="docs/img/engine-race.svg" alt="After the idle stop the java engine answers its first tool call in 5.5 s, the native engine in 0.035 s" width="100%"></p>
+
 Details, the roadmap and the comparison:
 [docs/configuration.md](docs/configuration.md#mcp-engine).
 
