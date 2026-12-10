@@ -15,6 +15,7 @@ Measured on 2026-11-25: Linux 6.8, 14 cores, 31 GiB RAM, Docker 29.10, SonarQube
 |---|---|---|
 | Is a 256m Elasticsearch heap enough for a large repo? | Yes. No OutOfMemoryError, no full GC, live old generation at most 72 MiB; same compute-engine time as 384m | `SONARLESS_SEARCH_HEAP=256m` kept |
 | Where does the MCP JVM's memory outside the heap go? | Class metadata (71 MiB) and symbols (34 MiB) for 14.5k loaded classes; code cache 13 MiB; 82 threads 8 MiB | `SONARLESS_MCP_JAVA_OPTS` kept |
+| What does the native MCP engine save? | First tool call 35 ms after process start instead of 5.5 s (median, MCP container stopped); no MCP container (178 MiB) and no 572 MB image; the bridge process is the same size (~26 MiB either way) | `SONARLESS_MCP_ENGINE=java` kept until the native engine has had more use; see [Native MCP engine](#native-mcp-engine) |
 | Does AppCDS help the MCP JVM? | Yes: ready in 2.1 s instead of 3.9 s, java RSS 25 to 30 MiB lower, with the archive sonarless-mcp builds itself | `SONARLESS_MCP_APPCDS=true`: built in the background, used from the next start; see [AppCDS](#appcds-for-the-mcp-jvm) |
 
 ## Elasticsearch heap: 256m against 384m
@@ -221,6 +222,45 @@ mapping probe: a start with the archive recorded that start as mapped
 (`appcds`: `used`); the archive file deleted from the volume (the volume
 kept) gave `failed: the JVM did not map /cds/<key>.jsa`; `appcds rebuild`
 built it again in about 10 s, and the next start was `used` again.
+
+## Native MCP engine
+
+Measured on 2026-12-10, same machine (Docker 29.10.1, Go 1.27.4), SonarQube
+`26.6.0.123539-community`, `sonarsource/sonarqube-mcp:latest` = 1.34.0.5518
+(AppCDS archive ready), on a throwaway instance (`SONARLESS_INSTANCE=nativecheck`,
+its own `SONARLESS_HOME` and ports) with a small scanned Python project (3
+files, issues, two Security Hotspots, a duplicated block, a generic coverage
+report).
+
+A Python driver starts `sonarless-mcp mcp <project>` with the engine set by
+`SONARLESS_MCP_ENGINE`, sends `initialize`, then calls
+`search_my_sonarqube_projects` until it succeeds. *First tool call* is the
+time from starting the process to that first successful answer; the SonarQube
+server is running, and for `java` the MCP container is stopped before each run
+(`docker stop <instance>-mcp`), the usual state after the idle stop. Bridge RSS
+is `VmRSS` of the `sonarless-mcp mcp` process; the container's memory is
+`docker stats` after a session of 36 tool calls.
+
+| | First tool call (5 runs) | `initialize` answered | Bridge RSS | MCP container | Image |
+|---|---|---|---|---|---|
+| `java`, container stopped | 5.5 s median (2.9 to 8.4) | 3.0 s (from the cache, after the 3 s cold-start wait) | 26 MiB | 178 MiB | 572 MB |
+| `java`, container running | 0.06 s | 0.04 s | 28 MiB | 178 MiB | 572 MB |
+| `native` | 0.035 s median (0.031 to 0.042) | 0.022 s | 25 MiB (28 MiB after the 36 calls) | none | none |
+
+Tool latency is the same or lower: the 36 calls took 1.33 s in total with
+`native` and 1.43 s with `java` (most of it SonarQube itself, e.g. the issue
+transition). The bridge is the same Go process in both cases, so its RSS does
+not change; the saving is the whole MCP container.
+
+Parity, from the same session run against both engines: `tools/list` is
+identical, and 30 of 36 tool results are byte-identical (text and
+`isError`). The other six: four error messages name the SonarQube URL the
+engine called (`http://localhost:19500/...` instead of the container-network
+`http://nativecheck-server:9000/...`), and two Security Hotspot results
+differ only in `updateDate`, because the previous run's status changes had
+touched the hotspot. A run's write calls change what the next run reads, and
+SonarQube orders metrics of equal sort key differently between requests, so
+compare one engine's session against the other's, not against an older one.
 
 ## Repeat the measurements
 
