@@ -327,6 +327,10 @@ func syncText(ctx context.Context, e *env, args map[string]any) (string, bool) {
 	key, _ := args["key"].(string)
 	rc := sonar.NewToken(r.URL, token)
 	remoteKey, note, err := remoteProject(ctx, e.cfg, r, rc, e.project, key, "pass the right one as key (it is saved for this project)")
+	var u unconfirmedKey
+	if errors.As(err, &u) {
+		return fmt.Sprintf("%s, or call sonarless_remote_sync with key %q once the user confirms it. Nothing was applied.", err, u.key), true
+	}
 	if err != nil {
 		return err.Error(), true
 	}

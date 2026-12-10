@@ -84,9 +84,19 @@ the remote in this order:
    directory name, ignoring case and everything but letters and digits, and
    that common form has at least 4 characters. `billing_service` matches
    `com.acme:billing-service`; `app` matches nothing strongly. Only when
-   exactly **one** project matches strongly is it used, and sonarless-mcp
-   says so (a note in the `remote sync` output, or with the first MCP tool
-   result on that server); it is not saved.
+   exactly **one** project matches strongly is it used, and then only to
+   read: MCP tools on that server default to it and say so with their first
+   result. It is not saved, and `remote sync` never copies a gate or rule
+   sets from it (a same-named project in another organization would
+   match too): it applies nothing, prints the match and the command that
+   confirms it, and exits 1:
+
+   ```text
+   work has no project "billing-service" (detected from directory name); its only close match "com.acme:billing-service" was not synced. If it is this project, confirm it with `sonarless-mcp remote sync work --key com.acme:billing-service` (saved for this project)
+   ```
+
+   `sonarless_remote_sync` returns the same as a tool error, so the agent
+   asks you before passing `key`.
 
 Otherwise nothing is guessed: `remote sync` fails and an MCP tool call that
 fails on that server gets a note with the closest keys there (up to five, by

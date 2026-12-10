@@ -333,8 +333,8 @@ When the remote knows the project under another key than the detected one,
 --key <key> names it; the mapping is saved in remotes.json for this project
 and remote, so later syncs and the MCP tools (server: <name>) use it too.
 Without --key, a project the remote doesn't know is looked up among its
-projects: a single strong match is used (and said so), otherwise the closest
-keys are listed.`,
+projects and nothing is applied: a single strong match is printed with the
+--key command that confirms it, otherwise the closest keys are listed.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir := ""
@@ -417,8 +417,10 @@ keys are listed.`,
 // remoteProject finds the workspace project p on remote r and returns its
 // key there plus a note for the user ("" when nothing needs saying).
 // explicit (--key) must exist on the remote and is saved for p; otherwise
-// remote.Resolve decides. fix tells the user how to name the key when the
-// project isn't found.
+// the saved key or the detected key must exist there. A key only guessed by
+// closest match is never synced from: the error names the command that
+// confirms it. fix tells the user how to name the key when the project isn't
+// found.
 func remoteProject(ctx context.Context, cfg *config.Config, r remote.Remote, c *sonar.Client, p *project.Project, explicit, fix string) (string, string, error) {
 	dir := filepath.Base(p.Root)
 	if explicit != "" {
@@ -449,13 +451,22 @@ func remoteProject(ctx context.Context, cfg *config.Config, r remote.Remote, c *
 	case res.Key == "":
 		return "", "", fmt.Errorf("%s; %s", remote.NotFound(r.Name, p.Key, res), fix)
 	case res.Found == remote.FoundMatched:
-		return res.Key, fmt.Sprintf("note: %s has no project %q (detected from %s); using its only close match %q. "+
-			"If that's wrong, name the right key with --key; `--key %s` saves this one.", r.Name, p.Key, p.KeySource, res.Key, res.Key), nil
+		// A close match is only good enough to read from; copying a gate and
+		// rule sets from another org's same-named project needs a yes first.
+		return "", "", unconfirmedKey{fmt.Sprintf("%s has no project %q (detected from %s); its only close match %q was not synced. "+
+			"If it is this project, confirm it with `sonarless-mcp remote sync %s --key %s` (saved for this project)",
+			r.Name, p.Key, p.KeySource, res.Key, r.Name, res.Key), res.Key}
 	case res.MappedMissing != "":
 		return res.Key, fmt.Sprintf("note: the saved key %q is no longer on %s; using %q.", res.MappedMissing, r.Name, res.Key), nil
 	}
 	return res.Key, "", nil
 }
+
+// unconfirmedKey is remoteProject's refusal to sync from a key it only
+// guessed; key is the guess.
+type unconfirmedKey struct{ msg, key string }
+
+func (u unconfirmedKey) Error() string { return u.msg }
 
 // markSynced records a sync that applied at least the quality gate, so
 // `scan` stops suggesting one.

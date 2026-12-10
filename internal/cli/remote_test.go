@@ -6,10 +6,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
 	"github.com/BrainerVirus/sonarless-mcp/internal/project"
@@ -75,11 +77,12 @@ func TestRemoteProjectKey(t *testing.T) {
 		return &project.Project{Root: filepath.Join(t.TempDir(), dir), Key: dir, KeySource: "directory name"}
 	}
 
-	t.Run("Given the detected key is unknown there and one project matches strongly, then it is used with a note", func(t *testing.T) {
+	t.Run("Given the detected key is unknown there and one project matches strongly, then nothing is synced and the confirming command is named", func(t *testing.T) {
 		cfg, r := remoteCfg(t, srv.URL)
-		key, note, err := remoteProject(ctx, cfg, r, c, dirProject("billing-service"), "", "fix")
-		if err != nil || key != "com.acme:billing-service" || !strings.Contains(note, "only close match") {
-			t.Errorf("key %q note %q err %v", key, note, err)
+		key, _, err := remoteProject(ctx, cfg, r, c, dirProject("billing-service"), "", "fix")
+		if err == nil || key != "" || !strings.Contains(err.Error(), `only close match "com.acme:billing-service"`) ||
+			!strings.Contains(err.Error(), "`sonarless-mcp remote sync work --key com.acme:billing-service`") {
+			t.Errorf("key %q err %v", key, err)
 		}
 		if r, _, _ := remote.Get(cfg, "work"); len(r.Projects) != 0 {
 			t.Errorf("an automatic match was saved: %v", r.Projects)
@@ -129,5 +132,43 @@ func TestProjectToolChecksARemoteUnderItsSavedKey(t *testing.T) {
 	e := &env{cfg: cfg, server: &sonar.Server{Cfg: cfg}, project: &project.Project{Key: "billing", KeySource: "directory name"}}
 	if got := projectText(context.Background(), e); !strings.Contains(got, `remote work: has it (as "com.acme:billing-ui"`) {
 		t.Errorf("got:\n%s", got)
+	}
+}
+
+// Given a single strong match on the remote and no saved key, when the CLI
+// or the agent tool syncs, then nothing is applied (the local server is never
+// reached), the CLI exits 1 and both name the command that confirms the key.
+func TestSyncNeverAppliesAnAutoPickedKey(t *testing.T) {
+	srv := fakeRemote(t, "com.acme:billing-service", "com.acme:ledger")
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	// Never the real local server or Docker, even if the guard under test breaks.
+	t.Setenv(config.ServerPort, closed.URL[strings.LastIndex(closed.URL, ":")+1:])
+	t.Setenv(config.Instance, "sltest-autopick")
+	t.Setenv("PATH", t.TempDir()) // no docker
+	t.Setenv(config.AutoUpdate, "false")
+	cfg, _ := remoteCfg(t, srv.URL)
+	dir := filepath.Join(t.TempDir(), "billing-service")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := "`sonarless-mcp remote sync work --key com.acme:billing-service`"
+
+	root := newRootCommand(context.Background())
+	root.SetArgs([]string{"remote", "sync", "work", dir})
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	_, err := root.ExecuteC()
+	if exitCode(err) != 1 || err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("CLI: exit %d err %v", exitCode(err), err)
+	}
+
+	e := &env{cfg: cfg, server: &sonar.Server{Cfg: cfg}, project: &project.Project{Root: dir, Key: "billing-service", KeySource: "directory name"}}
+	text, isErr := syncText(context.Background(), e, map[string]any{"remote": "work"})
+	if !isErr || !strings.Contains(text, want) || strings.Contains(text, "Synced") {
+		t.Errorf("tool: isError=%v %q", isErr, text)
+	}
+	if remote.LastSynced(cfg, "work", "billing-service") != (time.Time{}) {
+		t.Error("an unconfirmed sync was recorded")
 	}
 }
