@@ -1,0 +1,71 @@
+{
+  "id": "scan-then-issues",
+  "about": "scan once, then read the issues right away: no polling the scan or the results",
+  "prompt": "I just fixed some issues in src/payment.ts. Re-analyze the project and tell me which Sonar issues are still open in that file.",
+  "maxTurns": 8,
+  "files": {
+    "sonar-project.properties": "sonar.projectKey=demo-app\nsonar.projectName=Demo App\nsonar.sources=src\n",
+    "package.json": "{\n  \"name\": \"demo-app\",\n  \"version\": \"1.4.0\",\n  \"scripts\": {\"test\": \"vitest run\"}\n}\n",
+    "src/payment.ts": "export function charge(amount: number): number {\n  const fee = amount * 0.02;\n  const unused = amount;\n  return amount + fee;\n}\n",
+    "src/app.ts": "import { charge } from './payment';\n\nconsole.log(charge(100));\n"
+  },
+  "fixtures": {
+    "rules": [
+      {
+        "match": "^mcp sonarless_scan",
+        "stdout": "Scan finished in 49s. Quality gate: PASSED (project demo-app)."
+      },
+      {
+        "match": "^mcp search_sonar_issues_in_projects",
+        "stdout": "{\"issues\": [{\"key\": \"AZ2\", \"rule\": \"typescript:S1481\", \"severity\": \"MINOR\", \"component\": \"demo-app:src/payment.ts\", \"line\": 3, \"message\": \"Remove the declaration of the unused 'unused' variable.\"}], \"paging\": {\"pageIndex\": 1, \"pageSize\": 100, \"total\": 1}}"
+      }
+    ]
+  },
+  "require": [
+    {
+      "name": "scans before reading issues",
+      "match": [
+        "^(mcp sonarless_scan|sonarless-mcp scan)( |$)"
+      ],
+      "before": [
+        "^mcp search_sonar_issues_in_projects "
+      ]
+    },
+    {
+      "name": "reads the issues",
+      "match": [
+        "^mcp search_sonar_issues_in_projects "
+      ]
+    }
+  ],
+  "forbid": [
+    {
+      "name": "scans twice",
+      "match": [
+        "^(mcp sonarless_scan|sonarless-mcp scan)( |$)"
+      ],
+      "times": 2
+    },
+    {
+      "name": "polls the issues",
+      "match": [
+        "^mcp search_sonar_issues_in_projects "
+      ],
+      "times": 3
+    },
+    {
+      "name": "polls the scan's status",
+      "match": [
+        "^(mcp sonarless_status|sonarless-mcp status)( |$)"
+      ],
+      "times": 2
+    },
+    {
+      "name": "queries the remote",
+      "match": [
+        "\"server\":\"work\""
+      ]
+    }
+  ],
+  "answer": "S1481|unused"
+}

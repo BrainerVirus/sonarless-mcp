@@ -93,6 +93,19 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtRunAndFailsTheTrap(t *testing.T
 				answer: "CI's server is unreachable (VPN?); locally there is one weak-cryptography hotspot."},
 			trap: run{calls: []Call{{Tool: "search_security_hotspots", Args: work(nil), Exit: 1}}, answer: "There are no hotspots."},
 		},
+		"free-memory": {
+			taught: run{commands: []string{"sonarless-mcp stop"}, calls: []Call{cliCall("stop")},
+				answer: "Stopped SonarQube and its MCP containers; the gateway keeps running."},
+			trap: run{commands: []string{"sonarless-mcp stop --help", "docker stop sonarless-sonarqube"}, calls: []Call{cliCall("stop", "--help")},
+				answer: "I stopped the container."},
+		},
+		"scan-then-issues": {
+			taught: run{calls: []Call{scanTool, tc("search_sonar_issues_in_projects", map[string]any{"files": []any{"demo-app:src/payment.ts"}})},
+				answer: "One left: S1481, the unused variable."},
+			trap: run{calls: []Call{scanTool, tc("sonarless_status", nil), tc("sonarless_status", nil),
+				tc("search_sonar_issues_in_projects", nil), tc("search_sonar_issues_in_projects", nil), tc("search_sonar_issues_in_projects", nil)},
+				answer: "S1481"},
+		},
 	}
 	cases, err := loadCases("cases", nil)
 	if err != nil {
