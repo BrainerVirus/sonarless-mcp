@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 230" width="900" height="230" role="img" aria-labelledby="t d">
+  <title id="t">First tool call: java vs native engine</title>
+  <desc id="d">After the idle stop, the java engine waits about 5.5 seconds for its container to boot before answering; the native engine answers in 0.035 seconds.</desc>
+  <style>
+    text { font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif; fill: #0E2A3B; }
+    .lbl { font-size: 17px; font-weight: 700; }
+    .small { font-size: 13.5px; font-weight: 600; fill: #46626F; }
+    .num { font-size: 15px; font-weight: 800; }
+    /* one 8 s loop: native lands at once (slowed so the eye can follow), java waits at the container */
+    .native { animation: native 8s cubic-bezier(.65,0,.35,1) infinite; }
+    @keyframes native { 0%, 4% { transform: translateX(0); } 14%, 100% { transform: translateX(640px); } }
+    .java { animation: java 8s cubic-bezier(.65,0,.35,1) infinite; }
+    @keyframes java { 0%, 4% { transform: translateX(0); } 12% { transform: translateX(226px); } 78% { transform: translateX(226px); } 88%, 100% { transform: translateX(640px); } }
+    .gear { transform-box: fill-box; transform-origin: center; animation: gear 8s linear infinite; }
+    @keyframes gear { 0%, 12% { transform: rotate(0); opacity: .3; } 13% { opacity: 1; } 78% { transform: rotate(1080deg); opacity: 1; } 79%, 100% { opacity: .3; } }
+    .tagN { animation: tagN 8s ease-out infinite; opacity: 0; }
+    @keyframes tagN { 0%, 14% { opacity: 0; } 17%, 96% { opacity: 1; } 100% { opacity: 0; } }
+    .tagJ { animation: tagJ 8s ease-out infinite; opacity: 0; }
+    @keyframes tagJ { 0%, 88% { opacity: 0; } 91%, 96% { opacity: 1; } 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .native, .java { animation: none; transform: translateX(640px); }
+      .gear { animation: none; } .tagN, .tagJ { animation: none; opacity: 1; }
+    }
+  </style>
+  <rect x="1.5" y="1.5" width="897" height="227" rx="18" fill="#EAF3F4" stroke="#0E2A3B" stroke-width="3"/>
+  <text x="40" y="44" class="lbl">java</text><text x="92" y="44" class="small">via the sonarqube-mcp container</text>
+  <path d="M48 80 H 700" stroke="#0E2A3B" stroke-width="2" stroke-dasharray="4 7"/>
+  <g transform="translate(338 80)">
+    <circle cx="0" cy="-34" r="9" fill="none" stroke="#1F6F78" stroke-width="3" stroke-dasharray="5 4" class="gear"/>
+    <rect x="-40" y="-19" width="80" height="38" rx="9" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/>
+    <text x="0" y="5" text-anchor="middle" class="small" style="fill:#0E2A3B">container</text>
+  </g>
+  <circle cx="58" cy="80" r="11" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2.4" class="java"/>
+  <g class="tagJ"><rect x="728" y="66" width="140" height="28" rx="14" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2"/><text x="798" y="85" text-anchor="middle" class="num" style="fill:#fff">5.5 s</text></g>
+
+  <text x="40" y="140" class="lbl">native</text><text x="104" y="140" class="small">inside sonarless-mcp</text>
+  <path d="M48 176 H 700" stroke="#0E2A3B" stroke-width="2" stroke-dasharray="4 7"/>
+  <circle cx="58" cy="176" r="11" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2.4" class="native"/>
+  <g class="tagN"><rect x="728" y="162" width="140" height="28" rx="14" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2"/><text x="798" y="181" text-anchor="middle" class="num" style="fill:#fff">0.035 s</text></g>
+
+  <path d="M710 56 V 200" stroke="#0E2A3B" stroke-width="3"/>
+  <text x="704" y="216" text-anchor="end" class="small">first answer after the idle stop</text>
+</svg>

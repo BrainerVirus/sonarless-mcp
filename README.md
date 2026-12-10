@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/img/banner.svg" alt="sonarless-mcp: local SonarQube for every AI agent on your machine" width="100%"></p>
+
 # sonarless-mcp
 
 Local SonarQube for any project, built for AI agents: **one** shared SonarQube
@@ -82,6 +84,8 @@ HTTP to one local gateway; Grok Build, VS Code and Codex need
 `SONARLESS_MCP_TOKEN` in your shell for that, and setup prints the line to add.
 How it works, the gateway, the tools agents get and the skill:
 [docs/clients.md](docs/clients.md).
+
+<p align="center"><img src="docs/img/gateway.svg" alt="Five AI clients send tool calls to one local gateway, which forwards them to one shared SonarQube server" width="100%"></p>
 
 ## First scan
 

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300" role="img" aria-labelledby="t d">
+  <title id="t">How clients reach SonarQube</title>
+  <desc id="d">Five AI clients send tool calls to one local gateway, which forwards them to one shared SonarQube server.</desc>
+  <style>
+    text { font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif; fill: #0E2A3B; }
+    .lbl { font-size: 17px; font-weight: 700; }
+    .small { font-size: 13.5px; font-weight: 600; fill: #46626F; }
+    .call { offset-rotate: 0deg; animation: travel 3.6s cubic-bezier(.45,0,.25,1) infinite; opacity: 0; }
+    .c1 { offset-path: path("M120 62 C 260 62, 300 150, 438 150 S 640 200, 742 200"); }
+    .c2 { offset-path: path("M120 112 C 260 112, 300 150, 438 150 S 640 200, 742 200"); animation-delay: .5s; }
+    .c3 { offset-path: path("M120 162 C 260 162, 300 150, 438 150 S 640 200, 742 200"); animation-delay: 1s; }
+    .c4 { offset-path: path("M120 212 C 260 212, 300 150, 438 150 S 640 200, 742 200"); animation-delay: 1.5s; }
+    .c5 { offset-path: path("M120 262 C 260 262, 300 150, 438 150 S 640 200, 742 200"); animation-delay: 2s; }
+    @keyframes travel { 0% { offset-distance: 0%; opacity: 0; } 8% { opacity: 1; } 88% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .beam { transform-origin: 438px 108px; animation: beam 6s ease-in-out infinite; }
+    @keyframes beam { 0%, 100% { transform: rotate(-20deg); } 50% { transform: rotate(20deg); } }
+    @media (prefers-reduced-motion: reduce) { .call { animation: none; opacity: 0; } .beam { animation: none; } }
+  </style>
+  <rect x="1.5" y="1.5" width="897" height="297" rx="18" fill="#EAF3F4" stroke="#0E2A3B" stroke-width="3"/>
+  <!-- routes -->
+  <g fill="none" stroke="#8CC5C9" stroke-width="2" stroke-dasharray="3 7">
+    <path d="M120 62 C 260 62, 300 150, 438 150"/><path d="M120 112 C 260 112, 300 150, 438 150"/>
+    <path d="M120 162 C 260 162, 300 150, 438 150"/><path d="M120 212 C 260 212, 300 150, 438 150"/>
+    <path d="M120 262 C 260 262, 300 150, 438 150"/><path d="M438 150 S 640 200, 742 200"/>
+  </g>
+  <!-- clients -->
+  <g>
+    <g transform="translate(24 52)"><path d="M0 10 h40 l-7 11 h-26 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.2"/><path d="M19 10 V-10 l13 16 z" fill="#FF6F59" stroke="#0E2A3B" stroke-width="1.8"/></g>
+    <g transform="translate(24 102)"><path d="M0 10 h40 l-7 11 h-26 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.2"/><path d="M19 10 V-10 l13 16 z" fill="#0E2A3B" stroke="#0E2A3B" stroke-width="1.8"/></g>
+    <g transform="translate(24 152)"><path d="M0 10 h40 l-7 11 h-26 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.2"/><path d="M19 10 V-10 l13 16 z" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="1.8"/></g>
+    <g transform="translate(24 202)"><path d="M0 10 h40 l-7 11 h-26 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.2"/><path d="M19 10 V-10 l13 16 z" fill="#1F6F78" stroke="#0E2A3B" stroke-width="1.8"/></g>
+    <g transform="translate(24 252)"><path d="M0 10 h40 l-7 11 h-26 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.2"/><path d="M19 10 V-10 l13 16 z" fill="#FFC93C" stroke="#0E2A3B" stroke-width="1.8"/></g>
+    <text x="70" y="40" class="small">Claude Code</text><text x="70" y="90" class="small">Grok Build</text>
+    <text x="70" y="140" class="small">opencode</text><text x="70" y="190" class="small">VS Code</text><text x="70" y="240" class="small">Codex</text>
+  </g>
+  <!-- gateway lighthouse -->
+  <g class="beam"><path d="M438 108 L 620 70 L 620 146 Z" fill="#FFC93C" opacity=".3"/><path d="M438 108 L 256 70 L 256 146 Z" fill="#FFC93C" opacity=".3"/></g>
+  <g transform="translate(438 108)">
+    <path d="M-17 132 L -11 12 L 11 12 L 17 132 Z" fill="#fff" stroke="#0E2A3B" stroke-width="3"/>
+    <path d="M-14 56 H 14 M-15 96 H 15" stroke="#FF6F59" stroke-width="9"/>
+    <rect x="-13" y="-8" width="26" height="20" rx="3" fill="#FFC93C" stroke="#0E2A3B" stroke-width="3"/>
+    <path d="M-17 -8 L 0 -24 L 17 -8 Z" fill="#0E2A3B"/>
+  </g>
+  <text x="438" y="52" text-anchor="middle" class="lbl">gateway</text>
+  <text x="438" y="70" text-anchor="middle" class="small">one per machine</text>
+  <!-- sonarqube station -->
+  <g transform="translate(790 200)">
+    <rect x="-56" y="-30" width="112" height="60" rx="15" fill="#fff" stroke="#0E2A3B" stroke-width="3"/>
+    <circle cx="-26" cy="0" r="12" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.4"/>
+    <circle cx="10" cy="0" r="12" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.4"/>
+    <path d="M0 -30 V -52" stroke="#0E2A3B" stroke-width="3"/><circle cx="0" cy="-56" r="6" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2"/>
+  </g>
+  <text x="790" y="256" text-anchor="middle" class="lbl">SonarQube</text>
+  <text x="790" y="274" text-anchor="middle" class="small">one server, shared</text>
+  <!-- tool calls -->
+  <circle r="7" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2" class="call c1"/>
+  <circle r="7" fill="#0E2A3B" stroke="#0E2A3B" stroke-width="2" class="call c2"/>
+  <circle r="7" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2" class="call c3"/>
+  <circle r="7" fill="#1F6F78" stroke="#0E2A3B" stroke-width="2" class="call c4"/>
+  <circle r="7" fill="#FFC93C" stroke="#0E2A3B" stroke-width="2" class="call c5"/>
+</svg>
