@@ -51,9 +51,13 @@ func RunGate(ctx context.Context, cfg *config.Config, srv *sonar.Server, p *proj
 	if opt.Out == nil {
 		opt.Out = os.Stdout
 	}
+	// The keepalive ends before RunGate returns: a goroutine still touching
+	// the activity stamp after the scan races whoever removes the cache dir
+	// next (a test's temp dir, for one).
 	kctx, stopKeepalive := context.WithCancel(ctx)
-	defer stopKeepalive()
-	go idle.Keepalive(kctx, cfg)
+	keepaliveDone := make(chan struct{})
+	go func() { defer close(keepaliveDone); idle.Keepalive(kctx, cfg) }()
+	defer func() { stopKeepalive(); <-keepaliveDone }()
 
 	scanner := opt.Scanner
 	if scanner == "" {
