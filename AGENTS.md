@@ -89,6 +89,11 @@ git config core.hooksPath .githooks   # once per clone: local commit-msg check
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/)
   (`feat:`, `fix:`, `perf:`, `refactor:`, `docs:`, `test:`, `ci:`, `build:`,
   `chore:`); CI enforces it with commitlint.
+- PRs land by squash merge: the subject gets ` (#N)` appended and is linted
+  again on `main` before a release, with a 100-character header limit. A PR
+  with one commit squashes to that commit's subject, not the PR title. CI
+  (`.github/scripts/lint-squash-subject.sh`) lints the subject as it will
+  land: reword the commit or title, or merge with an explicit subject.
 - Releases are fully automated: every push to `main` runs CI, then
   semantic-release picks the version from the commits since the last tag
   (`feat` → minor, `fix`/`perf` → patch, `!` or `BREAKING CHANGE:` → major),
