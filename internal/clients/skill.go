@@ -25,12 +25,30 @@ const (
 // copy it writes (metadata.version); main sets it.
 var Version = "dev"
 
-// SkillDir returns where a client loads user skills from ("" if it has no
-// skills support).
+// AgentsSkillDir is ~/.agents/skills, the user skills directory Codex,
+// Grok Build (Cursor), opencode and VS Code all read.
+func AgentsSkillDir(e Env) string { return filepath.Join(e.Home, ".agents", "skills") }
+
+// SkillDir returns the user skills directory the client's copy of the skill
+// goes to ("" if it has no skills support): ~/.claude/skills for Claude Code,
+// which reads only that one, and the shared ~/.agents/skills for the others,
+// so a client that reads both never sees the skill twice.
 func (c Client) SkillDir(e Env) string {
 	switch c.ID {
 	case "claude":
 		return filepath.Join(e.Home, ".claude", "skills")
+	case "cursor", "opencode", "codex", "vscode":
+		return AgentsSkillDir(e)
+	}
+	return ""
+}
+
+// legacySkillDir returns the client's own skills directory, where
+// sonarless-mcp 0.17 and older installed its copy ("" when there is none).
+// Codex no longer reads it; the others read ~/.agents/skills as well, so a
+// copy left there shows the skill twice.
+func (c Client) legacySkillDir(e Env) string {
+	switch c.ID {
 	case "cursor":
 		return filepath.Join(e.Home, ".cursor", "skills")
 	case "opencode":
@@ -45,6 +63,29 @@ func (c Client) SkillDir(e Env) string {
 		return filepath.Join(e.Home, ".codex", "skills")
 	}
 	return ""
+}
+
+// RetireLegacySkill removes the client's copy from its legacy skills
+// directory (see legacySkillDir) and forgets it, and returns the skill
+// directory removed ("" when there was none). A user's same-named skill
+// there is left alone.
+func (c Client) RetireLegacySkill(e Env) (string, error) {
+	dir := c.legacySkillDir(e)
+	if dir == "" {
+		return "", nil
+	}
+	removed, err := UninstallSkillDir(dir)
+	if isForeign(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	forgetSkill(e, dir)
+	if !removed {
+		return "", nil
+	}
+	return filepath.Join(dir, skillName), nil
 }
 
 func skillFile(dir string) string { return filepath.Join(dir, skillName, "SKILL.md") }
@@ -150,8 +191,9 @@ func isForeign(err error) bool {
 	return errors.As(err, &f)
 }
 
-// InstallSkill writes the sonarless-mcp skill for the client and records it
-// (see SkillRegistry). It never replaces a same-named skill the user wrote.
+// InstallSkill writes the sonarless-mcp skill for the client, records it
+// (see SkillRegistry) and retires the client's legacy copy (see
+// RetireLegacySkill). It never replaces a same-named skill the user wrote.
 // Returns the file written ("" if the client has no skills or the slot
 // belongs to the user).
 func (c Client) InstallSkill(e Env) (string, error) {
@@ -167,14 +209,23 @@ func (c Client) InstallSkill(e Env) (string, error) {
 		return "", err
 	}
 	RecordSkills(e, []string{dir}, Version)
+	_, _ = c.RetireLegacySkill(e)
 	return f, nil
 }
 
-// RemoveSkill deletes the skill if it is ours and forgets it.
+// RemoveSkill deletes the client's copy if it is ours and forgets it. The
+// shared ~/.agents/skills copy stays while another configured client reads
+// it; the legacy copy is retired either way.
 func (c Client) RemoveSkill(e Env) error {
+	_, _ = c.RetireLegacySkill(e)
 	dir := c.SkillDir(e)
 	if dir == "" {
 		return nil
+	}
+	for _, o := range All() {
+		if o.ID != c.ID && o.SkillDir(e) == dir && o.Configured != nil && o.Configured(e) {
+			return nil
+		}
 	}
 	removed, err := UninstallSkillDir(dir)
 	if isForeign(err) {

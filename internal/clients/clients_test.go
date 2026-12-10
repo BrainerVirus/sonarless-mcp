@@ -249,8 +249,10 @@ func TestSkillInstallRespectsUserSkill(t *testing.T) {
 	if b, _ := os.ReadFile(f); string(b) != "my own notes" {
 		t.Error("removed the user's skill")
 	}
-	if clientByID("vscode").SkillDir(env) != "" {
-		t.Error("vscode has no skills dir")
+	for _, id := range []string{"cursor", "opencode", "codex", "vscode"} {
+		if d := clientByID(id).SkillDir(env); d != AgentsSkillDir(env) {
+			t.Errorf("%s skill dir %s, want ~/.agents/skills", id, d)
+		}
 	}
 }
 

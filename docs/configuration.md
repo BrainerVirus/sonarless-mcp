@@ -63,7 +63,7 @@ Read from the environment only:
 | Variable | |
 |---|---|
 | `SONARLESS_HOME` | keep the config in this dir and the cache in its `cache/` subdir instead of the OS dirs (tests, a second install) |
-| `SONARLESS_MCP_TOKEN` | the gateway token, for Cursor, VS Code and Codex ([AI clients](clients.md#gateway-token-and-autostart)) |
+| `SONARLESS_MCP_TOKEN` | the gateway token, for Grok Build (Cursor), VS Code and Codex ([AI clients](clients.md#gateway-token-and-autostart)) |
 | `SONARLESS_REMOTE_TOKEN` | token for `remote add` / `remote update` instead of the prompt |
 | `SONARLESS_GATEWAY_SUPERVISED` | set by the login service; not for you to set |
 

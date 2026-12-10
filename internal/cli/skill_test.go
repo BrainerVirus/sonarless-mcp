@@ -66,9 +66,9 @@ func skillFixture(t *testing.T) map[string]string {
 	e := skillTestEnv(t)
 	dirs := map[string]string{
 		"stale":   skillDirOf(e, "claude"),
-		"current": skillDirOf(e, "cursor"),
-		"newer":   skillDirOf(e, "codex"),
-		"missing": skillDirOf(e, "opencode"),
+		"current": skillDirOf(e, "codex"), // ~/.agents/skills
+		"newer":   filepath.Join(e.Home, ".cursor", "skills"),
+		"missing": filepath.Join(e.Home, ".config", "opencode", "skills"),
 	}
 	for state, v := range map[string]string{"stale": "1.0.0", "current": "2.0.0", "newer": "3.0.0", "missing": "2.0.0"} {
 		if _, err := clients.InstallSkillDir(dirs[state], v); err != nil {

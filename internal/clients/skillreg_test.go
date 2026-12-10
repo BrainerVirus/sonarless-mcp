@@ -71,9 +71,9 @@ func statesFixture(t *testing.T) (Env, map[string]string) {
 	e := skillEnv(t)
 	dirs := map[string]string{
 		"stale":   clientByID("claude").SkillDir(e),
-		"current": clientByID("cursor").SkillDir(e),
-		"newer":   clientByID("codex").SkillDir(e),
-		"missing": clientByID("opencode").SkillDir(e),
+		"current": AgentsSkillDir(e),
+		"newer":   clientByID("cursor").legacySkillDir(e),
+		"missing": clientByID("opencode").legacySkillDir(e),
 	}
 	writeCopy(t, dirs["stale"], "1.0.0")
 	writeCopy(t, dirs["current"], "2.0.0")
@@ -188,7 +188,7 @@ func TestOpenAdoptsExistingCopies(t *testing.T) {
 	claude, cursor := clientByID("claude").SkillDir(e), clientByID("cursor").SkillDir(e)
 	writeCopy(t, claude, "1.0.0")
 	writeCopy(t, cursor, "1.5.0")
-	user := clientByID("codex").SkillDir(e)
+	user := clientByID("codex").legacySkillDir(e)
 	_ = os.MkdirAll(filepath.Join(user, skillName), 0o755)
 	_ = os.WriteFile(skillFile(user), []byte("my own notes"), 0o644)
 
@@ -267,7 +267,7 @@ func TestOpenAdoptsUnrecordedCopiesLater(t *testing.T) {
 	// older sonarless-mcp did not know.
 	writeCopy(t, agents, "0.8.1")
 	// A user's own skill of the same name is never adopted.
-	user := clientByID("cursor").SkillDir(e)
+	user := clientByID("opencode").legacySkillDir(e)
 	_ = os.MkdirAll(filepath.Join(user, skillName), 0o755)
 	_ = os.WriteFile(skillFile(user), []byte("my own notes"), 0o644)
 
@@ -320,5 +320,63 @@ func TestSyncNeverLowersSynced(t *testing.T) {
 	}
 	if _, ok := reg.SyncForce("1.5.0"); !ok || reg.Synced != "1.5.0" {
 		t.Errorf("forced Synced = %q, want 1.5.0", reg.Synced)
+	}
+}
+
+func TestInstallRetiresLegacyCopy(t *testing.T) {
+	e := skillEnv(t)
+	setVersion(t, "2.0.0")
+	codex, cursor := clientByID("codex"), clientByID("cursor")
+	writeCopy(t, codex.legacySkillDir(e), "1.0.0") // ~/.codex/skills: Codex no longer reads it
+	RecordSkills(e, []string{codex.legacySkillDir(e)}, "1.0.0")
+	user := cursor.legacySkillDir(e) // a user's own skill of the same name
+	_ = os.MkdirAll(filepath.Join(user, skillName), 0o755)
+	_ = os.WriteFile(skillFile(user), []byte("my own notes"), 0o644)
+
+	for _, c := range []Client{codex, cursor} {
+		if f, err := c.InstallSkill(e); err != nil || f != skillFile(AgentsSkillDir(e)) {
+			t.Fatalf("%s: installed %q, %v", c.ID, f, err)
+		}
+	}
+	if _, err := os.Stat(skillFile(codex.legacySkillDir(e))); !os.IsNotExist(err) {
+		t.Error("the legacy ~/.codex/skills copy is still there")
+	}
+	if b, _ := os.ReadFile(skillFile(user)); string(b) != "my own notes" {
+		t.Errorf("user skill changed: %q", b)
+	}
+	reg, _ := OpenSkillRegistry(e)
+	if len(reg.Dirs) != 1 || reg.Dirs[0] != AgentsSkillDir(e) {
+		t.Errorf("recorded %v, want only ~/.agents/skills", reg.Dirs)
+	}
+}
+
+func TestRemoveKeepsSharedCopyForOtherClients(t *testing.T) {
+	e := skillEnv(t)
+	e.Look = func(string) (string, error) { return "", os.ErrNotExist }
+	e.Run = func(string, ...string) (string, error) { return "", os.ErrNotExist }
+	setVersion(t, "2.0.0")
+	codex := clientByID("codex")
+	if _, err := codex.InstallSkill(e); err != nil {
+		t.Fatal(err)
+	}
+	// Grok Build (Cursor) is still configured and reads ~/.agents/skills too.
+	cfg := filepath.Join(e.Home, ".cursor", "mcp.json")
+	_ = os.MkdirAll(filepath.Dir(cfg), 0o755)
+	_ = os.WriteFile(cfg, []byte(`{"mcpServers":{"sonarqube":{"command":"/bin/sonarless-mcp","args":["mcp"]}}}`), 0o644)
+	if !clientByID("cursor").Configured(e) {
+		t.Fatal("fixture: cursor not configured")
+	}
+	if err := codex.RemoveSkill(e); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(skillFile(AgentsSkillDir(e))); err != nil {
+		t.Error("removed the shared copy another client still reads")
+	}
+	_ = os.Remove(cfg)
+	if err := codex.RemoveSkill(e); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(skillFile(AgentsSkillDir(e))); !os.IsNotExist(err) {
+		t.Error("kept the shared copy with no client left")
 	}
 }
