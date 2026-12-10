@@ -129,7 +129,8 @@ Every SonarQube tool also takes an optional `server` argument: `local`
 with skills (Claude Code `~/.claude/skills`, Cursor `~/.cursor/skills`,
 opencode `~/.config/opencode/skills`, Codex `~/.codex/skills`): a short guide
 the agent loads when you ask about SonarQube or sonarless. It never overwrites
-a skill of yours with the same name.
+a skill of yours with the same name. A copy in the shared `~/.agents/skills`
+(where `npx skills add` puts one) is kept up to date as well.
 
 ```sh
 sonarless-mcp skill list            # each copy: dir, version, state, auto|manual
@@ -148,8 +149,12 @@ newer sonarless-mcp wrote it; this one leaves it alone) or `missing` (deleted,
 or replaced by a skill sonarless-mcp did not write; `skill sync` forgets it and
 never re-creates it).
 
-Copies in your home directory update themselves (`auto`) the first time a newer
-release runs. A copy inside a git repository is `manual`: it changes only when
-you run `skill install --dir` there again. The list of copies is `skills.json`
-in the config dir; the first run also adopts copies earlier versions
-installed. `skill sync` exits 1 when a copy could not be rewritten.
+Copies in your home directory update themselves (`auto`): `upgrade` has the
+new binary sync them and prints one line per copy, and the first command a
+newer release runs catches any it missed. A copy inside a git repository is
+`manual`: it changes only when you run `skill install --dir` there again. The
+list of copies is `skills.json` in the config dir. Every run also adopts our
+copies it finds in a home skills directory (`~/.agents/skills` and each
+client's) that the list lacks: ones earlier versions or other tools installed.
+A copy you delete is forgotten, never re-created. `skill sync` exits 1 when a
+copy could not be rewritten.

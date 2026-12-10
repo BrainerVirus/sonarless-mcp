@@ -18,8 +18,21 @@ It also pulls the latest SonarQube MCP image (`SONARLESS_MCP_IMAGE`), which the
 shared MCP container picks up the next time it starts from stopped, never in
 the middle of a session. Then it has the new binary run `skill sync`, so the
 [agent skill](clients.md#agent-skill) copies in your home directory take the
-new version at once (a downgrade leaves them alone). Restart your AI clients
-to use the new binary; the gateway restarts itself when its binary changes.
+new version at once, and prints one line per copy (a downgrade leaves them
+alone):
+
+```text
+Upgraded sonarless-mcp 0.16.0 to 0.17.0 (/home/me/.local/bin/sonarless-mcp); restart your AI clients to use it
+updated    ~/.agents/skills/sonarless-mcp    0.17.0
+updated    ~/.claude/skills/sonarless-mcp    0.17.0
+```
+
+An upgrade the new binary could not sync (one run by sonarless-mcp 0.9.0 or
+older, which had no `skill sync`, or a binary replaced by hand) is caught on
+the new binary's first run: any command except `skill`, `upgrade` and
+`version` brings stale copies in your home directory up to date first,
+silently. Restart your AI clients to use the new binary; the gateway restarts
+itself when its binary changes.
 
 A development build (`go install`, `go build`) never upgrades itself, and
 `upgrade` without `--version` refuses to replace it.

@@ -39,15 +39,31 @@ type SkillRegistry struct {
 	env     Env
 	path    string
 	existed bool
+	adopted bool // Open recorded copies its file does not list
 }
 
-// HomeSkillDirs returns the skills directories of the clients that load
-// skills, in client order, without duplicates.
+// sharedSkillDirs are home-level skills directories, relative to the home
+// directory, that no single client owns: ~/.agents/skills is where
+// `npx skills add` keeps its canonical copy, and several agents read it.
+var sharedSkillDirs = []string{filepath.Join(".agents", "skills")}
+
+// HomeSkillDirs returns every home-level skills directory sonarless-mcp
+// knows: the shared ones first, then each client's, without duplicates.
 func HomeSkillDirs(e Env) []string {
 	var dirs []string
+	add := func(d string) {
+		if d = filepath.Clean(d); !slices.Contains(dirs, d) {
+			dirs = append(dirs, d)
+		}
+	}
+	if e.Home != "" {
+		for _, rel := range sharedSkillDirs {
+			add(filepath.Join(e.Home, rel))
+		}
+	}
 	for _, c := range All() {
-		if d := c.SkillDir(e); d != "" && !slices.Contains(dirs, filepath.Clean(d)) {
-			dirs = append(dirs, filepath.Clean(d))
+		if d := c.SkillDir(e); d != "" {
+			add(d)
 		}
 	}
 	return dirs
@@ -62,11 +78,14 @@ func SkillRegistryPath() (string, error) {
 	return filepath.Join(dir, registryFile), nil
 }
 
-// OpenSkillRegistry reads the registry. While the file does not exist yet,
-// the registry adopts every client skills directory (HomeSkillDirs) that
-// holds the sonarless-mcp skill already, never one holding a user's skill,
-// stamped Synced with the newest version among them; Save then creates the
-// file.
+// OpenSkillRegistry reads the registry and adopts every home-level skills
+// directory (HomeSkillDirs) that holds the sonarless-mcp skill but is not
+// recorded: a copy installed before the registry existed, by another tool
+// such as `npx skills add`, or into a directory an older sonarless-mcp did
+// not know. It never adopts a directory holding a user's skill, and never
+// re-creates a deleted copy. While the file does not exist yet, Synced is
+// stamped with the newest version among the adopted copies. Save then writes
+// what was adopted (see Dirty).
 func OpenSkillRegistry(e Env) (*SkillRegistry, error) {
 	path, err := SkillRegistryPath()
 	if err != nil {
@@ -80,14 +99,16 @@ func OpenSkillRegistry(e Env) (*SkillRegistry, error) {
 		if err := json.Unmarshal(b, r); err != nil {
 			return nil, fmt.Errorf("reading %s: %w", path, err)
 		}
-		return r, nil
 	case !errors.Is(err, fs.ErrNotExist):
 		return nil, err
 	}
 	for _, d := range HomeSkillDirs(e) {
-		if exists, ours := ownSkill(skillFile(d)); exists && ours {
-			r.Record(d)
+		if exists, ours := ownSkill(skillFile(d)); exists && ours && r.Record(d) {
+			r.adopted = true
 		}
+	}
+	if r.existed {
+		return r, nil
 	}
 	// Copies written before sonarless-mcp kept a stamp count as synced to
 	// the newest of them, so an older sonarless-mcp never rewrites them.
@@ -100,8 +121,8 @@ func OpenSkillRegistry(e Env) (*SkillRegistry, error) {
 }
 
 // Dirty reports whether the registry holds anything its file does not:
-// copies adopted while the file did not exist yet.
-func (r *SkillRegistry) Dirty() bool { return !r.existed && len(r.Dirs) > 0 }
+// copies Open adopted.
+func (r *SkillRegistry) Dirty() bool { return r.adopted }
 
 // Save writes the registry through a temporary file renamed into place, so
 // a concurrent reader sees the old file or the new one, never a torn one.
@@ -131,7 +152,7 @@ func (r *SkillRegistry) Save() error {
 	if err := os.Rename(tmp.Name(), r.path); err != nil {
 		return err
 	}
-	r.existed = true
+	r.existed, r.adopted = true, false
 	return nil
 }
 
@@ -287,7 +308,7 @@ type SyncResult struct {
 // directory whose copy is gone or holds something else: a missing copy is
 // never re-created. Copies in repositories and copies a newer sonarless-mcp
 // wrote are left alone. When every managed copy was rewritten, Synced
-// becomes version. It reports what it did per directory, and whether it all
+// becomes version, unless it already names a newer one. It reports what it did per directory, and whether it all
 // succeeded. The caller saves the registry.
 func (r *SkillRegistry) Sync(version string) ([]SyncResult, bool) { return r.sync(version, false) }
 
@@ -328,7 +349,7 @@ func (r *SkillRegistry) sync(version string, force bool) ([]SyncResult, bool) {
 		results = append(results, res)
 	}
 	r.Dirs = keep
-	if ok {
+	if ok && (force || !update.Newer(r.Synced, version)) {
 		r.Synced = version
 	}
 	return results, ok

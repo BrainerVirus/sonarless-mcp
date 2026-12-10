@@ -15,6 +15,7 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/spf13/cobra"
 
+	"github.com/BrainerVirus/sonarless-mcp/internal/clients"
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
 	"github.com/BrainerVirus/sonarless-mcp/internal/update"
 	"github.com/BrainerVirus/sonarless-mcp/internal/update/updatetest"
@@ -77,7 +78,7 @@ func newUpgradeFixture(t *testing.T, current string, releases ...*updatetest.Rel
 			Sleep:       func(context.Context, time.Duration) error { return nil },
 		}
 	}
-	refreshSkills = func() int { fx.skills++; return 0 }
+	refreshSkills = func() []clients.SyncResult { fx.skills++; return nil }
 	refreshImage = func(context.Context, *config.Config, io.Writer, io.Writer, string) { fx.images++ }
 	spawnBackground = func(*config.Config) error { fx.spawns++; return nil }
 	fx.syncOut = "updated\t/h/.claude/skills/sonarless-mcp\t1.1.0\nkept\t/h/.codex/skills/sonarless-mcp\t9.0.0\nupdated\t/h/.cursor/skills/sonarless-mcp\t1.1.0\n"
@@ -159,7 +160,8 @@ func TestUpgradeCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := fx.stdout.String()
-		if !strings.Contains(got, "Upgraded sonarless-mcp 1.0.0 to 1.1.0") || !strings.Contains(got, "refreshed the sonarless-mcp skill in 2 copies to 1.1.0") {
+		if !strings.Contains(got, "Upgraded sonarless-mcp 1.0.0 to 1.1.0") || !strings.Contains(got, "updated    /h/.claude/skills/sonarless-mcp    1.1.0\n") ||
+			!strings.Contains(got, "kept       /h/.codex/skills/sonarless-mcp     9.0.0\n") {
 			t.Errorf("stdout = %q", got)
 		}
 		if got := fx.installed(t); !strings.Contains(got, "1.1.0") {
@@ -173,9 +175,50 @@ func TestUpgradeCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("given copies from an older version, one the registry never recorded, none is left stale", func(t *testing.T) {
+		e := skillTestEnv(t)
+		fx := newUpgradeFixture(t, "1.0.0", &updatetest.Release{Version: "1.1.0"})
+		claude, agents := skillDirOf(e, "claude"), filepath.Join(e.Home, ".agents", "skills")
+		for _, d := range []string{claude, agents} {
+			if _, err := clients.InstallSkillDir(d, "1.0.0"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		clients.RecordSkills(e, []string{claude}, "1.0.0")
+		// The new binary's `skill sync`, run in process as release 1.1.0.
+		newSkillSync = func(context.Context, string) ([]byte, error) {
+			old := version
+			version = "1.1.0"
+			defer func() { version = old }()
+			out, _, err := runSkill(t, "sync")
+			return []byte(out), err
+		}
+		if err := fx.run("upgrade"); err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range clients.HomeSkillDirs(e) {
+			b, err := os.ReadFile(filepath.Join(d, "sonarless-mcp", "SKILL.md"))
+			if err != nil {
+				continue
+			}
+			if v := clients.SkillVersionOf(b); v != "1.1.0" {
+				t.Errorf("%s left at %s", d, v)
+			}
+		}
+		got := fx.stdout.String()
+		for _, want := range []string{
+			"updated    " + filepath.Join("~", ".agents", "skills", "sonarless-mcp") + "    1.1.0\n",
+			"updated    " + filepath.Join("~", ".claude", "skills", "sonarless-mcp") + "    1.1.0\n",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("stdout lacks %q:\n%s", want, got)
+			}
+		}
+	})
+
 	t.Run("given a new release without the skill command, it says the copies refresh on its next run", func(t *testing.T) {
 		fx := newUpgradeFixture(t, "1.0.0", &updatetest.Release{Version: "1.1.0"})
-		fx.syncErr = errors.New("exit status 1")
+		fx.syncOut, fx.syncErr = "error: unknown command \"skill\" for \"sonarless-mcp\"\n", errors.New("exit status 1")
 		if err := fx.run("upgrade"); err != nil {
 			t.Fatal(err)
 		}
@@ -261,7 +304,7 @@ func TestUpgradeBackground(t *testing.T) {
 		if got := fx.installed(t); !strings.Contains(got, "1.1.0") {
 			t.Errorf("binary = %q; log %q %q", got, fx.stdout.String(), fx.stderr.String())
 		}
-		if len(fx.syncs) != 1 || !strings.Contains(fx.stdout.String(), "refreshed the sonarless-mcp skill in 2 copies to 1.1.0") {
+		if len(fx.syncs) != 1 || !strings.Contains(fx.stdout.String(), " updated    /h/.cursor/skills/sonarless-mcp    1.1.0\n") {
 			t.Errorf("syncs %v; log %q", fx.syncs, fx.stdout.String())
 		}
 	})
@@ -309,6 +352,34 @@ func TestAutoUpdate(t *testing.T) {
 			t.Errorf("spawns = %d", fx.spawns)
 		}
 	})
+}
+
+func TestRefreshSkillsBefore(t *testing.T) {
+	n := 0
+	old := refreshSkills
+	refreshSkills = func() []clients.SyncResult { n++; return nil }
+	t.Cleanup(func() { refreshSkills = old })
+	root := newRootCommand(context.Background())
+	for _, tc := range []struct {
+		args []string
+		runs bool
+	}{
+		{[]string{"status"}, true},
+		{[]string{"remote", "list"}, true},
+		{[]string{"skill", "sync"}, false},
+		{[]string{"upgrade"}, false},
+		{[]string{"version"}, false},
+	} {
+		cmd, _, err := root.Find(tc.args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n = 0
+		refreshSkillsBefore(cmd)
+		if (n == 1) != tc.runs {
+			t.Errorf("%v: refreshed %d times, want run=%v", tc.args, n, tc.runs)
+		}
+	}
 }
 
 func TestVersionCommand(t *testing.T) {

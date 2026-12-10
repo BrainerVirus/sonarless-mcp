@@ -226,7 +226,7 @@ func TestSkillInstallRespectsUserSkill(t *testing.T) {
 	// An outdated copy gets refreshed when a newer release runs.
 	_ = os.WriteFile(f, []byte("old "+skillMarker), 0o644)
 	setVersion(t, "99.0.0")
-	if n := RefreshSkills(env); n != 1 {
+	if n := CountUpdated(RefreshSkills(env)); n != 1 {
 		t.Errorf("refreshed %d", n)
 	}
 	if b, _ := os.ReadFile(f); SkillVersionOf(b) != "99.0.0" {
