@@ -387,6 +387,82 @@ func notConnected(err error) bool {
 	return errors.Is(err, syscall.ECONNREFUSED)
 }
 
+// dropped reports whether the connection failed after the request was sent:
+// the bridge reset or closed it (crashed, restarted, killed) before answering.
+func dropped(err error) bool {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNABORTED) || errors.Is(err, syscall.EPIPE) {
+		return true
+	}
+	// Windows reports WSAECONNRESET and friends, which are not the errnos above.
+	msg := strings.ToLower(err.Error())
+	for _, s := range []string{"connection reset", "broken pipe", "forcibly closed", "connection was aborted"} {
+		if strings.Contains(msg, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// resendable reports whether sending msg twice has the same effect as once:
+// any request but tools/call (initialize, tools/list, ping), and calls of
+// tools the server marks read-only. A tool without the hint is assumed to
+// change data.
+func (s *Shim) resendable(msg message) bool {
+	if msg.Method != "tools/call" {
+		return true
+	}
+	var p struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(msg.Params, &p)
+	return readOnlyTool(p.Name, s.cached("tools/list"))
+}
+
+// readOnlyTool reads a tool's readOnlyHint annotation from a tools/list.
+func readOnlyTool(tool string, list json.RawMessage) bool {
+	var r struct {
+		Tools []struct {
+			Name        string `json:"name"`
+			Annotations struct {
+				ReadOnlyHint bool `json:"readOnlyHint"`
+			} `json:"annotations"`
+		} `json:"tools"`
+	}
+	if json.Unmarshal(list, &r) != nil {
+		return false
+	}
+	for _, t := range r.Tools {
+		if t.Name == tool {
+			return t.Annotations.ReadOnlyHint
+		}
+	}
+	return false
+}
+
+// droppedError explains a connection the backend's MCP bridge dropped: what
+// happened to the call, and how the agent (or user) checks the bridge.
+func (s *Shim) droppedError(b *Backend, msg message, err, bootErr error, resent bool) error {
+	check := "Check: `sonarless-mcp status` (or the sonarless_status tool) shows whether its container runs"
+	if b.Remote {
+		check += ", `sonarless-mcp remote list` whether the remote answers; meanwhile server \"local\" still works"
+	}
+	check += "."
+	switch {
+	case !s.resendable(msg):
+		return fmt.Errorf("the %s MCP bridge dropped the connection during the call (%v); it was not sent again because "+
+			"the tool can change data, so it may or may not have been applied: check before calling again. %s",
+			b.Name, err, check)
+	case bootErr != nil:
+		return fmt.Errorf("the %s MCP bridge dropped the connection (%v) and could not be restarted: %v. %s",
+			b.Name, err, bootErr, check)
+	case resent:
+		return fmt.Errorf("the %s MCP bridge dropped the connection again after a restart (%v); the call was tried twice. %s",
+			b.Name, err, check)
+	}
+	return fmt.Errorf("the %s MCP bridge dropped the connection (%v). %s", b.Name, err, check)
+}
+
 // route picks the backend for a tools/call (its `server` argument, default
 // local), boots it if needed, and fills in that backend's defaults.
 func (s *Shim) route(ctx context.Context, params json.RawMessage) (*Backend, json.RawMessage, []string, error) {
@@ -468,10 +544,12 @@ func (s *Shim) waitBooted(ctx context.Context, max time.Duration) error {
 }
 
 // forward POSTs one message to a backend and returns the JSON-RPC replies.
-// It recovers once from a rejected token and once from stopped containers
-// (e.g. after the idle watcher ran).
+// It recovers once from a rejected token, and once from a connection that
+// failed: containers stopped (e.g. after the idle watcher ran), or a bridge
+// that dropped the connection mid-request (crashed or restarting).
 func (s *Shim) forward(ctx context.Context, b *Backend, msg message) ([]message, error) {
 	body, _ := json.Marshal(msg)
+	rebooted := false
 	for attempt := 0; ; attempt++ {
 		replies, status, err := s.post(ctx, b, body)
 		switch {
@@ -480,17 +558,26 @@ func (s *Shim) forward(ctx context.Context, b *Backend, msg message) ([]message,
 				return nil, rerr
 			}
 			continue
-		case err != nil && attempt == 0 && ctx.Err() == nil && notConnected(err):
-			// Containers stopped (idle) or restarting: nothing was sent, so
-			// booting and sending again is safe. Errors after sending are not
-			// retried: the call (e.g. changing an issue) may have happened.
+		case err != nil && !rebooted && ctx.Err() == nil && (notConnected(err) || dropped(err) && s.resendable(msg)):
+			// Nothing was sent (containers stopped or restarting), or the
+			// request reached a bridge that dropped it and sending it twice
+			// changes nothing (a read-only tool): boot and send again, once.
+			// Other calls are not resent: one that changes an issue may have
+			// happened.
+			rebooted = true
 			b.ready.Store(false)
 			berr := b.boot(ctx, s.Project)
 			s.afterBoot(berr)
 			if berr != nil {
+				if dropped(err) {
+					return nil, s.droppedError(b, msg, err, berr, false)
+				}
 				return nil, berr
 			}
 			continue
+		case err != nil && ctx.Err() == nil && dropped(err):
+			b.ready.Store(false) // the next call checks the bridge (and restarts it) first
+			return nil, s.droppedError(b, msg, err, nil, rebooted)
 		case err != nil:
 			return nil, err
 		case status == http.StatusUnauthorized:
