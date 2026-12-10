@@ -30,6 +30,12 @@ updates:
     groups:
       npm:
         update-types: [minor, patch]
+    ignore:
+      # 10.x replaces the Handlebars templates with render functions, which
+      # @semantic-release/release-notes-generator 14 (conventional-changelog-
+      # writer ^8) cannot render. Drop this once the generator supports it.
+      - dependency-name: conventional-changelog-conventionalcommits
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
