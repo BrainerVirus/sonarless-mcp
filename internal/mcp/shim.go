@@ -303,9 +303,10 @@ func (s *Shim) handle(ctx context.Context, msg message, out func(message)) {
 		return // ctx cancelled: client went away
 	}
 	target := s.local()
+	var notes []string
 	if msg.Method == "tools/call" {
 		var err error
-		if target, msg.Params, err = s.route(ctx, msg.Params); err != nil {
+		if target, msg.Params, notes, err = s.route(ctx, msg.Params); err != nil {
 			var te toolError
 			if errors.As(err, &te) {
 				s.toolFailure(out, msg, te.Error())
@@ -315,7 +316,13 @@ func (s *Shim) handle(ctx context.Context, msg message, out func(message)) {
 			return
 		}
 	}
-	replies, err := s.forward(ctx, target, msg)
+	var replies []message
+	var err error
+	if msg.Method == "tools/call" {
+		replies, err = s.callTool(ctx, target, msg)
+	} else {
+		replies, err = s.forward(ctx, target, msg)
+	}
 	if err != nil {
 		if msg.Method == "tools/call" {
 			s.toolFailure(out, msg, err.Error())
@@ -337,6 +344,8 @@ func (s *Shim) handle(ctx context.Context, msg message, out func(message)) {
 			case "tools/list":
 				s.store("tools/list", r.Result)
 				r.Result = s.annotateTools(r.Result)
+			case "tools/call":
+				r.Result = withNotes(r.Result, notes)
 			}
 		}
 		out(r)
@@ -363,7 +372,7 @@ func notConnected(err error) bool {
 
 // route picks the backend for a tools/call (its `server` argument, default
 // local), boots it if needed, and fills in that backend's defaults.
-func (s *Shim) route(ctx context.Context, params json.RawMessage) (*Backend, json.RawMessage, error) {
+func (s *Shim) route(ctx context.Context, params json.RawMessage) (*Backend, json.RawMessage, []string, error) {
 	var p struct {
 		Arguments map[string]any `json:"arguments"`
 	}
@@ -372,24 +381,28 @@ func (s *Shim) route(ctx context.Context, params json.RawMessage) (*Backend, jso
 	b := s.local()
 	if name != "" && name != b.Name {
 		if b = s.backend(name); b == nil {
-			return nil, nil, fmt.Errorf("unknown server %q (known: %s)", name, strings.Join(s.names(), ", "))
+			return nil, nil, nil, fmt.Errorf("unknown server %q (known: %s)", name, strings.Join(s.names(), ", "))
 		}
 	}
 	if b.Remote {
 		if err := b.reachable(ctx); err != nil {
 			b.ready.Store(false) // re-boot (container, project check) once it is back
-			return nil, nil, toolError{err}
+			return nil, nil, nil, toolError{err}
 		}
 	}
 	if !b.ready.Load() {
 		err := b.boot(ctx, s.Project)
 		s.afterBoot(err)
 		if err != nil {
-			return nil, nil, toolError{err}
+			return nil, nil, nil, toolError{err}
 		}
 	}
 	b.checkProject(ctx, s.Project, false)
-	return b, s.fillDefaults(b, params), nil
+	out, notes, err := s.fillDefaults(b, params)
+	if err != nil {
+		return nil, nil, nil, toolError{err}
+	}
+	return b, out, notes, nil
 }
 
 // toolError is a failure the agent should see as a failed tool call (it can

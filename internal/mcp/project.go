@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -125,56 +126,43 @@ func (s *Shim) annotateRemoteTools(result json.RawMessage) json.RawMessage {
 	return b
 }
 
-// toolProps returns the input property names of a tool from the cached list.
-func toolProps(tool string, cachedTools json.RawMessage) map[string]bool {
-	var r struct {
-		Tools []struct {
-			Name        string `json:"name"`
-			InputSchema struct {
-				Properties map[string]json.RawMessage `json:"properties"`
-			} `json:"inputSchema"`
-		} `json:"tools"`
-	}
-	if json.Unmarshal(cachedTools, &r) != nil {
-		return nil
-	}
-	for _, t := range r.Tools {
-		if t.Name == tool {
-			out := map[string]bool{}
-			for k := range t.InputSchema.Properties {
-				out[k] = true
-			}
-			return out
-		}
-	}
-	return nil
-}
-
-// fillDefaults removes the shim's `server` argument and fills in the
+// fillDefaults removes the shim's `server` argument, normalizes the
+// arguments to the tool's schema (see normalizeArgs) and fills in the
 // backend's defaults the agent didn't give: the workspace's project (only
-// where it exists on that server) and the backend's branch.
-func (s *Shim) fillDefaults(b *Backend, params json.RawMessage) json.RawMessage {
-	var raw map[string]any
+// where it exists on that server) and the backend's branch. A call that
+// needs none of that is returned byte for byte; notes go to the agent with
+// the result, and an argError fails the call before it is sent.
+func (s *Shim) fillDefaults(b *Backend, params json.RawMessage) (json.RawMessage, []string, error) {
+	var raw map[string]json.RawMessage
 	if json.Unmarshal(params, &raw) != nil {
-		return params
+		return params, nil, nil
 	}
-	args, _ := raw["arguments"].(map[string]any)
-	if args == nil {
-		args = map[string]any{}
-	}
-	delete(args, "server")
-	name, _ := raw["name"].(string)
-	props := toolProps(name, s.cached("tools/list"))
-	// SonarQube MCP server 1.34 renamed the issue search's `projects` to
-	// `projectKeys` and rejects the old name; agents (and older skill
-	// copies) still send it.
-	if props["projectKeys"] && !props["projects"] {
-		if v, ok := args["projects"]; ok {
-			if _, set := args["projectKeys"]; !set {
-				args["projectKeys"] = v
-			}
-			delete(args, "projects")
+	var name string
+	_ = json.Unmarshal(raw["name"], &name)
+	args := map[string]any{}
+	if a := raw["arguments"]; len(a) > 0 && string(a) != "null" {
+		dec := json.NewDecoder(bytes.NewReader(a))
+		dec.UseNumber()
+		if dec.Decode(&args) != nil || args == nil {
+			return params, nil, nil
 		}
+	}
+	_, changed := args["server"]
+	delete(args, "server")
+	spec := toolSchema(name, s.cached("tools/list"))
+	fixed, notes, err := normalizeArgs(name, spec, args)
+	if err != nil {
+		return nil, nil, err
+	}
+	changed = changed || fixed
+	props := map[string]bool{}
+	if spec != nil {
+		for k := range spec.Properties {
+			props[k] = true
+		}
+	}
+	if name == issueSearchTool && scopeFilesOnly(args) {
+		changed = true
 	}
 	empty := func(k string) bool {
 		switch v := args[k].(type) {
@@ -187,23 +175,33 @@ func (s *Shim) fillDefaults(b *Backend, params json.RawMessage) json.RawMessage 
 		}
 		return false
 	}
+	set := func(k string, v any) { args[k] = v; changed = true }
 	if s.Project != nil && b.inject.Load() {
 		switch {
 		case props["projectKey"] && empty("projectKey"):
-			args["projectKey"] = s.Project.Key
+			set("projectKey", s.Project.Key)
+		case !empty("files"):
+			// Files already name their project; adding it would mix qualifiers.
 		case props["projectKeys"] && empty("projectKeys"):
-			args["projectKeys"] = []string{s.Project.Key}
+			set("projectKeys", []any{s.Project.Key})
 		case props["projects"] && empty("projects"):
-			args["projects"] = []string{s.Project.Key}
+			set("projects", []any{s.Project.Key})
 		}
 	}
 	if b.Branch != "" && props["branch"] && empty("branch") {
-		args["branch"] = b.Branch
+		set("branch", b.Branch)
 	}
-	raw["arguments"] = args
+	if !changed {
+		return params, notes, nil
+	}
+	a, err := json.Marshal(args)
+	if err != nil {
+		return params, notes, nil
+	}
+	raw["arguments"] = a
 	out, err := json.Marshal(raw)
 	if err != nil {
-		return params
+		return params, notes, nil
 	}
-	return out
+	return out, notes, nil
 }
