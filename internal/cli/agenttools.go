@@ -238,10 +238,10 @@ func projectText(ctx context.Context, e *env) string {
 	p := e.project
 	var b strings.Builder
 	fmt.Fprintf(&b, "workspace root: %s\nproject key: %s (from %s)\nproject name: %s\nscanner: %s\n", p.Root, p.Key, p.KeySource, p.Name, p.Build)
-	has := func(base, token string) string {
+	has := func(base, token, key string) string {
 		pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		err := sonar.NewToken(base, token).Do(pctx, http.MethodGet, "/api/components/show", url.Values{"component": {p.Key}}, nil)
+		err := sonar.NewToken(base, token).Do(pctx, http.MethodGet, "/api/components/show", url.Values{"component": {key}}, nil)
 		var apiErr *sonar.APIError
 		switch {
 		case err == nil:
@@ -251,11 +251,15 @@ func projectText(ctx context.Context, e *env) string {
 		}
 		return "unknown (server not running or unreachable)"
 	}
-	fmt.Fprintf(&b, "local server: %s\n", has(e.cfg.ServerURL(), e.server.ReadToken()))
+	fmt.Fprintf(&b, "local server: %s\n", has(e.cfg.ServerURL(), e.server.ReadToken(), p.Key))
 	rs, _ := remote.Load(e.cfg)
 	for _, r := range rs {
 		tok, _ := remote.Token(e.cfg, r.Name)
-		fmt.Fprintf(&b, "remote %s: %s\n", r.Name, has(r.URL, tok))
+		if k := r.ProjectKey(p.Key); k != p.Key {
+			fmt.Fprintf(&b, "remote %s: %s (as %q, saved with remote sync --key)\n", r.Name, has(r.URL, tok, k), k)
+			continue
+		}
+		fmt.Fprintf(&b, "remote %s: %s\n", r.Name, has(r.URL, tok, p.Key))
 	}
 	return b.String()
 }

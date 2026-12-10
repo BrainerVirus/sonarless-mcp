@@ -116,3 +116,18 @@ func TestRemoteProjectKey(t *testing.T) {
 		}
 	})
 }
+
+func TestProjectToolChecksARemoteUnderItsSavedKey(t *testing.T) {
+	srv := fakeRemote(t, "com.acme:billing-ui")
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	t.Setenv(config.ServerPort, strings.TrimPrefix(closed.URL[strings.LastIndex(closed.URL, ":"):], ":")) // never the real local server
+	cfg, _ := remoteCfg(t, srv.URL)
+	if err := remote.SetProjectKey(cfg, "work", "billing", "com.acme:billing-ui"); err != nil {
+		t.Fatal(err)
+	}
+	e := &env{cfg: cfg, server: &sonar.Server{Cfg: cfg}, project: &project.Project{Key: "billing", KeySource: "directory name"}}
+	if got := projectText(context.Background(), e); !strings.Contains(got, `remote work: has it (as "com.acme:billing-ui"`) {
+		t.Errorf("got:\n%s", got)
+	}
+}
