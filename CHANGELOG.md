@@ -2,6 +2,17 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.22.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.21.1...v0.22.0) (2026-12-10)
+
+### Features
+
+* **skill:** stop over docker, exact tool arguments, scan then query, remote --key ([#48](https://github.com/BrainerVirus/sonarless-mcp/issues/48)) ([612bd6a](https://github.com/BrainerVirus/sonarless-mcp/commit/612bd6abb4916fb2db5704964ad4bc588397c06a))
+
+### Bug Fixes
+
+* **idle:** a test binary never starts itself detached; it exits if started ([#47](https://github.com/BrainerVirus/sonarless-mcp/issues/47)) ([fed72f9](https://github.com/BrainerVirus/sonarless-mcp/commit/fed72f9e07609209aac8aaf2fd84141a5fd25d64))
+* **mcp:** retry dropped read calls, wait for running scans, default keys at startup ([#42](https://github.com/BrainerVirus/sonarless-mcp/issues/42)) ([209b06c](https://github.com/BrainerVirus/sonarless-mcp/commit/209b06c8ed9f3dcfedf9c33bf4396339da8dfdc0))
+
 ## [0.21.1](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.21.0...v0.21.1) (2026-12-10)
 
 ### Performance Improvements
