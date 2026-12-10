@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          persist-credentials: false # semantic-release pushes with GITHUB_TOKEN itself
+          persist-credentials: false # semantic-release pushes with its own token
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -60,7 +60,13 @@ jobs:
           distribution: goreleaser
           version: v2.19.0 # exact, never a range: what signs the release is reviewed
           install-only: true
+      # The release commit and tag are pushed with AUTOMATION_TOKEN, a PAT of
+      # a repository admin: the main ruleset requires the ci checks, and on a
+      # personal repository only admins (not GitHub Actions) can bypass it.
+      # The token does not change the signing identity, which is this
+      # workflow on refs/heads/main; the release commit's [skip ci] keeps its
+      # push from starting another run. docs/automation.md.
       - name: semantic-release
         run: npx semantic-release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
