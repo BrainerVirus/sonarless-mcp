@@ -248,7 +248,7 @@ func (c *Config) validate() error {
 		}
 	}
 	if v := c.values[MCPEngine]; v != EngineJava && v != EngineNative {
-		return nil, nil, fmt.Errorf("%s=%q (from %s) is not %s or %s", MCPEngine, v, c.sources[MCPEngine], EngineJava, EngineNative)
+		return fmt.Errorf("%s=%q (from %s) is not %s or %s", MCPEngine, v, c.sources[MCPEngine], EngineJava, EngineNative)
 	}
 	for _, n := range []string{ServerPort, MCPPort, GatewayPort} {
 		if _, err := strconv.Atoi(c.values[n]); err != nil {
