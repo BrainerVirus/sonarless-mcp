@@ -225,6 +225,20 @@ built it again in about 10 s, and the next start was `used` again.
 
 ## Native MCP engine
 
+The native engine is opt-in today and planned to become the default
+([roadmap](configuration.md#native-engine-roadmap)). At a glance:
+
+| Metric | `java` | `native` | Factor |
+|---|---|---|---|
+| First tool call, MCP container stopped | 5.5 s | 0.035 s | ~157x |
+| `initialize` answered, container stopped | 3.0 s | 0.022 s | ~136x |
+| First tool call, container running | 0.06 s | 0.035 s | ~1.7x |
+| MCP tools' memory | 178 MiB (container) | 0 extra (in the ~26 MiB bridge) | 178 MiB less |
+| Image to download | 572 MB | none | 572 MB less |
+| 36-call session | 1.43 s | 1.33 s | ~1.1x |
+
+The details and method follow.
+
 Measured on 2026-12-10, same machine (Docker 29.10.1, Go 1.27.4), SonarQube
 `26.6.0.123539-community`, `sonarsource/sonarqube-mcp:latest` = 1.34.0.5518
 (AppCDS archive ready), on a throwaway instance (`SONARLESS_INSTANCE=nativecheck`,
