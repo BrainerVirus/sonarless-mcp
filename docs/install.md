@@ -71,9 +71,12 @@ go install github.com/BrainerVirus/sonarless-mcp/cmd/sonarless-mcp@latest
 sonarless-mcp setup
 ```
 
-This is a development build: it never upgrades itself in the background, and
-`sonarless-mcp upgrade` without `--version` refuses to replace it.
-`sonarless-mcp upgrade --version v0.9.0` replaces it with a signed release.
+This is a development build: it carries no
+[release signature verifier](upgrading.md#the-verifier-helper), so it never
+upgrades itself. `sonarless-mcp upgrade` prints the `go install` command for
+the latest release (or the one named by `--version`) and changes nothing; the
+Go module proxy and checksum database vouch for the source instead. To switch
+to a self-upgrading release binary, run the installer above.
 
 ## Uninstall
 

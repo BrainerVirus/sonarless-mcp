@@ -15,7 +15,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/spf13/cobra"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/clients"
@@ -54,17 +53,17 @@ const refreshTimeout = 30 * time.Second
 
 func defaultUpgrader(cfg *config.Config, log io.Writer) *update.Upgrader {
 	return &update.Upgrader{
-		Current:     version,
-		HTTP:        &http.Client{Timeout: 5 * time.Minute},
-		TrustedRoot: func() (root.TrustedMaterial, error) { return update.PublicGoodTrustedRoot(cfg.CacheDir) },
-		Executable:  os.Executable,
-		GOOS:        runtime.GOOS,
-		GOARCH:      runtime.GOARCH,
-		Run:         update.RunBinary,
-		Now:         time.Now,
-		StatePath:   update.StatePath(cfg.CacheDir),
-		Lock:        func() (func(), error) { return sonar.LockFile(cfg.CacheDir, "update.lock") },
-		Log:         log,
+		Current:    version,
+		HTTP:       &http.Client{Timeout: 5 * time.Minute},
+		TUFCache:   cfg.CacheDir,
+		Executable: os.Executable,
+		GOOS:       runtime.GOOS,
+		GOARCH:     runtime.GOARCH,
+		Run:        update.RunBinary,
+		Now:        time.Now,
+		StatePath:  update.StatePath(cfg.CacheDir),
+		Lock:       func() (func(), error) { return sonar.LockFile(cfg.CacheDir, "update.lock") },
+		Log:        log,
 	}
 }
 
@@ -117,7 +116,8 @@ made by this repository's release workflow on GitHub Actions, and the archive
 must match its SHA-256 in that file. The new binary must then run
 ` + "`sonarless-mcp version`" + `; only then is the running binary replaced, atomically.
 Any failed check refuses the upgrade and changes nothing; the next start runs
-the new binary.
+the new binary. A binary built from source (` + "`go install`" + `, ` + "`go build`" + `)
+carries no signature verifier; upgrade prints the ` + "`go install`" + ` command instead.
 
 Releases published before signing existed (v0.8.1 and older) carry no
 signature. To go back to one of them, name it and pass --allow-unsigned: it is
@@ -211,6 +211,12 @@ func runUpgrade(ctx context.Context, u *update.Upgrader, out, errOut io.Writer, 
 		fmt.Fprintln(out, "development build; not self-updating (install a release, or name one with --version)")
 		return nil, nil
 	}
+	if !canVerify(u) && !allowUnsigned {
+		fmt.Fprintln(errOut, "this sonarless-mcp was built without the release signature verifier and cannot install a signed release; "+
+			"reinstall it with the installer (docs/install.md), or build it from source with:")
+		fmt.Fprintln(out, goInstallCommand(tag))
+		return nil, nil
+	}
 	res, err := u.Upgrade(ctx, tag, allowUnsigned)
 	if err != nil {
 		return nil, err
@@ -231,6 +237,21 @@ func runUpgrade(ctx context.Context, u *update.Upgrader, out, errOut io.Writer, 
 		fmt.Fprintf(out, "sonarless-mcp %s is up to date\n", res.Current)
 	}
 	return res, nil
+}
+
+// canVerify reports whether u can verify release signatures: release builds
+// embed the verifier helper; `go install` and plain `go build` binaries do
+// not (tests set a Verifier).
+func canVerify(u *update.Upgrader) bool { return u.Verifier != nil || update.HasVerifier() }
+
+// goInstallCommand installs release tag (or the latest) from source: the Go
+// module proxy and checksum database vouch for the source instead of a
+// release signature.
+func goInstallCommand(tag string) string {
+	if tag == "" {
+		tag = "latest"
+	}
+	return "go install github.com/" + update.Repo + "/cmd/sonarless-mcp@" + tag
 }
 
 // refreshSkillsAfter brings the agent skill copies in line after an upgrade
@@ -307,9 +328,9 @@ func runBackground(ctx context.Context, cfg *config.Config, out, errOut io.Write
 	stamp := time.Now().Format(time.RFC3339) + " "
 	_ = os.Remove(filepath.Join(cfg.CacheDir, "last-update-check")) // the state file replaced it
 	var res *update.Result
-	if update.IsRelease(version) {
+	if u := newUpgrader(cfg, errOut); update.IsRelease(version) && canVerify(u) {
 		var err error
-		res, err = newUpgrader(cfg, errOut).Background(ctx)
+		res, err = u.Background(ctx)
 		switch {
 		case err != nil:
 			fmt.Fprintf(errOut, "%supgrade failed: %v\n", stamp, err)

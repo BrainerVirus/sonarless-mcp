@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/spf13/cobra"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/clients"
@@ -34,6 +33,7 @@ type upgradeFixture struct {
 	syncs                  []string // binaries whose `skill sync` ran
 	syncOut                string
 	syncErr                error
+	verifier               update.Verifier // nil: the embedded helper, as in production
 	stdout, stderr         bytes.Buffer
 }
 
@@ -61,21 +61,22 @@ func newUpgradeFixture(t *testing.T, current string, releases ...*updatetest.Rel
 		version, newUpgrader, refreshSkills, refreshImage, spawnBackground, newSkillSync = oldVersion, oldNew, oldSkills, oldImage, oldSpawn, oldSync
 	})
 	version = current
+	updatetest.PretendHelper(t, true) // a release build
+	fx.verifier = s.Verifier()
 	newUpgrader = func(cfg *config.Config, log io.Writer) *update.Upgrader {
 		return &update.Upgrader{
-			Current:     version,
-			HTTP:        fx.srv.Client(),
-			APIURL:      fx.srv.URL,
-			TrustedRoot: func() (root.TrustedMaterial, error) { return s.VS, nil },
-			NoSCT:       true,
-			Executable:  func() (string, error) { return fx.exe, nil },
-			GOOS:        "linux",
-			GOARCH:      "amd64",
-			Run:         updatetest.Runner,
-			Now:         func() time.Time { return testNow },
-			StatePath:   update.StatePath(cfg.CacheDir),
-			Log:         log,
-			Sleep:       func(context.Context, time.Duration) error { return nil },
+			Current:    version,
+			HTTP:       fx.srv.Client(),
+			APIURL:     fx.srv.URL,
+			Verifier:   fx.verifier,
+			Executable: func() (string, error) { return fx.exe, nil },
+			GOOS:       "linux",
+			GOARCH:     "amd64",
+			Run:        updatetest.Runner,
+			Now:        func() time.Time { return testNow },
+			StatePath:  update.StatePath(cfg.CacheDir),
+			Log:        log,
+			Sleep:      func(context.Context, time.Duration) error { return nil },
 		}
 	}
 	refreshSkills = func() []clients.SyncResult { fx.skills++; return nil }
@@ -453,4 +454,65 @@ func TestVersionCommand(t *testing.T) {
 	if !strings.HasPrefix(out.String(), "sonarless-mcp version 1.2.3 (2026-11-21)\ncommit abc1234\ngo") {
 		t.Errorf("text = %q", out.String())
 	}
+}
+
+// A build without the verifier helper (`go install`, plain `go build`) cannot
+// verify a signed release, so it never tries to install one.
+func TestUpgradeWithoutVerifierHelper(t *testing.T) {
+	noHelper := func(t *testing.T, releases ...*updatetest.Release) *upgradeFixture {
+		t.Helper()
+		fx := newUpgradeFixture(t, "1.0.0", releases...)
+		updatetest.PretendHelper(t, false)
+		fx.verifier = nil // the embedded helper, as in production
+		return fx
+	}
+
+	for _, tc := range []struct{ args, want string }{
+		{"upgrade", "go install github.com/BrainerVirus/sonarless-mcp/cmd/sonarless-mcp@latest\n"},
+		{"upgrade --version v1.1.0", "go install github.com/BrainerVirus/sonarless-mcp/cmd/sonarless-mcp@v1.1.0\n"},
+	} {
+		t.Run("given `"+tc.args+"`, it prints the go install command and changes nothing", func(t *testing.T) {
+			fx := noHelper(t, &updatetest.Release{Version: "1.1.0"})
+			if err := fx.run(strings.Fields(tc.args)...); err != nil {
+				t.Fatal(err)
+			}
+			if got := fx.stdout.String(); !strings.HasPrefix(got, tc.want) {
+				t.Errorf("stdout = %q, want it to start with %q", got, tc.want)
+			}
+			if got := fx.stderr.String(); !strings.Contains(got, "built without the release signature verifier") {
+				t.Errorf("stderr = %q", got)
+			}
+			if got := fx.installed(t); got != "installed 1.0.0" {
+				t.Errorf("binary changed: %q", got)
+			}
+			if d := fx.srv.Downloads(); len(d) != 0 {
+				t.Errorf("downloaded %v", d)
+			}
+		})
+	}
+
+	t.Run("given a due background run, autoUpdate starts nothing", func(t *testing.T) {
+		fx := noHelper(t)
+		cfg, _, err := config.Load("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		autoUpdate(cfg)
+		if fx.spawns != 0 {
+			t.Errorf("spawns = %d", fx.spawns)
+		}
+	})
+
+	t.Run("given `upgrade --background` and a soaked release, it installs nothing", func(t *testing.T) {
+		fx := noHelper(t, &updatetest.Release{Version: "1.1.0", PublishedAt: testNow.Add(-25 * time.Hour)})
+		if err := fx.run("upgrade", "--background"); err != nil {
+			t.Fatal(err)
+		}
+		if got := fx.installed(t); got != "installed 1.0.0" {
+			t.Errorf("binary changed: %q", got)
+		}
+		if d := fx.srv.Downloads(); len(d) != 0 {
+			t.Errorf("downloaded %v", d)
+		}
+	})
 }

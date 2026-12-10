@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sigstore/sigstore-go/pkg/root"
-
 	"github.com/BrainerVirus/sonarless-mcp/internal/update"
 	"github.com/BrainerVirus/sonarless-mcp/internal/update/updatetest"
 )
@@ -64,19 +62,18 @@ func newFixture(t *testing.T, current string, releases ...*updatetest.Release) *
 	}
 	fx.state = update.StatePath(filepath.Join(dir, "cache"))
 	fx.u = &update.Upgrader{
-		Current:     current,
-		HTTP:        fx.srv.Client(),
-		APIURL:      fx.srv.URL,
-		TrustedRoot: func() (root.TrustedMaterial, error) { return s.VS, nil },
-		NoSCT:       true,
-		Executable:  func() (string, error) { return fx.exe, nil },
-		GOOS:        "linux",
-		GOARCH:      "amd64",
-		Run:         updatetest.Runner,
-		Now:         func() time.Time { return now },
-		StatePath:   fx.state,
-		Log:         &fx.log,
-		Sleep:       func(context.Context, time.Duration) error { return nil },
+		Current:    current,
+		HTTP:       fx.srv.Client(),
+		APIURL:     fx.srv.URL,
+		Verifier:   s.Verifier(),
+		Executable: func() (string, error) { return fx.exe, nil },
+		GOOS:       "linux",
+		GOARCH:     "amd64",
+		Run:        updatetest.Runner,
+		Now:        func() time.Time { return now },
+		StatePath:  fx.state,
+		Log:        &fx.log,
+		Sleep:      func(context.Context, time.Duration) error { return nil },
 	}
 	return fx
 }

@@ -2,10 +2,11 @@
 // Releases: `sonarless-mcp upgrade` installs the latest (or a named) release,
 // a daily background run installs a newer release once it is SoakPeriod old,
 // and the terminal notice names a newer release. Every install verifies the
-// Sigstore signature of the release's checksums file (ReleaseIdentity), the
-// archive's checksum and the new binary's `version` before it atomically
-// replaces the running binary. Development builds (version "dev", snapshots)
-// never update themselves.
+// Sigstore signature of the release's checksums file (ReleaseIdentity,
+// checked by the embedded verifier helper, see Embedded), the archive's
+// checksum and the new binary's `version` before it atomically replaces the
+// running binary. Development builds (version "dev", snapshots,
+// builds without the helper) never update themselves.
 //
 // The design and much of the code are ported from ytrack
 // (github.com/BrainerVirus/youtrack-cli: internal/update, internal/upgrade,
@@ -25,17 +26,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sigstore/sigstore-go/pkg/root"
-
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
 )
 
 // IssuesURL is where a release that fails its checks should be reported.
 const IssuesURL = "https://github.com/" + Repo + "/issues"
 
-// Enabled reports whether this build may upgrade itself in the background.
+// Enabled reports whether this build may upgrade itself in the background:
+// a release build that carries the verifier helper.
 func Enabled(cfg *config.Config, version string) bool {
-	return cfg.Bool(config.AutoUpdate) && IsRelease(version) && !strings.Contains(version, "SNAPSHOT")
+	return cfg.Bool(config.AutoUpdate) && IsRelease(version) && !strings.Contains(version, "SNAPSHOT") && HasVerifier()
 }
 
 // Runner runs the sonarless-mcp binary at exe with args and returns its
@@ -75,10 +75,13 @@ type Upgrader struct {
 	Current string // the running version
 	HTTP    *http.Client
 	APIURL  string // DefaultAPIURL when empty
-	// TrustedRoot returns the Sigstore trusted material signatures must
-	// chain to; NoSCT is for test Sigstores only.
-	TrustedRoot func() (root.TrustedMaterial, error)
-	NoSCT       bool
+	// Verifier checks release signatures; nil runs the verifier helper this
+	// build embeds (Embedded, written next to the binary), and a build
+	// without one refuses every signed release.
+	Verifier Verifier
+	// TUFCache is the directory the helper caches Sigstore's TUF metadata
+	// under (the cache dir).
+	TUFCache string
 	// Executable returns the path of the running binary.
 	Executable func() (string, error)
 	GOOS       string
@@ -244,13 +247,13 @@ func (u *Upgrader) install(ctx context.Context, rel *Release, res *Result, allow
 	RemoveOld(resolved)
 	refused := func(err error) error { return fmt.Errorf("%w; %s was not changed", err, resolved) }
 
-	material, err := u.TrustedRoot()
-	if err != nil {
-		return refused(fmt.Errorf("%w: %w", ErrRefused, err))
+	verifier := u.Verifier
+	if verifier == nil {
+		verifier = Embedded{Dir: filepath.Dir(resolved), TUFCache: u.TUFCache}
 	}
 	d := &Downloader{
 		HTTP:      u.HTTP,
-		Trust:     Trust{Material: material, Identity: ReleaseIdentity, NoSCT: u.NoSCT},
+		Verifier:  verifier,
 		GOOS:      u.GOOS,
 		GOARCH:    u.GOARCH,
 		UserAgent: "sonarless-mcp/" + u.Current,
