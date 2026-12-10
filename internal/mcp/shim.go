@@ -875,7 +875,21 @@ func (s *Shim) cached(method string) json.RawMessage {
 	return c[method]
 }
 
+// cacheMu serializes this process's cache writes: a gateway runs many
+// shims, and all of them share the one cache file.
+var cacheMu sync.Mutex
+
+// store records a result in the cache. Each write goes to its own temp file,
+// renamed over the cache once complete: writers sharing one temp name truncated
+// the file another had just renamed into place, so a concurrent reader saw an
+// empty cache. The read-modify-write runs under a lock (in-process and across
+// processes) so concurrent stores of different methods don't drop each other.
 func (s *Shim) store(method string, result json.RawMessage) {
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+	if unlock, err := sonar.LockFile(s.Cfg.CacheDir, "mcp-cache.lock"); err == nil {
+		defer unlock()
+	}
 	c := map[string]json.RawMessage{}
 	if b, err := os.ReadFile(s.cacheFile()); err == nil {
 		_ = json.Unmarshal(b, &c)
@@ -883,8 +897,15 @@ func (s *Shim) store(method string, result json.RawMessage) {
 	c[method] = result
 	b, _ := json.Marshal(c)
 	_ = os.MkdirAll(s.Cfg.CacheDir, 0o755)
-	tmp := fmt.Sprintf("%s.%d.tmp", s.cacheFile(), os.Getpid())
-	if os.WriteFile(tmp, b, 0o644) == nil {
-		_ = os.Rename(tmp, s.cacheFile())
+	f, err := os.CreateTemp(s.Cfg.CacheDir, "mcp-cache-*.tmp")
+	if err != nil {
+		return
+	}
+	_, werr := f.Write(b)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil || os.Rename(f.Name(), s.cacheFile()) != nil {
+		_ = os.Remove(f.Name())
 	}
 }
