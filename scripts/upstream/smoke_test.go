@@ -113,10 +113,14 @@ func fakeShim(t *testing.T, in io.Reader, out io.Writer) {
 				reply(`{"tools":[{"name":"sonarless_status"}]}`)
 				out.Write([]byte(`{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}` + "\n"))
 			} else {
-				reply(`{"tools":[{"name":"sonarless_status"},{"name":"` + smokeTool + `"}]}`)
+				reply(`{"tools":[{"name":"sonarless_status"},{"name":"` + smokeTool + `","inputSchema":{"properties":{"projectKeys":{"type":"array"}}}}]}`)
 			}
 		case "tools/call":
 			calls++
+			args, _ := json.Marshal(m.Params)
+			if !strings.Contains(string(args), `"projectKeys":["`+smokeProjectKey+`"]`) {
+				t.Errorf("search not scoped to the fixture: %s", args)
+			}
 			if calls == 1 {
 				reply(`{"content":[{"type":"text","text":"{\"issues\":[]}"}]}`)
 			} else {
@@ -162,4 +166,59 @@ func TestMCPSessionTimesOut(t *testing.T) {
 		t.Error("exercise must fail when the tool never appears")
 	}
 	cw.Close()
+}
+
+func TestSearchArgs(t *testing.T) {
+	for _, tc := range []struct{ schema, want string }{
+		{`{"properties":{"projectKeys":{},"files":{}}}`, "projectKeys"},
+		{`{"properties":{"projects":{}}}`, "projects"},
+		{`{"properties":{"files":{}}}`, ""},
+	} {
+		res := json.RawMessage(`{"tools":[{"name":"` + smokeTool + `","inputSchema":` + tc.schema + `}]}`)
+		args, err := searchArgs(res)
+		if tc.want == "" {
+			if err == nil {
+				t.Errorf("%s: want an error", tc.schema)
+			}
+			continue
+		}
+		if err != nil || len(args) != 1 || args[tc.want] == nil {
+			t.Errorf("%s: args %v, %v", tc.schema, args, err)
+		}
+	}
+	if _, err := searchArgs(json.RawMessage(`{"tools":[]}`)); err == nil {
+		t.Error("an unlisted tool must fail")
+	}
+}
+
+func TestMCPSessionFailsFastOnToolError(t *testing.T) {
+	cr, cw := io.Pipe()
+	sr, sw := io.Pipe()
+	go func() {
+		sc := bufio.NewScanner(cr)
+		for sc.Scan() {
+			m, _ := decodeRPC(sc.Bytes())
+			if m.ID == nil {
+				continue
+			}
+			result := `{}`
+			switch m.Method {
+			case "tools/list":
+				result = `{"tools":[{"name":"` + smokeTool + `","inputSchema":{"properties":{"projects":{}}}}]}`
+			case "tools/call":
+				result = `{"isError":true,"content":[{"type":"text","text":"input validation failed"}]}`
+			}
+			b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": *m.ID, "result": json.RawMessage(result)})
+			sw.Write(append(b, '\n'))
+		}
+		sw.Close()
+	}()
+	s := newMCPSession(cw, sr)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, err := s.exercise(ctx, time.Hour)
+	cw.Close()
+	if err == nil || !strings.Contains(err.Error(), "input validation failed") {
+		t.Errorf("exercise = %v, want the tool error at once", err)
+	}
 }

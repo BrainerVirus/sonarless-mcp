@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -120,17 +119,43 @@ func decodeRPC(line []byte) (rpcMessage, error) {
 
 // toolNames lists the tool names in a tools/list result.
 func toolNames(result json.RawMessage) []string {
-	var r struct {
-		Tools []struct {
-			Name string `json:"name"`
-		} `json:"tools"`
-	}
-	_ = json.Unmarshal(result, &r)
 	var out []string
-	for _, t := range r.Tools {
+	for _, t := range listedTools(result) {
 		out = append(out, t.Name)
 	}
 	return out
+}
+
+type listedTool struct {
+	Name        string `json:"name"`
+	InputSchema struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	} `json:"inputSchema"`
+}
+
+func listedTools(result json.RawMessage) []listedTool {
+	var r struct {
+		Tools []listedTool `json:"tools"`
+	}
+	_ = json.Unmarshal(result, &r)
+	return r.Tools
+}
+
+// searchArgs scopes the issue search to the fixture with whichever argument
+// the listed schema has: projectKeys (MCP server 1.34+) or projects (older).
+func searchArgs(result json.RawMessage) (map[string]any, error) {
+	for _, t := range listedTools(result) {
+		if t.Name != smokeTool {
+			continue
+		}
+		for _, p := range []string{"projectKeys", "projects"} {
+			if _, ok := t.InputSchema.Properties[p]; ok {
+				return map[string]any{p: []string{smokeProjectKey}}, nil
+			}
+		}
+		return nil, fmt.Errorf("%s takes neither projectKeys nor projects", smokeTool)
+	}
+	return nil, fmt.Errorf("%s is not listed", smokeTool)
 }
 
 // countIssues counts the issues in a tools/call result of
@@ -238,6 +263,7 @@ func (s *mcpSession) exercise(ctx context.Context, poll time.Duration) (int, err
 	if err := s.notify("notifications/initialized", nil); err != nil {
 		return 0, err
 	}
+	var args map[string]any
 	for {
 		res, err := s.call(ctx, "tools/list", map[string]any{})
 		if err != nil {
@@ -245,6 +271,9 @@ func (s *mcpSession) exercise(ctx context.Context, poll time.Duration) (int, err
 		}
 		names := toolNames(res)
 		if contains(names, smokeTool) {
+			if args, err = searchArgs(res); err != nil {
+				return 0, err
+			}
 			break
 		}
 		select {
@@ -253,29 +282,33 @@ func (s *mcpSession) exercise(ctx context.Context, poll time.Duration) (int, err
 		case <-time.After(poll):
 		}
 	}
-	var lastErr error
-	for {
-		res, err := s.call(ctx, "tools/call", map[string]any{
-			"name":      smokeTool,
-			"arguments": map[string]any{"projects": []string{smokeProjectKey}},
-		})
-		if err == nil {
-			var n int
-			if n, err = countIssues(res); err == nil && n > 0 {
-				return n, nil
-			}
-			if err == nil {
-				err = errors.New("the search found no issues in the fixture")
-			}
+	// A tool error fails at once; an empty result is retried a few times,
+	// as the search index may trail the finished analysis.
+	for attempt := 1; ; attempt++ {
+		res, err := s.call(ctx, "tools/call", map[string]any{"name": smokeTool, "arguments": args})
+		if err != nil {
+			return 0, err
 		}
-		lastErr = err
+		n, err := countIssues(res)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", smokeTool, err)
+		}
+		if n > 0 {
+			return n, nil
+		}
+		if attempt == maxSearchAttempts {
+			return 0, fmt.Errorf("%s found no issues in the fixture after %d attempts", smokeTool, attempt)
+		}
 		select {
 		case <-ctx.Done():
-			return 0, fmt.Errorf("%s: %w", smokeTool, lastErr)
+			return 0, fmt.Errorf("%s: %w", smokeTool, ctx.Err())
 		case <-time.After(poll):
 		}
 	}
 }
+
+// maxSearchAttempts bounds the retries of an empty issue search.
+const maxSearchAttempts = 12
 
 func contains(list []string, s string) bool {
 	for _, v := range list {
