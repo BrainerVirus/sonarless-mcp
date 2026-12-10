@@ -94,14 +94,16 @@ func (s *scrubber) urlHost(host string) string {
 }
 
 var (
-	urlPattern     = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*)://([^/\s"'<>()\[\]]*(?:\[[0-9a-f:]+\][^/\s"'<>()]*)?)([^\s"'<>()]*)`)
-	scpRemote      = regexp.MustCompile(`\b([A-Za-z0-9._-]+)@([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?):([A-Za-z0-9~._/-][^\s"'<>()]*)`)
+	urlPattern = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*)://([^/\s"'<>()\[\]]*(?:\[[0-9a-f:]+\][^/\s"'<>()]*)?)([^\s"'<>()]*)`)
+	// scpRemote and email take Unicode letters and digits and use no \b
+	// (ASCII-only in Go): the leftmost match takes the whole user part.
+	scpRemote      = regexp.MustCompile(`([\p{L}\p{N}._-]+)@([\p{L}\p{N}](?:[\p{L}\p{N}.-]*[\p{L}\p{N}])?):([\p{L}\p{N}~._/-][^\s"'<>()]*)`)
 	sonarToken     = regexp.MustCompile(`\b(?:squ|sqa|sqp)_[A-Za-z0-9]+`)
 	githubToken    = regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,})`)
 	bearer         = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`)
 	secretAssign   = regexp.MustCompile(`(?i)\b([a-z_]*(?:token|password|passwd|secret|api[_-]?key)[a-z_]*)(["']?\s*[=:]\s*["']?)([^\s"',}]+)`)
 	longOpaque     = regexp.MustCompile(`\b[A-Za-z0-9_-]{32,}\b`)
-	email          = regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b`)
+	email          = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}[\p{L}\p{N}-]*`)
 	ipv4           = regexp.MustCompile(`(^|[^0-9.])(\d{1,3}(?:\.\d{1,3}){3})($|[^0-9])`)
 	ipv6           = regexp.MustCompile(`(^|[^0-9A-Za-z:])([0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:(?:\.\d{1,3}){3})?(?:%[A-Za-z0-9_.-]+)?)($|[^0-9A-Za-z:])`) // a dotted tail: ::ffff:192.0.2.1
 	hasDigitLetter = func(s string) bool {

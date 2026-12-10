@@ -77,3 +77,21 @@ func TestGivenTheProjectDirectoryInAForeignPathWhenScrubbedThenItsNameIsGone(t *
 		{"the payments-api-v2 dir", "the payments-api-v2 dir"},
 	})
 }
+
+// Go's \b and [A-Za-z] are ASCII-only: an address or a git remote with an
+// accented letter must still go whole, not leave a prefix or its host behind.
+func TestGivenNonASCIIAddressesWhenScrubbedThenTheyGoWhole(t *testing.T) {
+	s := newScrubber(scrubInput{})
+	scrubCases(t, s, []struct{ in, want string }{
+		{"ÁLVARO@Ñandú.com", "<email>"},
+		{"José@Ácme.com", "<email>"},
+		{"jose.garcía@empresa.es", "<email>"},
+		{"Ünal.Öz@sub.example.com", "<email>"},
+		{"de jose.garcía@empresa.es: falla", "de <email>: falla"},
+		{"(Ünal.Öz@sub.example.com)", "(<email>)"},
+		{"josé@git.acme.io:pagos/app.git", "<remote-1>"},
+		{"deploy@servidor-ñandú:repos/app.git", "<remote-2>"},
+		{"josé@github.com:BrainerVirus/sonarless-mcp.git", "josé@github.com:BrainerVirus/sonarless-mcp.git"},
+		{"version 2.0.0@1.2.3", "version 2.0.0@1.2.3"},
+	})
+}
