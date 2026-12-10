@@ -1,11 +1,25 @@
 version: 2
 
+# The upgrade verifier helper each sonarless-mcp embeds (cmd/sonarless-mcp-verify,
+# built by `go run ./scripts/verifierblobs`, a separate workflow step before
+# this one). The hook fails a release that lacks a blob for any platform, and
+# `-tags verifierblob` below would not compile without it, so no release can
+# ship unable to verify upgrades.
+before:
+  hooks:
+    - go run ./scripts/verifierblobs -check
+
 builds:
   - main: ./cmd/sonarless-mcp
     binary: sonarless-mcp
     env: [CGO_ENABLED=0]
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
+    # Embeds the verifier helper, which checks release signatures for
+    # `sonarless-mcp upgrade`; sonarless-mcp itself does not link sigstore-go
+    # (docs/upgrading.md#the-verifier-helper).
+    tags:
+      - verifierblob
     # `sonarless-mcp version` prints these. The date is the commit date, not
     # the build time.
     ldflags:
@@ -28,7 +42,8 @@ checksum:
 # Keyless cosign signature of the checksums file (checksums.txt.sigstore.json),
 # made with the release workflow's GitHub OIDC identity (release.yml grants
 # id-token: write and installs cosign). `sonarless-mcp upgrade` refuses a
-# release without a valid one (internal/update.ReleaseIdentity).
+# release without a valid one (internal/update.ReleaseIdentity, checked by the
+# embedded verifier helper with sigstore-go).
 signs:
   - id: cosign-keyless
     cmd: cosign

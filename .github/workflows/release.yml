@@ -46,6 +46,11 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      # The upgrade verifier helper every sonarless-mcp embeds
+      # (docs/upgrading.md#the-verifier-helper); .goreleaser.yaml's before
+      # hooks refuse to release without it.
+      - name: Build the upgrade verifier helpers
+        run: go run ./scripts/verifierblobs
       # GoReleaser's `signs` runs cosign on checksums.txt. semantic-release runs
       # on the push to main, so the certificate names
       # https://github.com/BrainerVirus/sonarless-mcp/.github/workflows/release.yml@refs/heads/main

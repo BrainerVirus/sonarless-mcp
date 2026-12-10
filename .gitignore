@@ -4,3 +4,4 @@
 sonar-metrics.json
 .scannerwork/
 node_modules/
+/internal/update/verifierblob/*.gz
