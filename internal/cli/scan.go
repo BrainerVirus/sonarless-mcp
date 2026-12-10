@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
+	"github.com/BrainerVirus/sonarless-mcp/internal/remote"
 	"github.com/BrainerVirus/sonarless-mcp/internal/scan"
 	"github.com/spf13/cobra"
 )
@@ -72,6 +74,12 @@ func scanCommand(ctx context.Context) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if res.Gate == scan.GateFailed {
+				if name, why := unsyncedRemote(e.cfg, e.project.Key, time.Now()); name != "" {
+					fmt.Fprintf(cmd.ErrOrStderr(), "hint: CI may judge this project with another gate or rule sets. "+
+						"`sonarless-mcp remote sync %s` copies them from %s (%s), so local scans fail on what CI fails on.\n", name, name, why)
+				}
+			}
 			return gateVerdict(res, failOnGate)
 		},
 	}
@@ -81,6 +89,28 @@ func scanCommand(ctx context.Context) *cobra.Command {
 	cmd.Flags().BoolVar(&opt.Verbose, "verbose", false, "stream the scanner's full output (it is always saved to the scan log)")
 	cmd.Flags().BoolVar(&failOnGate, "fail-on-gate", false, "exit 2 when the quality gate fails (for CI and scripts)")
 	return cmd
+}
+
+// syncStale is when an earlier `remote sync` is old enough that a failing
+// gate suggests syncing again (the remote's gate or rules may have changed).
+const syncStale = 30 * 24 * time.Hour
+
+// unsyncedRemote names a remote the project localKey was never synced from,
+// or not for syncStale, and says which; "" when there is no remote or every
+// remote was synced recently, so a scan stays quiet without remotes.
+func unsyncedRemote(cfg *config.Config, localKey string, now time.Time) (name, why string) {
+	rs, _ := remote.Load(cfg)
+	for _, r := range rs { // never synced first: the likelier cause
+		if remote.LastSynced(cfg, r.Name, localKey).IsZero() {
+			return r.Name, "never synced for this project"
+		}
+	}
+	for _, r := range rs {
+		if age := now.Sub(remote.LastSynced(cfg, r.Name, localKey)); age > syncStale {
+			return r.Name, fmt.Sprintf("last synced %d days ago", int(age.Hours()/24))
+		}
+	}
+	return "", ""
 }
 
 // gateVerdict turns a finished scan's gate into the command's result: a
