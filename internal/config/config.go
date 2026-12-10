@@ -231,12 +231,20 @@ func Load(projectRoot string) (*Config, []string, error) {
 		}
 	}
 
-	if _, err := c.IdleTimeout(); err != nil {
+	if err := c.validate(); err != nil {
 		return nil, nil, err
+	}
+	return c, warnings, nil
+}
+
+// validate checks the values whose format sonarless-mcp relies on.
+func (c *Config) validate() error {
+	if _, err := c.IdleTimeout(); err != nil {
+		return err
 	}
 	for _, n := range []string{WebHeap, CEHeap, SearchHeap} {
 		if v := c.values[n]; v != "" && !heapSize.MatchString(v) {
-			return nil, nil, fmt.Errorf("%s=%q (from %s) is not a heap size such as 256m or 1g", n, v, c.sources[n])
+			return fmt.Errorf("%s=%q (from %s) is not a heap size such as 256m or 1g", n, v, c.sources[n])
 		}
 	}
 	if v := c.values[MCPEngine]; v != EngineJava && v != EngineNative {
@@ -244,10 +252,10 @@ func Load(projectRoot string) (*Config, []string, error) {
 	}
 	for _, n := range []string{ServerPort, MCPPort, GatewayPort} {
 		if _, err := strconv.Atoi(c.values[n]); err != nil {
-			return nil, nil, fmt.Errorf("%s=%q (from %s) is not a port number", n, c.values[n], c.sources[n])
+			return fmt.Errorf("%s=%q (from %s) is not a port number", n, c.values[n], c.sources[n])
 		}
 	}
-	return c, warnings, nil
+	return nil
 }
 
 func lookup(name string) (Key, bool) {

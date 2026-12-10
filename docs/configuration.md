@@ -14,6 +14,22 @@ Settings are layered, lowest first:
    there is ignored with a warning);
 4. environment variables.
 
+Change settings from the command line, or edit the files by hand:
+
+```sh
+sonarless-mcp config                                   # every setting, its value and where it comes from
+sonarless-mcp config get SONARLESS_IDLE_TIMEOUT        # one effective value
+sonarless-mcp config set SONARLESS_IDLE_TIMEOUT 45m    # write it to config.env
+sonarless-mcp config set --project SONARLESS_PROJECT_KEY acme_web   # this project's .sonarless.env
+sonarless-mcp config unset SONARLESS_IDLE_TIMEOUT      # back to the default
+```
+
+`config set` checks the value as sonarless-mcp does on every start and refuses
+a bad one without touching the file; it replaces the key's line and keeps the
+rest of the file. Flags go before the key; everything after it is the value.
+A variable set in your environment still wins over the file, and `config set`
+says so.
+
 `config.env` and `.sonarless.env` hold `KEY=value` lines:
 
 ```sh
