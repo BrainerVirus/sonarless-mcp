@@ -68,7 +68,7 @@ const DefaultMCPToolsets = "coverage,duplications,issues,measures,projects,quali
 
 // Keys is the full list of supported settings.
 var Keys = []Key{
-	{Name: SonarQubeVersion, Default: "26.6.0.123539-community", Help: "SonarQube image tag (e.g. to match your CI's server)"},
+	{Name: SonarQubeVersion, Default: "26.12.0.136340-community", Help: "SonarQube image tag (e.g. to match your CI's server)"},
 	{Name: ServerPort, Default: "9234", Help: "host port for the SonarQube web UI/API (127.0.0.1)"},
 	{Name: AdminUser, Default: "admin", Help: "local admin user"},
 	{Name: AdminPass, Default: "admin", Help: "local admin password"},
@@ -93,7 +93,7 @@ var Keys = []Key{
 	{Name: ProjectName, Project: true, Help: "override the detected project name"},
 	{Name: Sources, Default: ".", Project: true, Help: "sonar.sources for CLI scans without sonar-project.properties"},
 	{Name: Scanner, Project: true, Help: "force scanner: cli, maven, gradle or dotnet (auto when empty)"},
-	{Name: ScannerImage, Default: "sonarsource/sonar-scanner-cli:12.4", Project: true, Help: "sonar-scanner CLI image"},
+	{Name: ScannerImage, Default: "sonarsource/sonar-scanner-cli:12.5", Project: true, Help: "sonar-scanner CLI image"},
 	{Name: ScanTests, Default: "false", Project: true, Help: "run tests during maven/gradle/dotnet scans (needed for coverage)"},
 	{Name: FailOnGate, Default: "false", Project: true, Help: "`sonarless-mcp scan` exits 2 when the quality gate fails, for CI and scripts (like scan --fail-on-gate)"},
 	{Name: MetricsFile, Default: "sonar-metrics.json", Project: true, Help: "file written by `sonarless-mcp results`"},
