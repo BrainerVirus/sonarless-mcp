@@ -3,10 +3,13 @@ package remote
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -174,5 +177,71 @@ func TestSyncStamps(t *testing.T) {
 	}
 	if !LastSynced(cfg, "work", "ledger").IsZero() || !LastSynced(cfg, "oss", "billing").IsZero() {
 		t.Error("stamp leaked to another project or remote")
+	}
+}
+
+// Given many failed calls and a key lookup at once, when they all need the
+// remote's project list, then it is listed once, reused for ProjectsTTL and
+// listed again after it.
+func TestProjectListIsCachedPerRemoteAndSingleFlight(t *testing.T) {
+	var searches atomic.Int32
+	inner := fakeProjects(t, []string{"com.acme:billing-service", "com.acme:billing-ui", "com.acme:ledger"}, nil)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/components/search" {
+			searches.Add(1)
+			time.Sleep(50 * time.Millisecond) // long enough for every caller to arrive
+		}
+		proxy, _ := http.NewRequest(r.Method, inner.URL+r.URL.RequestURI(), nil)
+		resp, err := http.DefaultClient.Do(proxy)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer resp.Body.Close()
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(srv.Close)
+	clock := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	orig := now
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = orig })
+
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c := sonar.NewToken(srv.URL, "t") // a new client per call, like the shim
+			if i == 0 {
+				if _, err := Resolve(ctx, c, "", "billing", "billing"); err != nil {
+					t.Error(err)
+				}
+				return
+			}
+			if s, err := Suggest(ctx, c, "com.acme:legder", ""); err != nil || len(s) == 0 || s[0] != "com.acme:ledger" {
+				t.Errorf("%v %v", s, err)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := searches.Load(); n != 1 {
+		t.Fatalf("listed %d times at once, want 1", n)
+	}
+	clock = clock.Add(ProjectsTTL - time.Second)
+	_, _ = Suggest(ctx, sonar.NewToken(srv.URL, "t"), "x-unknown", "")
+	if n := searches.Load(); n != 1 {
+		t.Errorf("listed again within the TTL: %d", n)
+	}
+	clock = clock.Add(2 * time.Second)
+	_, _ = Suggest(ctx, sonar.NewToken(srv.URL, "t"), "x-unknown", "")
+	if n := searches.Load(); n != 2 {
+		t.Errorf("not listed again after the TTL: %d", n)
+	}
+	ForgetProjects(sonar.NewToken(srv.URL, "t"))
+	_, _ = Suggest(ctx, sonar.NewToken(srv.URL, "t"), "x-unknown", "")
+	if n := searches.Load(); n != 3 {
+		t.Errorf("not listed again after ForgetProjects: %d", n)
 	}
 }

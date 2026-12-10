@@ -78,7 +78,9 @@ the remote in this order:
 
 1. the key saved for this project and remote with `remote sync <name> --key <key>`;
 2. the detected key itself;
-3. the remote's projects (listed with `api/components/search`, at most 5,000):
+3. the remote's projects (listed with `api/components/search`, at most 5,000;
+   the list is kept for 5 minutes and shared by the lookups and hints of one
+   process, so a burst of failing calls lists it once):
    a project is a **strong match** when its key, the last `:` segment of its
    key, or its name equals the detected key, its last segment or the
    directory name, ignoring case and everything but letters and digits, and

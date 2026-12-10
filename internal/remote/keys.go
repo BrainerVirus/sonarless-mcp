@@ -137,7 +137,7 @@ func Resolve(ctx context.Context, c *sonar.Client, mapped, localKey, dir string)
 	if ok {
 		return Resolution{Key: localKey, Found: FoundSame, MappedMissing: res.MappedMissing}, nil
 	}
-	refs, truncated, err := c.Projects(ctx, MaxProjects)
+	refs, truncated, err := projects(ctx, c)
 	if err != nil {
 		return res, err
 	}
@@ -155,9 +155,10 @@ func Resolve(ctx context.Context, c *sonar.Client, mapped, localKey, dir string)
 }
 
 // Suggest lists the keys on a remote closest to key (and dir), best first;
-// for a hint after a call with a key the remote doesn't know.
+// for a hint after a call with a key the remote doesn't know. The project
+// list is shared with Resolve and reused for ProjectsTTL.
 func Suggest(ctx context.Context, c *sonar.Client, key, dir string) ([]string, error) {
-	refs, _, err := c.Projects(ctx, MaxProjects)
+	refs, _, err := projects(ctx, c)
 	if err != nil {
 		return nil, err
 	}
