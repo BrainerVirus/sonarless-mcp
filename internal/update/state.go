@@ -225,12 +225,24 @@ func MarkNotified(path, version string, now time.Time) {
 // CheckDaily asks for the latest release when the last check recorded at
 // path is older than CheckInterval and records it (also when it fails, so an
 // offline machine asks once a day, not on every run). A check cancelled
-// through ctx (abandoned by the caller) records nothing, so the next run asks
-// again.
+// through ctx (abandoned by the caller) records nothing; the caller records
+// the attempt with RecordAttempt when it hands the check off.
 func CheckDaily(ctx context.Context, c *Client, path string, now time.Time) error {
 	if s := ReadState(path); !s.CheckDue(now) {
 		return nil
 	}
+	return Refresh(ctx, c, path, now)
+}
+
+// RecordAttempt records a release check started at now that will not finish
+// in this process, so the next one waits CheckInterval; the cached release
+// stays.
+func RecordAttempt(path string, now time.Time) {
+	UpdateState(path, func(s *State) { s.CheckedAt = now })
+}
+
+// Refresh is CheckDaily without the CheckInterval gate: it always asks.
+func Refresh(ctx context.Context, c *Client, path string, now time.Time) error {
 	rel, err := c.Latest(ctx)
 	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
 		return err

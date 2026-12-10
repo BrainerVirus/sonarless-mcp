@@ -310,6 +310,42 @@ func TestUpgradeBackground(t *testing.T) {
 	})
 }
 
+func TestUpgradeRefresh(t *testing.T) {
+	t.Run("given a check recorded by the command that handed it off, `upgrade --refresh` asks anyway and caches the release", func(t *testing.T) {
+		fx := newUpgradeFixture(t, "1.0.0", &updatetest.Release{Version: "1.1.0"})
+		oldHTTP, oldAPI, oldNow := noticeHTTP, noticeAPIURL, noticeNow
+		t.Cleanup(func() { noticeHTTP, noticeAPIURL, noticeNow = oldHTTP, oldAPI, oldNow })
+		noticeHTTP, noticeAPIURL = fx.srv.Client(), fx.srv.URL
+		noticeNow = func() time.Time { return testNow }
+		path := update.StatePath(fx.cacheDir)
+		update.RecordAttempt(path, testNow.Add(-time.Minute))
+
+		if err := fx.run("upgrade", "--refresh"); err != nil {
+			t.Fatal(err)
+		}
+		s := update.ReadState(path)
+		if s.LatestVersion != "1.1.0" || !s.CheckedAt.Equal(testNow) {
+			t.Errorf("state = latest %q checked %v, want 1.1.0 at %v", s.LatestVersion, s.CheckedAt, testNow)
+		}
+		if got := fx.installed(t); got != "installed 1.0.0" {
+			t.Errorf("binary changed: %q", got)
+		}
+		if d := fx.srv.Downloads(); len(d) != 0 {
+			t.Errorf("downloaded %v", d)
+		}
+		if fx.skills+fx.images+fx.spawns != 0 || fx.stdout.Len() != 0 {
+			t.Errorf("side effects: skills %d, images %d, spawns %d, stdout %q", fx.skills, fx.images, fx.spawns, fx.stdout.String())
+		}
+	})
+
+	t.Run("given --refresh with --check, the flags are refused", func(t *testing.T) {
+		fx := newUpgradeFixture(t, "1.0.0")
+		if err := fx.run("upgrade", "--refresh", "--check"); err == nil {
+			t.Error("no error")
+		}
+	})
+}
+
 func TestAutoUpdate(t *testing.T) {
 	load := func(t *testing.T) *config.Config {
 		t.Helper()

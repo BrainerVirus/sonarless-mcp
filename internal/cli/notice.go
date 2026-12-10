@@ -17,6 +17,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
+	"github.com/BrainerVirus/sonarless-mcp/internal/idle"
 	"github.com/BrainerVirus/sonarless-mcp/internal/update"
 )
 
@@ -25,9 +26,10 @@ import (
 const noticeTimeout = 3 * time.Second
 
 // noticeGrace is how long a finished command waits for a release check still
-// in flight before abandoning it, so a slow or unreachable server never
-// delays the exit by more than this.
-var noticeGrace = 300 * time.Millisecond
+// in flight before handing it off to a detached process, so a slow or
+// unreachable server never delays the exit by more than this. A var so tests
+// can widen it.
+var noticeGrace = 5 * time.Millisecond
 
 // What the notice depends on; tests replace them.
 var (
@@ -36,6 +38,11 @@ var (
 	noticeHTTP   = &http.Client{}
 	noticeAPIURL = "" // update.DefaultAPIURL
 	noticeNow    = time.Now
+	// spawnRefresh starts the detached `upgrade --refresh` that finishes a
+	// release check the command did not wait for.
+	spawnRefresh = func(cfg *config.Config) error {
+		return idle.Spawn(cfg, refreshLog, "upgrade", "--refresh")
+	}
 )
 
 // noticeSkips are the commands that never print a notice: protocol servers
@@ -52,11 +59,14 @@ var noticeSkips = map[string]bool{
 // for the commands in noticeSkips, in CI, for development builds, or with
 // SONARLESS_UPDATE_NOTICE=false. The latest release is cached in the state
 // file and refreshed from GitHub at most once a day in a goroutine while the
-// command runs; a refresh not finished noticeGrace after the command is
-// abandoned and retried next time. The notice itself is one line on stderr,
+// command runs. A refresh not finished noticeGrace after the command is
+// cancelled, recorded as the day's check (update.RecordAttempt, so the next
+// runs do not ask again) and finished by a detached `upgrade --refresh`,
+// which caches the answer for the next run. The notice itself is one line on stderr,
 // at most once a day per release, plus the last background upgrade failure,
 // and a background upgrade that succeeded is announced once.
 type updateNotice struct {
+	cfg       *config.Config
 	statePath string
 	current   string
 	auto      bool // the background upgrade is on
@@ -88,7 +98,7 @@ func startNotice(cmd *cobra.Command, w io.Writer) *updateNotice {
 		return nil
 	}
 	n := &updateNotice{
-		statePath: update.StatePath(cfg.CacheDir), current: version, auto: update.Enabled(cfg, version),
+		cfg: cfg, statePath: update.StatePath(cfg.CacheDir), current: version, auto: update.Enabled(cfg, version),
 		w: w, now: noticeNow(),
 	}
 	if s := update.ReadState(n.statePath); s.CheckDue(n.now) {
@@ -101,6 +111,15 @@ func startNotice(cmd *cobra.Command, w io.Writer) *updateNotice {
 		}()
 	}
 	return n
+}
+
+// handOff records the unfinished release check as the day's attempt and
+// starts a detached `upgrade --refresh` to finish it. It never waits for the
+// child; when the child cannot start, the next check is a day away all the
+// same.
+func (n *updateNotice) handOff() {
+	update.RecordAttempt(n.statePath, n.now)
+	_ = spawnRefresh(n.cfg)
 }
 
 // isCI reports whether sonarless-mcp runs in a CI system.
@@ -118,6 +137,10 @@ func (n *updateNotice) print() {
 		select {
 		case <-n.done:
 		case <-time.After(noticeGrace):
+			// Never wait for the goroutine, whatever the transport does
+			// with the cancel.
+			n.cancel()
+			n.handOff()
 		}
 		n.cancel()
 	}

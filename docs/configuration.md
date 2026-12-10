@@ -270,7 +270,8 @@ In the config dir: `config.env`, `mcp-gateway-token` (owner-only),
 `remotes.json` and `remotes/<name>.token`, `skills.json` (the
 [skill copies](clients.md#agent-skill)), and `plugins/`.
 
-In the cache dir: logs (`gateway.log`, `update.log`, `watcher.log`),
+In the cache dir: logs (`gateway.log`, `update.log`, `release-check.log`,
+`watcher.log`),
 `gateway.pid`, `update-state.json`, the Sigstore root cache `sigstore-tuf/`,
 locks, the MCP tool cache, `<instance>-cds.json` (the last
 [class-data archive](#mcp-class-data-archive-appcds) build) and `scanner/`,
