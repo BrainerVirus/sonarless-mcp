@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- The repository's social preview card (Settings, General, Social preview).
+     Render it to a 1280x640 PNG and upload that:
+       google-chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 \
+         --window-size=1280,640 --virtual-time-budget=6000 \
+         --screenshot=social-preview.png "file://$PWD/docs/img/social-preview.html" -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,MONO@-15..0,300..900,0..1,0..1&display=block" rel="stylesheet">
+<style>
+  html, body { margin: 0; width: 1280px; height: 640px; overflow: hidden; }
+  svg text { font-family: "Recursive", sans-serif; }
+</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <defs>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#1F6F78" stroke-opacity=".1" stroke-width="1.2"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="640" fill="#EAF3F4"/>
+  <rect width="1280" height="640" fill="url(#grid)"/>
+
+  <!-- title -->
+  <text x="80" y="170" style="font-size:96px;font-weight:850;font-variation-settings:'CASL' 1,'slnt' -6;fill:#0E2A3B;letter-spacing:-2px">sonarless-mcp</text>
+  <text x="84" y="236" style="font-size:34px;font-weight:600;font-variation-settings:'CASL' 1;fill:#46626F">Local SonarQube for every AI agent on your machine</text>
+  <text x="84" y="284" style="font-size:26px;font-weight:600;font-variation-settings:'CASL' 1;fill:#1F6F78">Claude Code · Grok Build · opencode · VS Code · Codex</text>
+
+  <!-- beam -->
+  <g transform="translate(900 330)">
+    <path d="M0 0 L 420 -150 L 420 10 Z" fill="#FFC93C" opacity=".35"/>
+    <path d="M0 0 L -1100 -40 L -1100 120 Z" fill="#FFC93C" opacity=".3"/>
+  </g>
+  <!-- sea -->
+  <path d="M-20 500 Q 40 482 100 500 T 220 500 T 340 500 T 460 500 T 580 500 T 700 500 T 820 500 T 940 500 T 1060 500 T 1180 500 T 1300 500 V 640 H -20 Z" fill="#8CC5C9"/>
+  <path d="M-20 540 Q 60 522 140 540 T 300 540 T 460 540 T 620 540 T 780 540 T 940 540 T 1100 540 T 1260 540 T 1420 540 V 640 H -20 Z" fill="#1F6F78"/>
+
+  <!-- lighthouse -->
+  <g transform="translate(900 330)">
+    <path d="M-40 200 L -25 22 L 25 22 L 40 200 Z" fill="#fff" stroke="#0E2A3B" stroke-width="5"/>
+    <path d="M-32 90 H 32 M-36 150 H 36" stroke="#FF6F59" stroke-width="18"/>
+    <rect x="-28" y="-20" width="56" height="42" rx="6" fill="#FFC93C" stroke="#0E2A3B" stroke-width="5"/>
+    <path d="M-36 -20 L 0 -52 L 36 -20 Z" fill="#0E2A3B"/>
+  </g>
+  <!-- station -->
+  <g transform="translate(1130 460)">
+    <circle cx="0" cy="-30" r="70" fill="none" stroke="#1F6F78" stroke-width="3" opacity=".25"/>
+    <circle cx="0" cy="-30" r="46" fill="none" stroke="#1F6F78" stroke-width="3" opacity=".45"/>
+    <rect x="-74" y="-36" width="148" height="76" rx="20" fill="#fff" stroke="#0E2A3B" stroke-width="5"/>
+    <circle cx="-34" cy="2" r="16" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="3.5"/>
+    <circle cx="14" cy="2" r="16" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="3.5"/>
+    <path d="M0 -36 V -66" stroke="#0E2A3B" stroke-width="4"/>
+    <circle cx="0" cy="-72" r="9" fill="#FF6F59" stroke="#0E2A3B" stroke-width="3"/>
+  </g>
+  <!-- boats -->
+  <g stroke="#0E2A3B">
+    <g transform="translate(120 478)"><path d="M0 0 h70 l-12 20 h-46 z" fill="#fff" stroke-width="3.5"/><path d="M34 0 V-36 l22 28 z" fill="#FF6F59" stroke-width="3"/></g>
+    <g transform="translate(270 500)"><path d="M0 0 h70 l-12 20 h-46 z" fill="#fff" stroke-width="3.5"/><path d="M34 0 V-36 l22 28 z" fill="#0E2A3B" stroke-width="3"/></g>
+    <g transform="translate(420 476)"><path d="M0 0 h70 l-12 20 h-46 z" fill="#fff" stroke-width="3.5"/><path d="M34 0 V-36 l22 28 z" fill="#3BAA7A" stroke-width="3"/></g>
+    <g transform="translate(580 502)"><path d="M0 0 h70 l-12 20 h-46 z" fill="#fff" stroke-width="3.5"/><path d="M34 0 V-36 l22 28 z" fill="#1F6F78" stroke-width="3"/></g>
+    <g transform="translate(730 480)"><path d="M0 0 h70 l-12 20 h-46 z" fill="#fff" stroke-width="3.5"/><path d="M34 0 V-36 l22 28 z" fill="#FFC93C" stroke-width="3"/></g>
+  </g>
+</svg>
+</body></html>
