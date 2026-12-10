@@ -50,6 +50,7 @@ const (
 	rankDotnetExplicit
 	rankCI
 	rankBuildDefault
+	rankToolingPackage // package.json name when package.json is tooling in another language's repo
 	rankDirName
 )
 
@@ -120,7 +121,15 @@ func Detect(root string) *Project {
 	cands = append(cands, fromPyproject(root)...)
 	cands = append(cands, fromDotnet(root)...)
 	cands = append(cands, fromCI(root)...)
-	cands = append(cands, fromPackageJSON(root)...)
+	langs := fromLanguageManifests(root)
+	pkg, tooling := fromPackageJSON(root, langs)
+	cands = append(cands, pkg...)
+	for _, l := range langs {
+		if tooling {
+			l.source += "; package.json is tooling"
+		}
+		cands = append(cands, l.candidate)
+	}
 	cands = append(cands, candidate{rank: rankDirName, key: sanitizeKey(filepath.Base(root)), name: filepath.Base(root), source: "directory name"})
 
 	sort.SliceStable(cands, func(i, j int) bool { return cands[i].rank < cands[j].rank })
@@ -418,6 +427,9 @@ func fromDotnet(root string) []candidate {
 	if sln := globIn(root, "*.sln"); len(sln) > 0 {
 		n := strings.TrimSuffix(filepath.Base(sln[0]), ".sln")
 		out = append(out, candidate{rank: rankBuildDefault, key: sanitizeKey(n), name: n, source: filepath.Base(sln[0])})
+	} else if proj := globIn(root, "*.csproj"); len(proj) > 0 {
+		n := strings.TrimSuffix(filepath.Base(proj[0]), ".csproj")
+		out = append(out, candidate{rank: rankBuildDefault, key: sanitizeKey(n), name: n, source: filepath.Base(proj[0])})
 	}
 	return out
 }
@@ -454,28 +466,171 @@ func fromCI(root string) []candidate {
 	return nil
 }
 
+// --- other languages' manifests (scanned with the CLI scanner) ---
+
+// langCandidate is a build-default name from a non-JS manifest, with the
+// source extensions of its language (to weigh it against package.json).
+type langCandidate struct {
+	candidate
+	exts []string
+}
+
+var goModule = regexp.MustCompile(`(?m)^\s*module\s+"?([^\s"/]+(?:/[^\s"/]+)*)"?`)
+var goMajor = regexp.MustCompile(`^v[0-9]+$`)
+
+// fromLanguageManifests reads the project name of go.mod, Cargo.toml,
+// pyproject.toml / setup.cfg and composer.json, in that order.
+func fromLanguageManifests(root string) []langCandidate {
+	var out []langCandidate
+	add := func(name, source string, exts ...string) {
+		if name != "" {
+			out = append(out, langCandidate{candidate{rank: rankBuildDefault, key: sanitizeKey(name), name: name, source: source}, exts})
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "go.mod")); err == nil {
+		if m := goModule.FindStringSubmatch(string(b)); m != nil {
+			parts := strings.Split(m[1], "/")
+			last := parts[len(parts)-1]
+			if goMajor.MatchString(last) && len(parts) > 1 { // example.com/x/v2 -> x
+				last = parts[len(parts)-2]
+			}
+			add(last, "go.mod module", ".go")
+		}
+	}
+	add(iniValue(filepath.Join(root, "Cargo.toml"), "package", "name"), "Cargo.toml [package] name", ".rs")
+	py := []string{".py"}
+	if n := iniValue(filepath.Join(root, "pyproject.toml"), "project", "name"); n != "" {
+		add(n, "pyproject.toml [project] name", py...)
+	} else if n := iniValue(filepath.Join(root, "pyproject.toml"), "tool.poetry", "name"); n != "" {
+		add(n, "pyproject.toml [tool.poetry] name", py...)
+	} else {
+		add(iniValue(filepath.Join(root, "setup.cfg"), "metadata", "name"), "setup.cfg [metadata] name", py...)
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "composer.json")); err == nil {
+		var c struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(b, &c) == nil {
+			add(c.Name, "composer.json name", ".php")
+		}
+	}
+	return out
+}
+
+// iniValue reads key from [section] of a TOML or setup.cfg file: enough for a
+// plain `name = "x"` line, not a TOML parser.
+func iniValue(path, section, key string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	in := false
+	for _, line := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n") {
+		s := strings.TrimSpace(line)
+		if strings.HasPrefix(s, "[") {
+			in = s == "["+section+"]"
+			continue
+		}
+		if !in || s == "" || s[0] == '#' || s[0] == ';' {
+			continue
+		}
+		k, v, ok := strings.Cut(s, "=")
+		if ok && strings.TrimSpace(k) == key {
+			return strings.Trim(strings.TrimSpace(v), `"'`)
+		}
+	}
+	return ""
+}
+
 // --- package.json ---
 
-func fromPackageJSON(root string) []candidate {
+// fromPackageJSON returns package.json's candidates and whether package.json
+// is tooling: another language's manifest names the project, package.json
+// declares no entry point (main, module, exports, bin, browser, types), and
+// JS/TS sources don't outnumber that language's. A tooling package.json's
+// name ranks below the other manifest's; its "sonar" block always counts.
+func fromPackageJSON(root string, langs []langCandidate) ([]candidate, bool) {
 	b, err := os.ReadFile(filepath.Join(root, "package.json"))
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	var pkg struct {
-		Name  string            `json:"name"`
-		Sonar map[string]string `json:"sonar"` // not a standard field, but honored if present
+		Name    string            `json:"name"`
+		Sonar   map[string]string `json:"sonar"` // not a standard field, but honored if present
+		Main    json.RawMessage   `json:"main"`
+		Module  json.RawMessage   `json:"module"`
+		Exports json.RawMessage   `json:"exports"`
+		Bin     json.RawMessage   `json:"bin"`
+		Browser json.RawMessage   `json:"browser"`
+		Types   json.RawMessage   `json:"types"`
 	}
 	if json.Unmarshal(b, &pkg) != nil {
-		return nil
+		return nil, false
 	}
 	var out []candidate
 	if k := pkg.Sonar["projectKey"]; k != "" {
 		out = append(out, candidate{rank: rankBuildExplicit, key: k, name: pkg.Sonar["projectName"], source: `package.json "sonar"`})
 	}
-	if pkg.Name != "" {
-		out = append(out, candidate{rank: rankBuildDefault, key: sanitizeKey(pkg.Name), name: pkg.Name, source: "package.json name"})
+	tooling := false
+	if len(langs) > 0 && pkg.Main == nil && pkg.Module == nil && pkg.Exports == nil &&
+		pkg.Bin == nil && pkg.Browser == nil && pkg.Types == nil {
+		var exts []string
+		for _, l := range langs {
+			exts = append(exts, l.exts...)
+		}
+		js, other := countSources(root, jsExts, exts)
+		tooling = js <= other
 	}
-	return out
+	if pkg.Name != "" {
+		rank := rankBuildDefault
+		if tooling {
+			rank = rankToolingPackage
+		}
+		out = append(out, candidate{rank: rank, key: sanitizeKey(pkg.Name), name: pkg.Name, source: "package.json name"})
+	}
+	return out, tooling
+}
+
+var jsExts = []string{".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte"}
+
+// skipDirs are never counted: dependencies, build output, virtualenvs.
+var skipDirs = map[string]bool{"node_modules": true, "vendor": true, "dist": true, "build": true,
+	"target": true, "out": true, "coverage": true, "__pycache__": true, "venv": true}
+
+// maxCounted bounds the walk on huge trees; the ratio is settled long before.
+const maxCounted = 20000
+
+// countSources counts files under root with an extension in a and in b,
+// skipping hidden and skipDirs directories.
+func countSources(root string, a, b []string) (na, nb int) {
+	seen := 0
+	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if p != root && (strings.HasPrefix(d.Name(), ".") || skipDirs[d.Name()]) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if seen++; seen > maxCounted {
+			return filepath.SkipAll
+		}
+		ext := strings.ToLower(filepath.Ext(d.Name()))
+		for _, e := range a {
+			if ext == e {
+				na++
+			}
+		}
+		for _, e := range b {
+			if ext == e {
+				nb++
+			}
+		}
+		return nil
+	})
+	return na, nb
 }
 
 // sanitizeKey maps a name to SonarQube's allowed key charset

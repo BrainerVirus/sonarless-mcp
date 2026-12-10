@@ -137,6 +137,136 @@ func TestDetect(t *testing.T) {
 	}
 }
 
+// TestPackageJSONOnlyForJSProjects: package.json's name is the key only when
+// the root is a JavaScript/TypeScript project, not when package.json is
+// tooling (release scripts, linters) in a repo of another language.
+func TestPackageJSONOnlyForJSProjects(t *testing.T) {
+	tooling := `{"name":"acme-release-tooling","private":true,"devDependencies":{"semantic-release":"1.0.0"}}`
+	cases := []struct {
+		name     string
+		files    map[string]string
+		key, src string
+		projName string
+		build    string
+	}{
+		{
+			name: "go module with tooling package.json",
+			files: map[string]string{
+				"go.mod": "module github.com/acme/widget\n\ngo 1.23\n", "package.json": tooling,
+				"main.go": "package main", "internal/a/a.go": "package a", "release.config.js": "",
+			},
+			key: "widget", src: "go.mod module; package.json is tooling", projName: "widget", build: BuildCLI,
+		},
+		{
+			name:  "go module path major version suffix dropped",
+			files: map[string]string{"go.mod": "module example.com/acme/gizmo/v3 // comment\n", "gizmo.go": ""},
+			key:   "gizmo", src: "go.mod module", projName: "gizmo", build: BuildCLI,
+		},
+		{
+			name: "javascript app keeps package.json name",
+			files: map[string]string{
+				"package.json":  `{"name":"@acme/shop","private":true,"dependencies":{"react":"1"}}`,
+				"src/index.tsx": "", "src/app.ts": "",
+			},
+			key: "acme:shop", src: "package.json name", projName: "@acme/shop", build: BuildCLI,
+		},
+		{
+			name: "js sources outnumber a helper go module",
+			files: map[string]string{
+				"package.json": `{"name":"dashboard","private":true}`, "go.mod": "module example.com/tools\n",
+				"tools/gen.go": "", "src/a.ts": "", "src/b.ts": "", "src/c.vue": "",
+			},
+			key: "dashboard", src: "package.json name", build: BuildCLI,
+		},
+		{
+			name: "package.json with an entry point is the project",
+			files: map[string]string{
+				"package.json": `{"name":"acme-bindings","main":"index.js"}`, "Cargo.toml": "[package]\nname = \"acme-core\"\n",
+				"src/lib.rs": "", "src/ffi.rs": "", "index.js": "",
+			},
+			key: "acme-bindings", src: "package.json name", build: BuildCLI,
+		},
+		{
+			name: "maven with a frontend package.json keeps the pom key",
+			files: map[string]string{
+				"pom.xml":      `<project><groupId>com.acme</groupId><artifactId>portal</artifactId></project>`,
+				"package.json": `{"name":"portal-ui","dependencies":{"vue":"3"}}`, "ui/a.ts": "", "ui/b.ts": "", "ui/c.ts": "",
+			},
+			key: "com.acme:portal", src: "pom.xml groupId:artifactId", projName: "portal", build: BuildMaven,
+		},
+		{
+			name: "js workspaces monorepo root keeps package.json name",
+			files: map[string]string{
+				"package.json":             `{"name":"acme-monorepo","private":true,"workspaces":["packages/*"]}`,
+				"packages/ui/package.json": `{"name":"@acme/ui"}`, "packages/ui/src/x.ts": "",
+			},
+			key: "acme-monorepo", src: "package.json name", build: BuildCLI,
+		},
+		{
+			name: "python project with tooling package.json",
+			files: map[string]string{
+				"pyproject.toml": "[build-system]\nrequires = [\"hatchling\"]\n\n[project]\nname = \"acme-etl\"\n",
+				"package.json":   tooling, "acme_etl/__init__.py": "", "acme_etl/run.py": "",
+			},
+			key: "acme-etl", src: "pyproject.toml [project] name; package.json is tooling", build: BuildCLI,
+		},
+		{
+			name:  "poetry name",
+			files: map[string]string{"pyproject.toml": "[tool.poetry]\nname = 'acme-cli'\n"},
+			key:   "acme-cli", src: "pyproject.toml [tool.poetry] name", build: BuildCLI,
+		},
+		{
+			name:  "setup.cfg name",
+			files: map[string]string{"setup.cfg": "[metadata]\nname = acme-lib\nversion = 1\n"},
+			key:   "acme-lib", src: "setup.cfg [metadata] name", build: BuildCLI,
+		},
+		{
+			name:  "cargo package name",
+			files: map[string]string{"Cargo.toml": "[workspace]\nmembers = []\n\n[package]\nname = \"acme-rs\"\n", "package.json": tooling, "src/main.rs": ""},
+			key:   "acme-rs", src: "Cargo.toml [package] name; package.json is tooling", build: BuildCLI,
+		},
+		{
+			name:  "composer name",
+			files: map[string]string{"composer.json": `{"name":"acme/billing"}`, "src/A.php": ""},
+			key:   "acme:billing", src: "composer.json name", projName: "acme/billing", build: BuildCLI,
+		},
+		{
+			name:  "csproj without sln",
+			files: map[string]string{"Acme.Api.csproj": "<Project/>", "package.json": tooling},
+			key:   "Acme.Api", src: "Acme.Api.csproj", build: BuildDotnet,
+		},
+		{
+			name: "sonar-project.properties still wins",
+			files: map[string]string{
+				"sonar-project.properties": "sonar.projectKey=acme_explicit\n",
+				"go.mod":                   "module example.com/widget\n", "package.json": tooling, "a.go": "",
+			},
+			key: "acme_explicit", src: "sonar-project.properties", build: BuildCLI,
+		},
+		{
+			name:  "package.json sonar block still wins",
+			files: map[string]string{"go.mod": "module example.com/widget\n", "package.json": `{"name":"t","sonar":{"projectKey":"pj_key"}}`, "a.go": ""},
+			key:   "pj_key", src: `package.json "sonar"`, build: BuildCLI,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, root, tc.files)
+			p := Detect(root)
+			if p.Key != tc.key || p.KeySource != tc.src {
+				t.Errorf("key = %q from %q, want %q from %q", p.Key, p.KeySource, tc.key, tc.src)
+			}
+			if tc.projName != "" && p.Name != tc.projName {
+				t.Errorf("name = %q, want %q", p.Name, tc.projName)
+			}
+			if p.Build != tc.build {
+				t.Errorf("build = %q, want %q", p.Build, tc.build)
+			}
+		})
+	}
+}
+
 func TestPropsCollected(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, map[string]string{"sonar-project.properties": "sonar.projectKey=k\nsonar.exclusions=**/gen/**,\\\n  **/vendor/**\n"})
