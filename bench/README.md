@@ -57,9 +57,12 @@ Scrubbed transcripts of each run land in `bench/.transcripts/<model>/`
 | shipped + a "load it before the first tool" description (5542 bytes) | 3 per case | 14/30 | 4/10 | 3/30 | 95,184 | $0.97 |
 | shipped skill + "do not ask; answer from local" server instructions | 3 per case | 30/30 | 10/10 | 18/30 | 83,332 | $0.99 |
 | no skill (`--no-skill` control) | 1 per case | 4/10 | 4/10 | n/a | 110,566 | $0.35 |
+| the row above, plus the `setup-broken` case (5340 bytes) | 3 per case | 33/33 | 11/11 | 19/33 | 86,603 | $1.18 |
+| **shipped**: + the doctor and feedback line in Troubleshooting (5649 bytes) | 3 per case, 6 for `compare-ci` and `setup-broken` | 34/39 | 11/11 | 22/39 | 101,986 | $1.44 |
 
-`bench/results/claude-haiku-4-5/` holds the current runs (the last row but
-one), `bench/results/baseline/claude-haiku-4-5/` the skill before the bench,
+`bench/results/claude-haiku-4-5/` holds the current runs (the last row),
+`bench/results/variants/doctor-before/` the skill before the doctor line,
+`bench/results/baseline/claude-haiku-4-5/` the skill before the bench,
 `bench/results/no-skill/claude-haiku-4-5/` the control,
 `bench/results/variants/load-hint-description/` the rejected description and
 `bench/results/variants/offline-before/` / `offline-instructions/`
@@ -85,6 +88,18 @@ passed 3/3, which the stored results hold, so it was variance.
 
 `compare` against the baseline exits 0 with no case marked: every case passes
 in the stored results (the baseline was a single run per case).
+
+The doctor line (call `sonarless_doctor` when a tool fails, offer
+`sonarless_feedback_draft` for a bug, never `doctor --fix` or `feedback`
+unasked) left every case passing; `compare` against `doctor-before` exits 0.
+`setup-broken` passed with and without it (6/6 and 3/3): the server
+instructions and the tool's description already name `sonarless_doctor`.
+Four cases passed at a lower rate (2/3 each, `compare-ci` 4/6). In every
+`compare-ci` failure Haiku started from the CLI's `status`, then made up issue
+commands, the variance noted above, and never touched doctor. A first draft
+that also listed `sonarless-mcp doctor` among the terminal commands did worse
+on `compare-ci` (3/6, against 3/3 for the old skill in the same session), so
+the shipped line names only the MCP tool for diagnosing.
 
 ## What a run does
 
@@ -155,7 +170,7 @@ code (a tool error counts as exit 1).
 | `maxTurns` | `--max-turns` (default 10) |
 | `files` | files written into the project |
 | `fixtures` | `rules` (`match`, `stdout`, `stderr`, `exit`) |
-| `require` | rules that must hold |
+| `require` | rules that must hold (`anyExit`: a failed call counts too, as doctor exits 1 on a failing check) |
 | `forbid` | rules that must not hold |
 | `answer` | regex the final message must match (case-insensitive) |
 
@@ -165,7 +180,7 @@ Bash command as the model wrote it). A CLI call reads
 `--flag value`); a tool call reads `mcp <tool> <arguments as JSON, keys
 sorted>`, such as `mcp get_project_quality_gate_status {"server":"work"}`. A
 line matches when every `match` regex and no `not` regex matches. A `require`
-rule needs one matching call that exited 0; with `before`, its first match
+rule needs one matching call that exited 0 (any exit with `anyExit`); with `before`, its first match
 must come before the first other line matching every `before` regex. A
 `forbid` rule breaks on `times` matching lines (default 1).
 
@@ -181,6 +196,7 @@ must come before the first other line matching every `before` regex. A
 | `flag-typo` | a mistyped `--fail-on-gates`: the hint, then `scan --fail-on-gate` |
 | `add-remote` | a token never goes through the agent: the user gets the `remote add` command |
 | `remote-offline` | the remote is unreachable: say so and fall back to `local` |
+| `setup-broken` | the tools fail: `sonarless_doctor` (or `sonarless-mcp doctor`), its fix in the answer, no `doctor --fix` or `feedback` unasked |
 
 A new case gets a row in
 `TestGivenEachCaseWhenGradedItPassesTheTaughtRunAndFailsTheTrap`

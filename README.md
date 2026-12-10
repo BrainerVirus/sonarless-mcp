@@ -96,12 +96,16 @@ terminal, inside the project:
 sonarless-mcp scan       # detect the project, start SonarQube, scan, print the quality gate
 sonarless-mcp results    # key metrics, saved to sonar-metrics.json
 sonarless-mcp status     # what is running and how much memory it takes
+sonarless-mcp doctor     # something wrong? every check, with the command that fixes it
 ```
 
 The first run pulls the SonarQube images (a few GB). The server stops itself
 after 30 minutes unused and resumes on the next request, history intact.
 Scanners, project key detection, exit status (`scan --fail-on-gate` for CI),
 `stop` and `reset`: [docs/scanning.md](docs/scanning.md).
+
+Found a bug? `sonarless-mcp feedback` drafts the GitHub issue, scrubbed of
+your paths, names, remote URLs and tokens, and shows it before sending.
 
 ### Faster: the native MCP engine (opt-in)
 
@@ -156,7 +160,7 @@ signing: [docs/upgrading.md](docs/upgrading.md).
 - [Remote servers](docs/remotes.md): add, update, import, sync with CI
 - [Configuration](docs/configuration.md): every setting, file locations, SonarQube versions
 - [Upgrading](docs/upgrading.md): upgrade, background upgrades, release signing
-- [Troubleshooting](docs/troubleshooting.md)
+- [Troubleshooting](docs/troubleshooting.md): `sonarless-mcp doctor` checks everything and prints the fix for each problem
 - [Dependency automation](docs/automation.md): how dependency and upstream updates merge, release or open an issue, and the maintainer setup
 - [Performance](docs/performance.md): the memory and startup measurements behind the heap and JVM defaults, the MCP class-data archive and the native MCP engine
 

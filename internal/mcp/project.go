@@ -27,8 +27,8 @@ func (s *Shim) annotateInitialize(result json.RawMessage) json.RawMessage {
 		note.WriteString(workspaceNote)
 	}
 	if len(s.Local) > 0 {
-		note.WriteString("\n\nsonarless-mcp also provides its own tools (sonarless_status, sonarless_project, sonarless_scan" +
-			", sonarless_remote_sync when remotes exist) to check setup, scan this workspace and align local rules with CI.")
+		note.WriteString("\n\nsonarless-mcp also provides its own tools (sonarless_status, sonarless_doctor, sonarless_feedback_draft, sonarless_project, sonarless_scan" +
+			", sonarless_remote_sync when remotes exist) to check and diagnose the setup, scan this workspace and align local rules with CI.")
 	}
 	if note.Len() == 0 {
 		return result

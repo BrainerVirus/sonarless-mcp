@@ -29,10 +29,10 @@ func gatewaySession(ws string) (*mcp.Shim, error) {
 	}
 	tools := agentTools(e)
 	if e.project == nil {
-		// No workspace sent: only the tool that needs none.
+		// No workspace sent: only the tools that need none.
 		kept := tools[:0]
 		for _, t := range tools {
-			if t.Name == "sonarless_status" {
+			if t.Name == "sonarless_status" || t.Name == "sonarless_doctor" || t.Name == "sonarless_feedback_draft" {
 				kept = append(kept, t)
 			}
 		}

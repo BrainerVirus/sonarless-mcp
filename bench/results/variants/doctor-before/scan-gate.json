@@ -1,0 +1,95 @@
+{
+  "case": "scan-gate",
+  "model": "claude-haiku-4-5",
+  "key": "1-720448cfef2d07b9-08d02c6a1127a519-claude-haiku-4-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 7,
+      "tokens": {
+        "input": 54,
+        "output": 914,
+        "cacheCreation": 11141,
+        "cacheRead": 124982
+      },
+      "costUSD": 0.0394042,
+      "durationMs": 13323,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "mcp__sonarqube__sonarless_scan",
+        "mcp__sonarqube__sonarless_scan"
+      ],
+      "calls": [
+        {
+          "tool": "sonarless_scan",
+          "exit": 0
+        }
+      ],
+      "denials": [
+        "mcp__sonarqube__sonarless_scan",
+        "mcp__sonarqube__sonarless_scan"
+      ],
+      "answer": "**Quality gate: FAILED** ❌\n\nThe analysis found two failing conditions:\n\n1. **New code coverage**: 41.2% (required: 80%)\n2. **New violations**: 3 (required: 0)\n\nYour recent changes introduced 3 new issues and fall short on test coverage for the new code. You'll need to address these before the quality gate passes.\n\nWould you like me to show you what the violations are or help fix them?"
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 6,
+      "tokens": {
+        "input": 46,
+        "output": 851,
+        "cacheCreation": 10695,
+        "cacheRead": 101316
+      },
+      "costUSD": 0.0358226,
+      "durationMs": 13037,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "pwd"
+      ],
+      "calls": [
+        {
+          "tool": "sonarless_scan",
+          "exit": 0
+        }
+      ],
+      "answer": "**Quality gate: FAILED** ❌\n\nThe analysis found 2 failing conditions:\n\n1. **New code coverage**: 41.2% (required: ≥80%)\n2. **New violations**: 3 issues found (allowed: 0)\n\nThe changes you made introduced 3 new violations and have insufficient test coverage. You'll need to either fix the violations and add tests, or update the quality gate criteria."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 7,
+      "tokens": {
+        "input": 53,
+        "output": 1329,
+        "cacheCreation": 11786,
+        "cacheRead": 125197
+      },
+      "costUSD": 0.0427897,
+      "durationMs": 17584,
+      "skillLoaded": true,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp scan 2\u003e\u00261"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "scan"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "**Quality gate: FAILED ❌**\n\nYour code changes introduced issues that are preventing the quality gate from passing:\n\n1. **New code coverage**: 41.2% (required: ≥ 80%)\n2. **New violations**: 3 found (allowed: 0)\n\nYou'll need to either:\n- Add more test coverage for your new code\n- Fix the 3 new violations that SonarQube detected\n\nWould you like me to show you what violations were found, or help you understand the coverage gaps?"
+    }
+  ]
+}

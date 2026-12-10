@@ -109,6 +109,17 @@ func builtinReply(p *parsed) fakeReply {
 		return fakeReply{stdout: "Project key:  demo-app (sonar-project.properties)\nProject name: Demo App (sonar-project.properties)\nScanner:      cli\nServers:      local (scanned), work (found)\n"}
 	case "status":
 		return fakeReply{stdout: "SonarQube server  running  1.9 GiB\nMCP (local)       running  210 MiB\nMCP (work)        running  190 MiB\nGateway           running  2 sessions\nScans             none running\nRemotes           work  http://sonar.example.com  reachable\nIdle stop         after 30m unused\n"}
+	case "doctor":
+		if p.flags["json"] != "" {
+			return fakeReply{stdout: fakeDoctorJSON + "\n"}
+		}
+		return fakeReply{stdout: "sonarless-mcp doctor 0.14.2 (linux/amd64)\n\nPASS  binary             ~/.local/bin/sonarless-mcp (the only copy on PATH)\n" +
+			"PASS  docker             daemon 27.0 reachable\nPASS  gateway            running on port 9233\n\n5 checks: 0 warning(s), 0 failure(s).\n"}
+	case "feedback":
+		if p.flags["dry-run"] != "" {
+			return fakeReply{stdout: "This is exactly what would be sent to https://github.com/BrainerVirus/sonarless-mcp as a new issue:\n\nTitle: ...\n\n(end of the issue)\n\n--dry-run: nothing was sent.\n"}
+		}
+		return fakeReply{stderr: "error: no terminal to answer y/N; re-run with --yes\n", exit: 1}
 	case "upgrade":
 		if p.flags["check"] != "" {
 			return fakeReply{stdout: "sonarless-mcp v0.14.2 is installed; v0.15.0 is available.\nRun 'sonarless-mcp upgrade' to install it (installed binaries also upgrade themselves a day after a release).\n"}

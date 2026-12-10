@@ -76,7 +76,7 @@ func defaultUpgrader(cfg *config.Config, log io.Writer) *update.Upgrader {
 func refreshSkillsBefore(cmd *cobra.Command) {
 	for c := cmd; c != nil; c = c.Parent() {
 		switch c.Name() {
-		case "skill", "upgrade", "version", "help", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
+		case "skill", "upgrade", "version", "doctor", "help", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
 			return
 		}
 	}

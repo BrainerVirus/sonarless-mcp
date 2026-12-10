@@ -111,8 +111,9 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		Short: "Local SonarQube for any project, plus a shared MCP server for AI agents",
 		Long: "Local SonarQube for any project, plus a shared MCP server for AI agents.\n\n" +
 			"Exit status: 0 on success, 1 on any error (a usage error names the flag you\n" +
-			"probably meant), 2 when scan --fail-on-gate (or " + config.FailOnGate + "=true)\n" +
-			"finds a failing quality gate. Without it a failing gate is reported, not an error.\n\n" +
+			"probably meant; doctor exits 1 when a check fails), 2 when scan --fail-on-gate\n" +
+			"(or " + config.FailOnGate + "=true) finds a failing quality gate. Without it a\n" +
+			"failing gate is reported, not an error.\n\n" +
 			config.EnvHelp(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -164,6 +165,8 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 	root.AddCommand(reset)
 
 	root.AddCommand(statusCommand())
+	root.AddCommand(doctorCommand())
+	root.AddCommand(feedbackCommand())
 	root.AddCommand(appcdsCommand())
 
 	root.AddCommand(scanCommand(ctx))

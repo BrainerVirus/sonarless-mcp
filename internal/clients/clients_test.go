@@ -308,3 +308,65 @@ func TestCodexInlineAndCommentedEntries(t *testing.T) {
 		t.Errorf("duplicated:\n%s", b)
 	}
 }
+
+func TestGivenClaudeCodeWhenItsEntryIsReadThenTheConfigFileIsReadAndNoCommandRuns(t *testing.T) {
+	for _, tc := range []struct {
+		name, configDir, body string
+		want                  string // "" = no entry of ours
+	}{
+		{"ours", "", `{"mcpServers":{"sonarqube":{"command":"/opt/bin/sonarless-mcp","args":["mcp"]}}}`, "/opt/bin/sonarless-mcp"},
+		{"ours under the alternate name", "", `{"mcpServers":{"sonarqube":{"type":"http","url":"https://sonar.example"},"sonarqube-local":{"type":"http","url":"http://127.0.0.1:9233/sonarless-mcp"}}}`, "127.0.0.1:9233"},
+		{"foreign only", "", `{"mcpServers":{"sonarqube":{"command":"docker"}}}`, ""},
+		{"no file", "", "", ""},
+		{"CLAUDE_CONFIG_DIR", "cfg", `{"mcpServers":{"sonarqube":{"command":"/cfg/sonarless-mcp"}}}`, "/cfg/sonarless-mcp"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			dir := home
+			t.Setenv("CLAUDE_CONFIG_DIR", "")
+			if tc.configDir != "" {
+				dir = filepath.Join(home, tc.configDir)
+				t.Setenv("CLAUDE_CONFIG_DIR", dir)
+			}
+			if tc.body != "" {
+				_ = os.MkdirAll(dir, 0o755)
+				if err := os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(tc.body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			env := Env{Home: home, GOOS: "linux",
+				Look: func(n string) (string, error) { return "/usr/bin/" + n, nil },
+				Run: func(name string, args ...string) (string, error) {
+					t.Errorf("ran %s %v: reading the entry must not run the claude CLI", name, args)
+					return "", os.ErrNotExist
+				}}
+			v, ok := clientByID("claude").Entry(env)
+			if ok != (tc.want != "") || !strings.Contains(v, tc.want) {
+				t.Errorf("Entry = %q, %v; want %q", v, ok, tc.want)
+			}
+		})
+	}
+}
+
+func TestGivenOurEntryNextToAForeignOneWhenEntryIsReadThenItReturnsOursOnly(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", "")
+	env := Env{Home: home, GOOS: "linux"}
+	for _, id := range []string{"cursor", "codex"} {
+		c := clientByID(id)
+		if _, ok := c.Entry(env); ok {
+			t.Fatalf("%s: an entry before any registration", id)
+		}
+		if _, err := c.Register(env, "/opt/bin/sonarless-mcp"); err != nil {
+			t.Fatal(err)
+		}
+		if v, ok := c.Entry(env); !ok || !strings.Contains(v, "/opt/bin/sonarless-mcp") {
+			t.Errorf("%s: Entry = %q, %v", id, v, ok)
+		}
+	}
+	f := filepath.Join(home, ".cursor", "mcp.json")
+	_ = os.WriteFile(f, []byte(`{"mcpServers":{"sonarqube":{"command":"docker"}}}`), 0o644)
+	if v, ok := clientByID("cursor").Entry(env); ok {
+		t.Errorf("a foreign entry read as ours: %q", v)
+	}
+}

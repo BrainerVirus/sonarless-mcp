@@ -44,6 +44,9 @@ type Rule struct {
 	// BeforeFailed (calls only): Before counts only calls that failed, such as
 	// a guessed flag, and the rule holds when there is none.
 	BeforeFailed bool `json:"beforeFailed,omitempty"`
+	// AnyExit (require only): a failed call counts too, for a command that
+	// reports what it found through its exit status (doctor exits 1).
+	AnyExit bool `json:"anyExit,omitempty"`
 	// Times (forbid only): the rule breaks at this many matching lines
 	// (default 1); 2 catches a write that was repeated.
 	Times int `json:"times,omitempty"`

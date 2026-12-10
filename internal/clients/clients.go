@@ -29,7 +29,10 @@ type Client struct {
 	// Detected: the client is installed. Configured: sonarqube is registered.
 	Detected   func(env Env) bool
 	Configured func(env Env) bool
-	Register   func(env Env, exe string) (name string, err error)
+	// Entry returns the raw text of the registered sonarqube entry that
+	// launches sonarless-mcp (what `doctor` checks), if there is one.
+	Entry    func(env Env) (string, bool)
+	Register func(env Env, exe string) (name string, err error)
 	// Direct says what the client needs to reach the gateway over HTTP;
 	// RegisterDirect (nil for ShimOnly) writes that entry instead of the shim.
 	Direct         Needs
@@ -152,6 +155,16 @@ var names = []string{ServerName, AltServerName}
 // ours reports whether a config entry launches sonarless-mcp.
 func ours(entry string) bool { return strings.Contains(entry, "sonarless-mcp") }
 
+// oursEntry returns the first of names whose entry launches sonarless-mcp.
+func oursEntry(entry func(name string) (string, bool)) (string, bool) {
+	for _, n := range names {
+		if v, ok := entry(n); ok && ours(v) {
+			return v, true
+		}
+	}
+	return "", false
+}
+
 // pickName returns the name to register under: ServerName unless it is taken
 // by someone else's server.
 func pickName(entry func(name string) (string, bool)) string {
@@ -177,12 +190,16 @@ func claude() Client {
 			if !e.has("claude") {
 				return false
 			}
-			for _, n := range names {
-				if out, ok := entry(e)(n); ok && ours(out) {
-					return true
-				}
+			_, ok := oursEntry(entry(e))
+			return ok
+		},
+		// Entry reads the user-scope entry from Claude Code's config file:
+		// `doctor` runs no claude command (which writes the CLI's own logs).
+		Entry: func(e Env) (string, bool) {
+			if !e.has("claude") {
+				return "", false
 			}
-			return false
+			return oursEntry(func(name string) (string, bool) { return jsonEntry(claudeConfigFile(e), "mcpServers", name) })
 		},
 		Register: func(e Env, exe string) (string, error) {
 			name := pickName(entry(e))
@@ -212,6 +229,15 @@ func claude() Client {
 	}
 }
 
+// claudeConfigFile is where Claude Code keeps its user-scope MCP servers
+// (`mcpServers`): .claude.json in CLAUDE_CONFIG_DIR, or in the home.
+func claudeConfigFile(e Env) string {
+	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
+		return filepath.Join(d, ".claude.json")
+	}
+	return filepath.Join(e.Home, ".claude.json")
+}
+
 // jsonClient wires a client whose MCP servers live in one JSON object.
 // sections(e)[0] is where entries are written; every section is checked
 // for (and cleaned of) entries an older layout left behind.
@@ -222,15 +248,13 @@ func jsonClient(id, label string, file func(Env) string, sections func(Env) []st
 	}
 	c := Client{
 		ID: id, Label: label, Detected: detected, Where: file, Direct: needs,
-		Configured: func(e Env) bool {
+		Entry: func(e Env) (string, bool) {
 			for _, s := range sections(e) {
-				for _, n := range names {
-					if v, ok := jsonEntry(file(e), s, n); ok && ours(v) {
-						return true
-					}
+				if v, ok := oursEntry(func(n string) (string, bool) { return jsonEntry(file(e), s, n) }); ok {
+					return v, true
 				}
 			}
-			return false
+			return "", false
 		},
 		Register: func(e Env, exe string) (string, error) {
 			name := pickName(entry(e))
@@ -249,6 +273,7 @@ func jsonClient(id, label string, file func(Env) string, sections func(Env) []st
 			return nil
 		},
 	}
+	c.Configured = func(e Env) bool { _, ok := c.Entry(e); return ok }
 	if direct != nil {
 		c.RegisterDirect = func(e Env, d Direct) (string, error) {
 			name := pickName(entry(e))
@@ -434,15 +459,9 @@ func codex() Client {
 	}
 	return Client{
 		ID: "codex", Label: "Codex", Where: file,
-		Detected: func(e Env) bool { return e.has("codex") },
-		Configured: func(e Env) bool {
-			for _, n := range names {
-				if v, ok := entry(e)(n); ok && ours(v) {
-					return true
-				}
-			}
-			return false
-		},
+		Detected:   func(e Env) bool { return e.has("codex") },
+		Configured: func(e Env) bool { _, ok := oursEntry(entry(e)); return ok },
+		Entry:      func(e Env) (string, bool) { return oursEntry(entry(e)) },
 		Register: func(e Env, exe string) (string, error) {
 			name := pickName(entry(e))
 			q, _ := json.Marshal(exe) // TOML basic strings share JSON's escaping

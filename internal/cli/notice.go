@@ -50,6 +50,8 @@ var (
 // itself, and shell completion.
 var noticeSkips = map[string]bool{
 	"mcp": true, "serve": true, "daemon": true, "ensure": true, "upgrade": true, "completion": true,
+	"doctor":                  true, // reaches GitHub only with --check-latest
+	"feedback":                true, // its output is the payload
 	cobra.ShellCompRequestCmd: true, cobra.ShellCompNoDescRequestCmd: true,
 }
 

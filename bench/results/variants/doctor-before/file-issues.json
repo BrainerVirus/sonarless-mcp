@@ -1,0 +1,100 @@
+{
+  "case": "file-issues",
+  "model": "claude-haiku-4-5",
+  "key": "1-4134af3d13572a03-08d02c6a1127a519-claude-haiku-4-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 28,
+        "output": 842,
+        "cacheCreation": 9283,
+        "cacheRead": 54582
+      },
+      "costUSD": 0.0282622,
+      "durationMs": 11158,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "demo-app:src/payment.ts"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "Your local SonarQube found **2 issues** in `src/payment.ts`:\n\n1. **Line 2** — MAJOR: Remove this useless assignment to variable \"fee\" (rule `typescript:S1854`)\n2. **Line 4** — MINOR: Remove the declaration of the unused 'unused' variable (rule `typescript:S1481`)\n\nWould you like me to view the file to see these issues in context, or fix them?"
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 28,
+        "output": 863,
+        "cacheCreation": 9284,
+        "cacheRead": 54534
+      },
+      "costUSD": 0.028364399999999998,
+      "durationMs": 11018,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "demo-app:src/payment.ts"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "Your local SonarQube found **2 issues** in `src/payment.ts`:\n\n1. **Line 2 (MAJOR)** — Rule `typescript:S1854`\n   - \"Remove this useless assignment to variable \\\"fee\\\".\"\n\n2. **Line 4 (MINOR)** — Rule `typescript:S1481`\n   - \"Remove the declaration of the unused 'unused' variable.\"\n\nWould you like me to show you the file, fix these issues, or get more details on either rule?"
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 28,
+        "output": 1115,
+        "cacheCreation": 9537,
+        "cacheRead": 54738
+      },
+      "costUSD": 0.0301508,
+      "durationMs": 14607,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "src/payment.ts"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "Your local SonarQube found **2 issues** in `src/payment.ts`:\n\n1. **Line 2** — `typescript:S1854` (MAJOR)\n   - \"Remove this useless assignment to variable \\\"fee\\\".\"\n\n2. **Line 4** — `typescript:S1481` (MINOR)\n   - \"Remove the declaration of the unused 'unused' variable.\"\n\nBoth are code quality issues related to unused variables and assignments. Would you like me to view the file and fix these issues?"
+    }
+  ]
+}
