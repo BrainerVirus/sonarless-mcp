@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
+	"github.com/BrainerVirus/sonarless-mcp/internal/testenv"
 	"github.com/BrainerVirus/sonarless-mcp/internal/update"
 	"github.com/BrainerVirus/sonarless-mcp/internal/update/updatetest"
 )
@@ -26,7 +27,7 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv(fakeHelperEnv); mode != "" {
 		os.Exit(fakeHelper(mode, os.Args[1:]))
 	}
-	os.Exit(m.Run())
+	os.Exit(testenv.Guard(m))
 }
 
 func fakeHelper(mode string, args []string) int {

@@ -5,19 +5,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BrainerVirus/sonarless-mcp/internal/testenv"
 )
 
-// TestMain keeps every test's skill registry out of the real config dir.
-func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "sonarless-clients-test")
-	if err != nil {
-		panic(err)
-	}
-	_ = os.Setenv("SONARLESS_HOME", dir)
-	code := m.Run()
-	_ = os.RemoveAll(dir)
-	os.Exit(code)
-}
+// TestMain keeps every test away from the real docker, home, config dirs
+// (the skill registry refresh runs with each auto-update) and ports.
+func TestMain(m *testing.M) { os.Exit(testenv.Guard(m)) }
 
 func setVersion(t *testing.T, v string) {
 	t.Helper()

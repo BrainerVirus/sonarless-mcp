@@ -10,8 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"testing"
 )
 
 // ErrNotFound is returned when a container, network or volume doesn't exist.
@@ -19,6 +22,9 @@ var ErrNotFound = errors.New("not found")
 
 // Run executes `docker args...` and returns trimmed stdout.
 func Run(ctx context.Context, args ...string) (string, error) {
+	if err := refuseRealDocker(); err != nil {
+		return "", err
+	}
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -38,6 +44,9 @@ func Run(ctx context.Context, args ...string) (string, error) {
 // Stream executes `docker args...`, sending its output to out (stdout and
 // stderr both). Never os.Stdout from MCP code paths: there it's the protocol.
 func Stream(ctx context.Context, out io.Writer, args ...string) error {
+	if err := refuseRealDocker(); err != nil {
+		return err
+	}
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdout, cmd.Stderr = out, out
 	return cmd.Run()
@@ -48,6 +57,9 @@ func Stream(ctx context.Context, out io.Writer, args ...string) error {
 // own statuses: 126 when the command cannot run, 127 when the image lacks
 // it. err is set only when the docker CLI itself could not run.
 func Exec(ctx context.Context, name string, args ...string) (stdout string, status int, err error) {
+	if err := refuseRealDocker(); err != nil {
+		return "", 0, err
+	}
 	cmd := exec.CommandContext(ctx, "docker", append([]string{"exec", name}, args...)...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -57,6 +69,45 @@ func Exec(ctx context.Context, name string, args ...string) (stdout string, stat
 		return out.String(), exit.ExitCode(), nil
 	}
 	return out.String(), 0, err
+}
+
+// TestDockerOK, set to 1, lets a test binary run a docker outside the temp
+// dir (a fake the test built somewhere else).
+const TestDockerOK = "SL_TEST_DOCKER_OK"
+
+// refuseRealDocker stops a test binary from running the real docker CLI: in
+// a test, the docker on PATH must be a fake under the temp dir (where
+// t.TempDir puts it) or the test must set TestDockerOK.
+func refuseRealDocker() error {
+	if !testing.Testing() || os.Getenv(TestDockerOK) == "1" {
+		return nil
+	}
+	path, err := exec.LookPath("docker")
+	if err != nil {
+		return nil // nothing to run; exec reports it
+	}
+	if underTemp(path) {
+		return nil
+	}
+	return fmt.Errorf("refusing to run %s from a test: put a fake docker on PATH", path)
+}
+
+func underTemp(path string) bool {
+	for _, p := range []string{path, evalSymlinks(path)} {
+		for _, tmp := range []string{os.TempDir(), evalSymlinks(os.TempDir())} {
+			if rel, err := filepath.Rel(tmp, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func evalSymlinks(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return p
 }
 
 // Available reports whether the docker daemon is reachable.

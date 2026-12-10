@@ -9,6 +9,7 @@ import (
 
 func TestGatewayTokenIsCreatedOnceAndPrivate(t *testing.T) {
 	t.Setenv("SONARLESS_HOME", t.TempDir())
+	t.Setenv(GatewayPort, "") // the default port
 	c, _, err := Load("")
 	if err != nil {
 		t.Fatal(err)
