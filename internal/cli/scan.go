@@ -47,7 +47,10 @@ func scanCommand(ctx context.Context) *cobra.Command {
 		Use:   "scan [dir]",
 		Short: "Scan a project (auto-detects key and maven/gradle/dotnet/cli scanner)",
 		Long: "Scan a project (auto-detects key and maven/gradle/dotnet/cli scanner) and print\n" +
-			"its quality gate. A failing gate exits 0 unless --fail-on-gate (or\n" +
+			"a summary: its quality gate, key metrics and where the full scanner log is\n" +
+			"saved (--verbose streams it). SCM is turned off when the scanner could not\n" +
+			"read it (no git repository, a shallow clone, ...) unless -D sonar.scm.disabled\n" +
+			"is given. A failing gate exits 0 unless --fail-on-gate (or\n" +
 			config.FailOnGate + "=true) is set; then it exits 2.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -75,6 +78,7 @@ func scanCommand(ctx context.Context) *cobra.Command {
 	cmd.Flags().StringVar(&opt.Scanner, "scanner", "", "force scanner: cli, maven, gradle or dotnet")
 	cmd.Flags().BoolVar(&opt.Tests, "tests", false, "run tests during build-based scans (for coverage)")
 	cmd.Flags().StringArrayVarP(&opt.ExtraArgs, "define", "D", nil, "extra analysis property, e.g. -D sonar.exclusions=**/gen/**")
+	cmd.Flags().BoolVar(&opt.Verbose, "verbose", false, "stream the scanner's full output (it is always saved to the scan log)")
 	cmd.Flags().BoolVar(&failOnGate, "fail-on-gate", false, "exit 2 when the quality gate fails (for CI and scripts)")
 	return cmd
 }

@@ -82,3 +82,25 @@ func TestScanErrorExitsOneEvenWithFailOnGate(t *testing.T) {
 		t.Errorf("exit status %d, want %d", got, exitError)
 	}
 }
+
+func TestScanVerboseFlagReachesTheScan(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want bool
+	}{{nil, false}, {[]string{"--verbose"}, true}} {
+		dir := scanCmdEnv(t)
+		var got scan.Options
+		orig := runScan
+		runScan = func(_ context.Context, _ *config.Config, _ *sonar.Server, _ *project.Project, opt scan.Options) (scan.Result, error) {
+			got = opt
+			return scan.Result{Gate: "OK"}, nil
+		}
+		root := newRootCommand(context.Background())
+		root.SetArgs(append([]string{"scan", dir}, c.args...))
+		_, err := root.ExecuteC()
+		runScan = orig
+		if err != nil || got.Verbose != c.want {
+			t.Errorf("scan %v: err %v, Verbose %v, want %v", c.args, err, got.Verbose, c.want)
+		}
+	}
+}
