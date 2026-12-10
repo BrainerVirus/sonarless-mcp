@@ -140,10 +140,12 @@ Once per repository:
 2. **Allow auto-merge** in the repository settings (General, Pull Requests).
 3. **A ruleset on `main`** that requires the `ci` checks (`commits`, the three
    `test` and three `installers` jobs). Without required checks, auto-merge
-   merges at once instead of waiting for CI. Add **GitHub Actions** and
-   **Repository admin** as bypass actors: semantic-release pushes its release
-   commit and tag to main with `GITHUB_TOKEN` from `release.yml`, and that
-   push must pass the ruleset.
+   merges at once instead of waiting for CI. Add **Repository admin** as the
+   bypass actor. On a personal repository GitHub refuses GitHub Actions as a
+   bypass actor, so `release.yml` pushes its release commit and tag with
+   `AUTOMATION_TOKEN` (an admin's PAT, which the bypass covers), not
+   `GITHUB_TOKEN`. The release commit's `[skip ci]` keeps that push from
+   starting another run.
 
 The labels (`upstream`, `upstream-break`, `upstream-review`, `needs-review`)
 are created by the `upstream` workflow on its first run.
