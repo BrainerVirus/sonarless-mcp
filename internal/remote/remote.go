@@ -24,6 +24,18 @@ type Remote struct {
 	URL    string `json:"url"`
 	Branch string `json:"branch,omitempty"` // default branch for tools that take one
 	Port   int    `json:"port"`             // host port of its shared MCP container
+	// Projects maps a workspace's detected (local) project key to the key the
+	// remote knows the project under, when they differ (`remote sync --key`).
+	Projects map[string]string `json:"projects,omitempty"`
+}
+
+// ProjectKey is the key of the workspace project localKey on this remote:
+// the saved mapping, else localKey itself.
+func (r Remote) ProjectKey(localKey string) string {
+	if k := r.Projects[localKey]; k != "" {
+		return k
+	}
+	return localKey
 }
 
 // Local is the reserved name of the built-in server.
@@ -105,6 +117,9 @@ func Add(cfg *config.Config, r Remote, token string) (Remote, error) {
 	if idx >= 0 {
 		if r.Port == 0 {
 			r.Port = rs[idx].Port
+		}
+		if r.Projects == nil {
+			r.Projects = rs[idx].Projects
 		}
 		rs[idx] = r
 	} else {

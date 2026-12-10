@@ -172,3 +172,48 @@ func (c *Client) Measures(ctx context.Context, key string, metrics []string) (js
 		url.Values{"component": {key}, "metricKeys": {strings.Join(metrics, ",")}}, &r)
 	return r, err
 }
+
+// ProjectRef is one project a server lists.
+type ProjectRef struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+}
+
+// projectPage is how many projects one search page asks for (the API's maximum).
+const projectPage = 500
+
+// Projects lists the projects the token can browse, at most max of them
+// (paged; api/components/search needs no admin rights, unlike
+// api/projects/search). truncated says the server has more.
+func (c *Client) Projects(ctx context.Context, max int) (refs []ProjectRef, truncated bool, err error) {
+	for page := 1; len(refs) < max; page++ {
+		var r struct {
+			Paging     struct{ Total int }
+			Components []ProjectRef
+		}
+		err := c.Do(ctx, http.MethodGet, "/api/components/search", url.Values{
+			"qualifiers": {"TRK"}, "ps": {fmt.Sprint(projectPage)}, "p": {fmt.Sprint(page)}}, &r)
+		if err != nil {
+			return refs, false, err
+		}
+		refs = append(refs, r.Components...)
+		if len(r.Components) < projectPage || page*projectPage >= r.Paging.Total {
+			return refs[:min(len(refs), max)], len(refs) > max, nil
+		}
+	}
+	return refs[:max], true, nil
+}
+
+// HasProject reports whether the server knows the project key. A 404 is a
+// clean "no"; other failures (network, 401/403) are errors.
+func (c *Client) HasProject(ctx context.Context, key string) (bool, error) {
+	err := c.Do(ctx, http.MethodGet, "/api/components/show", url.Values{"component": {key}}, nil)
+	var apiErr *APIError
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound:
+		return false, nil
+	}
+	return false, err
+}

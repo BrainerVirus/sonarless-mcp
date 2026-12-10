@@ -48,32 +48,38 @@ type profile struct {
 	IsBuiltIn bool   `json:"isBuiltIn"`
 }
 
-// SyncProject makes the local server judge project like the remote one: it
-// copies the remote's quality gate, the quality profiles (rule sets) the
-// project uses, and its new-code definition. Copies are named
+// SyncProject makes the local server judge a project like the remote one:
+// it copies the remote's quality gate, the quality profiles (rule sets) the
+// project uses, and its new-code definition. remoteKey is the project's key
+// on the remote, localKey the one local scans use (they differ when the
+// remote knows the project under another key). Copies are named
 // "<prefix>: <remote name>" so nothing local or built-in is overwritten.
-func SyncProject(ctx context.Context, remote, local *Client, project, projectName, prefix string) (*SyncReport, error) {
+func SyncProject(ctx context.Context, remote, local *Client, remoteKey, localKey, projectName, prefix string) (*SyncReport, error) {
 	rep := &SyncReport{RemoteVersion: version(ctx, remote), LocalVersion: version(ctx, local)}
-	if err := remote.Do(ctx, http.MethodGet, "/api/components/show", url.Values{"component": {project}}, nil); err != nil {
-		return nil, fmt.Errorf("project %q not found on the remote server: %w", project, err)
+	if err := remote.Do(ctx, http.MethodGet, "/api/components/show", url.Values{"component": {remoteKey}}, nil); err != nil {
+		return nil, fmt.Errorf("project %q not found on the remote server: %w", remoteKey, err)
 	}
-	if err := local.EnsureProject(ctx, project, projectName); err != nil {
-		return nil, fmt.Errorf("create %q locally: %w", project, err)
+	if err := local.EnsureProject(ctx, localKey, projectName); err != nil {
+		return nil, fmt.Errorf("create %q locally: %w", localKey, err)
 	}
+	k := keys{remote: remoteKey, local: localKey}
 	// Each part is independent: one failing doesn't stop the others, and the
 	// report always says what was applied.
 	var errs []error
-	if err := syncGate(ctx, remote, local, project, prefix, rep); err != nil {
+	if err := syncGate(ctx, remote, local, k, prefix, rep); err != nil {
 		errs = append(errs, fmt.Errorf("quality gate: %w", err))
 	}
-	if err := syncProfiles(ctx, remote, local, project, prefix, rep); err != nil {
+	if err := syncProfiles(ctx, remote, local, k, prefix, rep); err != nil {
 		errs = append(errs, fmt.Errorf("quality profiles: %w", err))
 	}
-	if err := syncNewCode(ctx, remote, local, project, rep); err != nil {
+	if err := syncNewCode(ctx, remote, local, k, rep); err != nil {
 		errs = append(errs, fmt.Errorf("new code definition: %w", err))
 	}
 	return rep, errors.Join(errs...)
 }
+
+// keys is a project's key on the remote and on the local server.
+type keys struct{ remote, local string }
 
 func version(ctx context.Context, c *Client) string {
 	var r struct{ Version string }
@@ -83,11 +89,11 @@ func version(ctx context.Context, c *Client) string {
 	return r.Version
 }
 
-func syncGate(ctx context.Context, remote, local *Client, project, prefix string, rep *SyncReport) error {
+func syncGate(ctx context.Context, remote, local *Client, k keys, prefix string, rep *SyncReport) error {
 	var byProject struct {
 		QualityGate struct{ Name string } `json:"qualityGate"`
 	}
-	if err := remote.Do(ctx, http.MethodGet, "/api/qualitygates/get_by_project", url.Values{"project": {project}}, &byProject); err != nil {
+	if err := remote.Do(ctx, http.MethodGet, "/api/qualitygates/get_by_project", url.Values{"project": {k.remote}}, &byProject); err != nil {
 		return err
 	}
 	var src gate
@@ -118,20 +124,20 @@ func syncGate(ctx context.Context, remote, local *Client, project, prefix string
 			rep.GateSkipped = append(rep.GateSkipped, fmt.Sprintf("%s %s %s (%v)", c.Metric, c.Op, c.Error, err))
 		}
 	}
-	if err := local.Do(ctx, http.MethodPost, "/api/qualitygates/select", url.Values{"gateName": {name}, "projectKey": {project}}, nil); err != nil {
+	if err := local.Do(ctx, http.MethodPost, "/api/qualitygates/select", url.Values{"gateName": {name}, "projectKey": {k.local}}, nil); err != nil {
 		return err
 	}
 	rep.Gate = name
 	return nil
 }
 
-func syncProfiles(ctx context.Context, remote, local *Client, project, prefix string, rep *SyncReport) error {
+func syncProfiles(ctx context.Context, remote, local *Client, k keys, prefix string, rep *SyncReport) error {
 	var rp struct{ Profiles []profile }
-	if err := remote.Do(ctx, http.MethodGet, "/api/qualityprofiles/search", url.Values{"project": {project}}, &rp); err != nil {
+	if err := remote.Do(ctx, http.MethodGet, "/api/qualityprofiles/search", url.Values{"project": {k.remote}}, &rp); err != nil {
 		return err
 	}
 	var lp struct{ Profiles []profile }
-	if err := local.Do(ctx, http.MethodGet, "/api/qualityprofiles/search", url.Values{"project": {project}}, &lp); err != nil {
+	if err := local.Do(ctx, http.MethodGet, "/api/qualityprofiles/search", url.Values{"project": {k.local}}, &lp); err != nil {
 		return err
 	}
 	localByLang := map[string]profile{}
@@ -161,7 +167,7 @@ func syncProfiles(ctx context.Context, remote, local *Client, project, prefix st
 			}
 		}
 		name := prefix + ": " + p.Name
-		if err := copyProfile(ctx, remote, local, p, name, project, rep); err != nil {
+		if err := copyProfile(ctx, remote, local, p, name, k.local, rep); err != nil {
 			rep.ProfilesSkip = append(rep.ProfilesSkip, fmt.Sprintf("%s: %v", p.Language, err))
 			continue
 		}
@@ -203,19 +209,19 @@ func renameProfile(backup []byte, name string) ([]byte, error) {
 	return profileName.ReplaceAll(backup, []byte("${1}"+strings.ReplaceAll(esc.String(), "$", "$$")+"${3}")), nil
 }
 
-func syncNewCode(ctx context.Context, remote, local *Client, project string, rep *SyncReport) error {
+func syncNewCode(ctx context.Context, remote, local *Client, k keys, rep *SyncReport) error {
 	var r struct {
 		Type      string `json:"type"`
 		Value     string `json:"value"`
 		Inherited bool   `json:"inherited"`
 	}
-	if err := remote.Do(ctx, http.MethodGet, "/api/new_code_periods/show", url.Values{"project": {project}}, &r); err != nil {
+	if err := remote.Do(ctx, http.MethodGet, "/api/new_code_periods/show", url.Values{"project": {k.remote}}, &r); err != nil {
 		return nil // older servers: leave the local default
 	}
 	if r.Type == "" || r.Type == "REFERENCE_BRANCH" || r.Type == "SPECIFIC_ANALYSIS" {
 		return nil // depend on branches/analyses that only exist on the remote
 	}
-	v := url.Values{"project": {project}, "type": {r.Type}}
+	v := url.Values{"project": {k.local}, "type": {r.Type}}
 	if r.Value != "" {
 		v.Set("value", r.Value)
 	}
