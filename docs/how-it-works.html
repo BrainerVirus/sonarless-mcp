@@ -387,12 +387,20 @@
       <path d="M40 300 H 660" stroke="#0E2A3B" stroke-width="2" stroke-dasharray="4 6"/>
       <circle cx="40" cy="300" r="10" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2" id="dot-native"/>
       <text x="660" y="280" text-anchor="end" class="small mono" id="t-native">0.000 s</text>
-      <g transform="translate(680 210)"><path d="M0 -110 V 110" stroke="#0E2A3B" stroke-width="3"/><text x="-8" y="134" text-anchor="end" class="small">answered</text></g>
+      <g transform="translate(672 210)"><path d="M0 -118 V 118" stroke="#0E2A3B" stroke-width="3"/><text x="-10" y="134" text-anchor="end" class="small">answered</text></g>
+      <g id="native-badge" opacity="0" transform="translate(470 340)">
+        <rect x="-96" y="-17" width="192" height="30" rx="15" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2"/>
+        <text x="0" y="3" text-anchor="middle" class="small" style="fill:#fff">answered in 0.035 s</text>
+      </g>
+      <g id="java-badge" opacity="0" transform="translate(470 166)">
+        <rect x="-96" y="-17" width="192" height="30" rx="15" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2"/>
+        <text x="0" y="3" text-anchor="middle" class="small" style="fill:#fff">answered in 5.5 s</text>
+      </g>
     </svg>
     </div>
     <div class="controls">
       <button type="button" data-play="engine">Race</button>
-      <span class="caption">Real time: the native dot finishes before you can see it move.</span>
+      <span class="caption">The java line runs in real time. The native line is slowed down about 20x so you can see it; for real, it is done before you blink.</span>
     </div>
   </figure>
 </section>
@@ -551,24 +559,36 @@
     });
   });
 
-  /* 4. engine race, real time */
+  /* 4. engine race: java in real time, native slowed so the eye can follow */
+  const easeInOut = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+  const pop = async g => { g.setAttribute("opacity", 1); await tween(320, p => { const k = .85 + .15 * ease(p); g.setAttribute("transform", g.dataset.pos + ` scale(${k})`); }); };
   const playEngine = guard("engine", async () => {
-    const dj = document.getElementById("dot-java"), dn = document.getElementById("dot-native"), tj = document.getElementById("t-java"), tn = document.getElementById("t-native"), gear = document.getElementById("relay-gear");
-    const x0 = 40, x1 = 670;
+    const dj = document.getElementById("dot-java"), dn = document.getElementById("dot-native"), tj = document.getElementById("t-java"), tn = document.getElementById("t-native"),
+      gear = document.getElementById("relay-gear"), bn = document.getElementById("native-badge"), bj = document.getElementById("java-badge");
+    for (const b of [bn, bj]) { b.dataset.pos ??= b.getAttribute("transform"); b.setAttribute("opacity", 0); }
+    const x0 = 40, x1 = 660;
     dj.setAttribute("cx", x0); dn.setAttribute("cx", x0); tj.textContent = tn.textContent = "0.000 s";
+    await sleep(250);
     const t0 = performance.now();
-    const native = tween(35, p => { dn.setAttribute("cx", x0 + (x1 - x0) * p); tn.textContent = (0.035 * p).toFixed(3) + " s"; });
-    const java = (async () => {
-      await tween(400, p => dj.setAttribute("cx", x0 + (330 - x0) * ease(p)));
-      // the container boots
-      const spin = setInterval(() => gear.setAttribute("transform", `rotate(${(performance.now() / 4) % 360} 0 -40)`), 16);
-      while (performance.now() - t0 < 5150 && !reduce) { tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s"; await new Promise(r => requestAnimationFrame(r)); }
-      clearInterval(spin);
-      await tween(350, p => { dj.setAttribute("cx", 330 + (x1 - 330) * p); tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s"; });
-      tj.textContent = "5.500 s";
+    const native = (async () => {
+      // 0.035 s of real time, shown over 0.75 s with a gentle start and landing
+      await tween(750, p => { dn.setAttribute("cx", x0 + (x1 - x0) * easeInOut(p)); tn.textContent = (0.035 * p).toFixed(3) + " s"; });
+      tn.textContent = "0.035 s";
+      await pop(bn);
     })();
-    await native; tn.textContent = "0.035 s";
-    await java;
+    const java = (async () => {
+      await tween(600, p => { dj.setAttribute("cx", x0 + (318 - x0) * easeInOut(p)); tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s"; });
+      // the container boots: the gear turns while the clock runs
+      while (performance.now() - t0 < 5100 && !reduce) {
+        gear.setAttribute("transform", `rotate(${(performance.now() / 4) % 360} 0 -40)`);
+        tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s";
+        await new Promise(r => requestAnimationFrame(r));
+      }
+      await tween(400, p => { dj.setAttribute("cx", 342 + (x1 - 342) * easeInOut(p)); tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s"; });
+      tj.textContent = "5.500 s";
+      await pop(bj);
+    })();
+    await Promise.all([native, java]);
   });
 
   /* 5. updates: skill cards flip, then the pipeline */
@@ -578,9 +598,20 @@
     const g = el("g", { transform: `translate(${40 + i * 320} 70)` }, cardsG);
     el("rect", { width: 290, height: 92, rx: 12, fill: "#fff", stroke: "#0E2A3B", "stroke-width": 2.5 }, g);
     const t = el("text", { x: 16, y: 34, class: "mono" }, g); t.textContent = path + "/sonarless-mcp";
-    const v = el("text", { x: 16, y: 66, class: "lbl" }, g); v.textContent = "0.16.0  stale";
-    const badge = el("rect", { x: 210, y: 46, width: 64, height: 28, rx: 14, fill: "#FF6F59", stroke: "#0E2A3B", "stroke-width": 2 }, g);
-    return { g, v, badge };
+    // the version line sits in a window, so old and new can slide through it
+    const clipId = `vclip${i}`;
+    const cp = el("clipPath", { id: clipId }, g); el("rect", { x: 10, y: 46, width: 180, height: 30 }, cp);
+    const win = el("g", { "clip-path": `url(#${clipId})` }, g);
+    const vOld = el("text", { x: 16, y: 66, class: "lbl" }, win); vOld.textContent = "0.16.0";
+    const vNew = el("text", { x: 16, y: 96, class: "lbl" }, win); vNew.textContent = "0.17.0";
+    // the status pill: coral "stale", filled with kelp from the left
+    const pill = el("g", { transform: "translate(196 46)" }, g);
+    const pc = el("clipPath", { id: `pclip${i}` }, pill); el("rect", { width: 80, height: 28, rx: 14 }, pc);
+    el("rect", { width: 80, height: 28, rx: 14, fill: "#FF6F59" }, pill);
+    const fill = el("rect", { width: 0, height: 28, fill: "#3BAA7A", "clip-path": `url(#pclip${i})` }, pill);
+    el("rect", { width: 80, height: 28, rx: 14, fill: "none", stroke: "#0E2A3B", "stroke-width": 2 }, pill);
+    const label = el("text", { x: 40, y: 19, "text-anchor": "middle", class: "small", style: "fill:#fff" }, pill); label.textContent = "stale";
+    return { vOld, vNew, fill, label };
   });
   const pipe = document.getElementById("pipeline");
   const steps = [["daily check", 70], ["smoke test", 230], ["PR + CI", 390], ["release", 560]];
@@ -593,14 +624,17 @@
   for (let i = 0; i < steps.length - 1; i++) el("path", { d: `M${steps[i][1] + 26} 290 H ${steps[i + 1][1] - 26}`, stroke: "#0E2A3B", "stroke-width": 2, "stroke-dasharray": "4 6" }, pipe);
   const runUpdates = async fail => {
     const cap = document.getElementById("cap-updates");
-    cardEls.forEach(c => { c.v.textContent = "0.16.0  stale"; c.badge.setAttribute("fill", "#FF6F59"); c.g.setAttribute("transform", c.g.getAttribute("transform").replace(/ scale\(.*\)/, "")); });
+    cardEls.forEach(c => { c.vOld.setAttribute("y", 66); c.vNew.setAttribute("y", 96); c.fill.setAttribute("width", 0); c.label.textContent = "stale"; });
     stepEls.forEach((s, i) => { s.c.setAttribute("fill", "#EAF3F4"); if (i === 3) s.t.textContent = "release"; });
     cap.textContent = "Upgraded sonarless-mcp 0.16.0 to 0.17.0";
     for (const c of cardEls) {
-      const base = c.g.getAttribute("transform");
-      await tween(380, p => { const sy = Math.abs(Math.cos(Math.PI * p)); c.g.setAttribute("transform", `${base} scale(1 ${Math.max(.02, sy)})`); if (p > .5) { c.v.textContent = "0.17.0  updated"; c.badge.setAttribute("fill", "#3BAA7A"); } });
-      c.g.setAttribute("transform", base);
-      await sleep(150);
+      await tween(700, p => {
+        const e = easeInOut(p);
+        c.fill.setAttribute("width", 80 * e);
+        c.vOld.setAttribute("y", 66 - 30 * e); c.vNew.setAttribute("y", 96 - 30 * e);
+        if (p > .55) c.label.textContent = "updated";
+      });
+      await sleep(120);
     }
     cap.textContent = fail ? "SonarQube 27.1 is out; the smoke test fails" : "SonarQube 26.12 is out; the smoke test passes";
     for (let i = 0; i < stepEls.length; i++) {
