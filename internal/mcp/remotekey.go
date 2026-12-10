@@ -37,6 +37,7 @@ func (b *Backend) resolveProject(ctx context.Context, p *project.Project) {
 		return
 	}
 	b.key.Store(res.Key)
+	b.found.Store(res.Found)
 	b.inject.Store(true)
 	switch {
 	case res.Found == remote.FoundMatched:
@@ -73,7 +74,11 @@ func (s *Shim) remoteNotes(ctx context.Context, b *Backend, req message, replies
 			}
 		}
 		if failed(*r) {
-			if h := s.projectHint(ctx, b, req.Params); h != "" {
+			n, refound := s.recheckKey(ctx, b, req.Params)
+			if n != "" {
+				texts = append(texts, n)
+			}
+			if h := s.projectHint(ctx, b, req.Params); h != "" && !refound {
 				texts = append(texts, h)
 			}
 		}
@@ -81,6 +86,60 @@ func (s *Shim) remoteNotes(ctx context.Context, b *Backend, req message, replies
 			appendText(r, "sonarless-mcp: "+t)
 		}
 	}
+}
+
+// recheckKey handles a failed call on the key this session found for the
+// workspace (not one the user saved): when the remote no longer has it, the
+// key is dropped and the project resolved once more, on a fresh project
+// list. It says what happened ("" when the key still exists, was saved, or
+// wasn't used) and whether a new default was found.
+func (s *Shim) recheckKey(ctx context.Context, b *Backend, params json.RawMessage) (string, bool) {
+	if s.Project == nil || !b.inject.Load() {
+		return "", false
+	}
+	if found, _ := b.found.Load().(string); found == remote.FoundMapped {
+		return "", false
+	}
+	old := b.projectKey(s.Project)
+	var p struct {
+		Arguments map[string]any `json:"arguments"`
+	}
+	_ = json.Unmarshal(params, &p)
+	used := false
+	for _, name := range []string{"projectKey", "projectKeys", "projects"} {
+		switch v := p.Arguments[name].(type) {
+		case string:
+			used = used || v == old
+		case []any:
+			for _, x := range v {
+				used = used || x == old
+			}
+		}
+	}
+	if !used {
+		return "", false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	c := sonar.NewToken(b.APIURL, b.currentToken())
+	if ok, err := c.HasProject(ctx, old); err != nil || ok {
+		return "", false
+	}
+	if !b.key.CompareAndSwap(old, "") { // another call already dropped it
+		return "", false
+	}
+	b.inject.Store(false)
+	b.found.Store("")
+	remote.ForgetProjects(c)
+	b.resolveProject(ctx, s.Project)
+	text := fmt.Sprintf("%q is no longer on server %q", old, b.Name)
+	if !b.inject.Load() {
+		return text + "; projectKey is no longer filled in for this workspace there.", false
+	}
+	if n, _ := b.note.Swap("").(string); n != "" {
+		return text + "; " + n, true
+	}
+	return fmt.Sprintf("%s; tools now default to %q there.", text, b.projectKey(s.Project)), true
 }
 
 // failed reports a JSON-RPC error or a tool result with isError.

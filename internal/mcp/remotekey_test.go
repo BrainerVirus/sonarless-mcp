@@ -25,27 +25,37 @@ type fakeRemoteSonar struct {
 	calls []string
 }
 
+// setKeys changes the projects the server knows (a project renamed or moved).
+func (f *fakeRemoteSonar) setKeys(keys ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.keys = keys
+}
+
 func (f *fakeRemoteSonar) serve(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		f.mu.Lock()
+		keys := slices.Clone(f.keys)
+		f.mu.Unlock()
 		switch r.URL.Path {
 		case "/api/system/status":
 			_, _ = io.WriteString(w, `{"status":"UP"}`)
 		case "/api/components/show":
-			if slices.Contains(f.keys, q.Get("component")) {
+			if slices.Contains(keys, q.Get("component")) {
 				_, _ = io.WriteString(w, `{"component":{}}`)
 				return
 			}
 			http.Error(w, `{"errors":[{"msg":"Component key not found"}]}`, http.StatusNotFound)
 		case "/api/components/search":
 			var comps []map[string]string
-			for _, k := range f.keys {
+			for _, k := range keys {
 				comps = append(comps, map[string]string{"key": k, "name": k})
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"paging": map[string]int{"total": len(f.keys)}, "components": comps})
+			_ = json.NewEncoder(w).Encode(map[string]any{"paging": map[string]int{"total": len(keys)}, "components": comps})
 		case "/api/measures/component": // for the native engine
-			if !slices.Contains(f.keys, q.Get("component")) {
+			if !slices.Contains(keys, q.Get("component")) {
 				http.Error(w, `{"errors":[{"msg":"not found"}]}`, http.StatusNotFound)
 				return
 			}
@@ -63,7 +73,7 @@ func (f *fakeRemoteSonar) serve(t *testing.T) *httptest.Server {
 			f.calls = append(f.calls, key)
 			f.mu.Unlock()
 			res := map[string]any{"content": []map[string]string{{"type": "text", "text": "measures of " + key}}}
-			if !slices.Contains(f.keys, key) {
+			if !slices.Contains(keys, key) {
 				res = map[string]any{"isError": true, "content": []map[string]string{{"type": "text", "text": "SonarQube answered with Error 404"}}}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": res})
@@ -209,4 +219,57 @@ func TestRemoteNotesNeverReachTheLocalServer(t *testing.T) {
 	if !isErr || strings.Contains(text, "closest keys") {
 		t.Errorf("local failure got a remote hint: %q", text)
 	}
+}
+
+func TestRemoteKeyGoneMidSession(t *testing.T) {
+	t.Run("Given a key found by close match, when it is gone from the remote, then it is dropped and resolved again once", func(t *testing.T) {
+		f := &fakeRemoteSonar{keys: []string{"com.acme:billing-service", "com.acme:ledger"}}
+		call, _ := remoteKeyShim(t, f, "billing-service", nil, false)
+		if text, isErr := replyText(call(1, `{"server":"work","metricKeys":["ncloc"]}`)); isErr || !strings.Contains(text, "measures of com.acme:billing-service") {
+			t.Fatalf("first call: err=%v %q", isErr, text)
+		}
+		f.setKeys("org2:billing-service", "com.acme:ledger") // moved to another org
+		text, isErr := replyText(call(2, `{"server":"work","metricKeys":["ncloc"]}`))
+		if !isErr || !strings.Contains(text, `"com.acme:billing-service" is no longer on server "work"`) ||
+			!strings.Contains(text, `only close match "org2:billing-service"`) || strings.Contains(text, "closest keys there") {
+			t.Errorf("failed call: err=%v %q", isErr, text)
+		}
+		if text, isErr := replyText(call(3, `{"server":"work","metricKeys":["ncloc"]}`)); isErr || !strings.Contains(text, "measures of org2:billing-service") {
+			t.Errorf("next call: err=%v %q", isErr, text)
+		}
+	})
+
+	t.Run("Given a key found by close match, when it is gone and nothing matches now, then projectKey is no longer filled in", func(t *testing.T) {
+		f := &fakeRemoteSonar{keys: []string{"com.acme:billing-service"}}
+		call, _ := remoteKeyShim(t, f, "billing-service", nil, false)
+		_ = call(1, `{"server":"work","metricKeys":["ncloc"]}`)
+		f.setKeys("com.acme:ledger")
+		text, isErr := replyText(call(2, `{"server":"work","metricKeys":["ncloc"]}`))
+		if !isErr || !strings.Contains(text, `"com.acme:billing-service" is no longer on server "work"`) {
+			t.Errorf("failed call: err=%v %q", isErr, text)
+		}
+		_ = call(3, `{"server":"work","metricKeys":["ncloc"]}`)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if got := f.calls[len(f.calls)-1]; got != "" {
+			t.Errorf("still defaulted to %q", got)
+		}
+	})
+
+	t.Run("Given a key saved with remote sync --key, when it is gone, then it is kept (the user chose it)", func(t *testing.T) {
+		f := &fakeRemoteSonar{keys: []string{"com.acme:billing-ui", "com.acme:billing-service"}}
+		call, _ := remoteKeyShim(t, f, "billing", map[string]string{"billing": "com.acme:billing-ui"}, false)
+		_ = call(1, `{"server":"work","metricKeys":["ncloc"]}`)
+		f.setKeys("com.acme:billing-service")
+		text, _ := replyText(call(2, `{"server":"work","metricKeys":["ncloc"]}`))
+		if strings.Contains(text, "no longer on server") {
+			t.Errorf("saved key dropped: %q", text)
+		}
+		_ = call(3, `{"server":"work","metricKeys":["ncloc"]}`)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if got := f.calls[len(f.calls)-1]; got != "com.acme:billing-ui" {
+			t.Errorf("saved key not used: %q", got)
+		}
+	})
 }

@@ -63,6 +63,7 @@ type Backend struct {
 	inject  atomic.Bool  // the workspace's project exists here: default projectKey to it
 	checked atomic.Int64 // unix nanos of the last project check (re-checked while not found)
 	key     atomic.Value // string: the workspace project's key here, when it differs from the detected one
+	found   atomic.Value // string: how key was found (remote.Found*)
 	note    atomic.Value // string: said once with the next tool result (e.g. a key picked by closest match)
 }
 
