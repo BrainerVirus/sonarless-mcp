@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.19.2](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.19.1...v0.19.2) (2026-12-10)
+
+### Performance Improvements
+
+* **update:** verify releases in an embedded helper; startup twice as fast ([#37](https://github.com/BrainerVirus/sonarless-mcp/issues/37)) ([be37340](https://github.com/BrainerVirus/sonarless-mcp/commit/be37340bcfdf57d946aa229f0b3176fa89bde2d9))
+
 ## [0.19.1](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.19.0...v0.19.1) (2026-12-10)
 
 ### Performance Improvements
