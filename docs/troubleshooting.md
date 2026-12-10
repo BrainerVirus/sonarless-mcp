@@ -30,7 +30,7 @@ lists the rest.
 - **A client does not show the `sonarqube` tools.** Restart it after `setup`.
   The first call after a cold start can take a minute while SonarQube starts;
   the tools appear once it answers.
-- **Setup kept the stdio bridge for Cursor, VS Code or Codex.** Those clients
+- **Setup kept the stdio bridge for Grok Build (Cursor), VS Code or Codex.** Those clients
   read the gateway token from `SONARLESS_MCP_TOKEN`; export it in your shell
   profile (setup prints the line), open a new terminal and re-run setup
   ([AI clients](clients.md#gateway-token-and-autostart)).

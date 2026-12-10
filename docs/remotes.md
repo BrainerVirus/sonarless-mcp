@@ -29,7 +29,7 @@ does not.
 
 `remote import <name>` looks for a SonarQube MCP entry in your AI clients that
 is not sonarless-mcp but has `SONARQUBE_URL` and `SONARQUBE_TOKEN` (for example
-a Docker-based `sonarqube` server in VS Code or Cursor) and adds it as a
+a Docker-based `sonarqube` server in VS Code or Grok Build) and adds it as a
 remote. The client entry is left as is.
 
 ## Asking about a remote

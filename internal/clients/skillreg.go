@@ -42,29 +42,25 @@ type SkillRegistry struct {
 	adopted bool // Open recorded copies its file does not list
 }
 
-// sharedSkillDirs are home-level skills directories, relative to the home
-// directory, that no single client owns: ~/.agents/skills is where
-// `npx skills add` keeps its canonical copy, and several agents read it.
-var sharedSkillDirs = []string{filepath.Join(".agents", "skills")}
-
 // HomeSkillDirs returns every home-level skills directory sonarless-mcp
-// knows: the shared ones first, then each client's, without duplicates.
+// knows: ~/.agents/skills (also where `npx skills add` keeps its copy),
+// each client's (Client.SkillDir), then the legacy per-client ones older
+// versions installed into, whose copies are kept current until retired.
 func HomeSkillDirs(e Env) []string {
 	var dirs []string
 	add := func(d string) {
-		if d = filepath.Clean(d); !slices.Contains(dirs, d) {
-			dirs = append(dirs, d)
+		if d != "" && !slices.Contains(dirs, filepath.Clean(d)) {
+			dirs = append(dirs, filepath.Clean(d))
 		}
 	}
 	if e.Home != "" {
-		for _, rel := range sharedSkillDirs {
-			add(filepath.Join(e.Home, rel))
-		}
+		add(AgentsSkillDir(e))
 	}
 	for _, c := range All() {
-		if d := c.SkillDir(e); d != "" {
-			add(d)
-		}
+		add(c.SkillDir(e))
+	}
+	for _, c := range All() {
+		add(c.legacySkillDir(e))
 	}
 	return dirs
 }

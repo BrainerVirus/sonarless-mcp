@@ -262,10 +262,11 @@ func static(section string) func(Env) []string {
 	return func(Env) []string { return []string{section} }
 }
 
-// --- Cursor: ~/.cursor/mcp.json ---
+// --- Grok Build (formerly Cursor): ~/.cursor/mcp.json, which both its
+// desktop app and its terminal UI (`grok`) read ---
 
 func cursor() Client {
-	return jsonClient("cursor", "Cursor",
+	return jsonClient("cursor", "Grok Build (Cursor)",
 		func(e Env) string { return filepath.Join(e.Home, ".cursor", "mcp.json") }, static("mcpServers"),
 		func(e Env) bool {
 			switch e.GOOS {
@@ -282,7 +283,8 @@ func cursor() Client {
 					return true
 				}
 			}
-			return e.has("cursor")
+			// Grok Build's terminal UI also reads ~/.cursor/mcp.json.
+			return e.has("cursor") || e.has("grok")
 		},
 		func(_ Env, exe string) map[string]any {
 			return map[string]any{"command": exe, "args": []string{"mcp", "${workspaceFolder}"}}

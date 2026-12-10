@@ -1,7 +1,8 @@
 # AI clients
 
-sonarless-mcp registers one `sonarqube` MCP server in Claude Code, Cursor,
-opencode, VS Code and Codex. Every client shares one SonarQube server and one
+sonarless-mcp registers one `sonarqube` MCP server in Claude Code, Grok Build
+(formerly Cursor: its desktop app and its `grok` terminal UI), opencode, VS
+Code and Codex. Every client shares one SonarQube server and one
 SonarQube MCP container on the machine.
 
 ## Setup
@@ -15,11 +16,13 @@ sonarless-mcp setup --stdio --yes            # the stdio bridge everywhere inste
 sonarless-mcp setup --remove --yes           # unregister from every configured client
 ```
 
-Client ids: `claude`, `cursor`, `opencode`, `vscode`, `codex`. Without a
-terminal, setup needs `--yes`, `--clients` or `--list`.
+Client ids: `claude`, `cursor` (Grok Build; `grok` works too), `opencode`,
+`vscode`, `codex`. Without a terminal, setup needs `--yes`, `--clients` or
+`--list`.
 
 Setup edits only the `sonarqube` entry of each client's config: Claude Code
-through `claude mcp add-json` (user scope), Cursor `~/.cursor/mcp.json`,
+through `claude mcp add-json` (user scope), Grok Build `~/.cursor/mcp.json`
+(read by both its app and its terminal UI),
 opencode `opencode.json`, VS Code's user `mcp.json`, Codex `config.toml`. If a
 client already has a different `sonarqube` server (say, your company's remote
 SonarQube), it is left untouched and sonarless-mcp registers as
@@ -75,11 +78,11 @@ reference the token instead of holding it:
 |---|---|---|---|---|
 | Claude Code | `type: http` | `headersHelper`: `sonarless-mcp ensure --headers` | the helper: Claude Code's working directory | that same helper, before each connection |
 | opencode | `type: remote`, `oauth: false` (2.x under `mcp.servers`, 1.x under `mcp`) | `{file:<token file>}` | `{env:PWD}` | login autostart |
-| Cursor | `url` + `headers` | `${env:SONARLESS_MCP_TOKEN}` | `${workspaceFolder}` | login autostart |
+| Grok Build (Cursor) | `url` + `headers` | `${env:SONARLESS_MCP_TOKEN}` | `${workspaceFolder}` | login autostart |
 | VS Code | `type: http` in the user `mcp.json` | `${env:SONARLESS_MCP_TOKEN}` | `${workspaceFolder}` | login autostart |
 | Codex | `url` + `bearer_token_env_var` | `SONARLESS_MCP_TOKEN` | `env_http_headers` → `PWD` | login autostart |
 
-Cursor, VS Code and Codex can only read the token from the environment. Add the
+Grok Build, VS Code and Codex can only read the token from the environment. Add the
 line setup prints to your shell profile, open a new terminal and re-run setup:
 
 ```sh
@@ -125,12 +128,17 @@ Every SonarQube tool also takes an optional `server` argument: `local`
 
 ## Agent skill
 
-`sonarless-mcp setup` also installs a `sonarless-mcp` skill for the clients
-with skills (Claude Code `~/.claude/skills`, Cursor `~/.cursor/skills`,
-opencode `~/.config/opencode/skills`, Codex `~/.codex/skills`): a short guide
-the agent loads when you ask about SonarQube or sonarless. It never overwrites
-a skill of yours with the same name. A copy in the shared `~/.agents/skills`
-(where `npx skills add` puts one) is kept up to date as well.
+`sonarless-mcp setup` also installs a `sonarless-mcp` skill, a short guide
+the agent loads when you ask about SonarQube or sonarless, into two
+directories: `~/.claude/skills` for Claude Code, and the shared
+`~/.agents/skills` that Codex, Grok Build (app and terminal UI), opencode and
+VS Code read. Since those clients read both, one copy each keeps any of them
+from loading the skill twice. A copy an older sonarless-mcp put in a client's
+own directory (`~/.codex/skills`, which Codex no longer reads,
+`~/.cursor/skills`, `~/.config/opencode/skills`) is removed when setup or
+`skill install` runs, and kept up to date until then. Setup never overwrites
+a skill of yours with the same name, and `setup --remove` keeps the shared
+copy while another configured client still reads it.
 
 ```sh
 sonarless-mcp skill list            # each copy: dir, version, state, auto|manual

@@ -2,8 +2,8 @@
 
 Local SonarQube for any project, built for AI agents: **one** shared SonarQube
 server and **one** shared [SonarQube MCP server](https://github.com/SonarSource/sonarqube-mcp-server)
-per machine, used by every client (Claude Code, Cursor, opencode, VS Code,
-Codex) at once. Single binary for Linux, macOS and Windows.
+per machine, used by every client (Claude Code, Grok Build (Cursor), opencode,
+VS Code, Codex) at once. Single binary for Linux, macOS and Windows.
 
 > **Standing on the shoulders of [gitricko/sonarless](https://github.com/gitricko/sonarless).**
 > sonarless had the great idea: SonarQube without a hosted server, just Docker
@@ -67,7 +67,7 @@ Register the SonarQube MCP server in:
   Clear all
 
 › [x] Claude Code · detected
-  [x] Cursor · already configured
+  [x] Grok Build (Cursor) · already configured
   [ ] VS Code · not installed
   [x] opencode · detected
   [ ] Codex · not installed
@@ -78,7 +78,7 @@ Register the SonarQube MCP server in:
 Setup registers a `sonarqube` MCP server in each client you pick (or
 `sonarqube-local` when you already have a `sonarqube` entry of your own) and
 installs a short agent skill. Restart the clients. Most connect directly over
-HTTP to one local gateway; Cursor, VS Code and Codex need
+HTTP to one local gateway; Grok Build, VS Code and Codex need
 `SONARLESS_MCP_TOKEN` in your shell for that, and setup prints the line to add.
 How it works, the gateway, the tools agents get and the skill:
 [docs/clients.md](docs/clients.md).

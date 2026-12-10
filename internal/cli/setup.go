@@ -23,14 +23,14 @@ func setupCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "setup",
 		Short: "Register sonarless-mcp in your AI clients (detects what's installed)",
-		Long: `Detect Claude Code, Cursor, opencode, VS Code and Codex, and register the
+		Long: `Detect Claude Code, Grok Build (Cursor), opencode, VS Code and Codex, and register the
 "sonarqube" MCP server in the ones you pick. Installed clients are preselected.
 With --remove, unregister instead.
 
 Clients that can reach the shared gateway ("sonarless-mcp serve") over HTTP are
 pointed at it directly, so no per-client process runs: Claude Code always (its
 headersHelper starts the gateway), opencode once the gateway starts at login,
-and Cursor, VS Code and Codex once it starts at login and SONARLESS_MCP_TOKEN
+and Grok Build, VS Code and Codex once it starts at login and SONARLESS_MCP_TOKEN
 holds the gateway token in your shell. The login autostart, installed here when
 a chosen client needs it, is a systemd user unit on Linux, a LaunchAgent on
 macOS, and on Windows a per-user Run key (HKCU, no admin) that runs
@@ -71,7 +71,7 @@ picks every detected client (or every configured one with --remove);
 
 			if list {
 				for _, o := range opts {
-					fmt.Printf("  %-10s %-12s %s\n", o.ID, o.Label, o.Tag)
+					fmt.Printf("  %-10s %-20s %s\n", o.ID, o.Label, o.Tag)
 				}
 				return nil
 			}
@@ -80,11 +80,16 @@ picks every detected client (or every configured one with --remove);
 			switch {
 			case len(only) > 0:
 				for _, id := range only {
+					if id == "grok" {
+						id = "cursor" // Grok Build, formerly Cursor
+					}
 					if _, ok := byID[id]; !ok {
 						return fmt.Errorf("unknown client %q (want %s)", id, clientIDs(all))
 					}
+					if !slices.Contains(chosen, id) {
+						chosen = append(chosen, id)
+					}
 				}
-				chosen = only
 			case yes:
 				for _, o := range opts {
 					if o.Available {
@@ -116,12 +121,12 @@ picks every detected client (or every configured one with --remove);
 				for _, id := range chosen {
 					c := byID[id]
 					if err := c.Remove(env); err != nil {
-						fmt.Printf("  ✗ %-12s %v\n", c.Label, err)
+						fmt.Printf("  ✗ %-20s %v\n", c.Label, err)
 						failed = append(failed, c.Label)
 						continue
 					}
 					_ = c.RemoveSkill(env)
-					fmt.Printf("  ✓ %-12s removed from %s\n", c.Label, c.Where(env))
+					fmt.Printf("  ✓ %-20s removed from %s\n", c.Label, c.Where(env))
 				}
 				if stillUsed := slices.ContainsFunc(all, func(c clients.Client) bool { return c.Configured(env) }); !stillUsed {
 					removeGateway(env)
@@ -148,7 +153,7 @@ picks every detected client (or every configured one with --remove);
 				for _, r := range results {
 					c := r.Client
 					if r.Err != nil {
-						fmt.Printf("  ✗ %-12s %v\n", c.Label, r.Err)
+						fmt.Printf("  ✗ %-20s %v\n", c.Label, r.Err)
 						failed = append(failed, c.Label)
 						continue
 					}
@@ -160,7 +165,7 @@ picks every detected client (or every configured one with --remove);
 					if r.Name != clients.ServerName {
 						note = fmt.Sprintf(" (your existing %q server was left as is)", clients.ServerName)
 					}
-					fmt.Printf("  ✓ %-12s registered as %q in %s: %s%s\n", c.Label, r.Name, c.Where(env), how, note)
+					fmt.Printf("  ✓ %-20s registered as %q in %s: %s%s\n", c.Label, r.Name, c.Where(env), how, note)
 					if r.Why != "" {
 						fmt.Printf("    (kept the stdio bridge: %s)\n", r.Why)
 						envMissing = envMissing || r.NeedsEnv
@@ -179,7 +184,7 @@ picks every detected client (or every configured one with --remove);
 					fmt.Printf("\nThe gateway (%s) starts at login: %s\n", cfg.GatewayURL(), autostart)
 				}
 				if envMissing && clients.AutostartSupported(env) {
-					fmt.Printf("\nTo connect Cursor/Codex directly too, export the gateway token in your shell profile\n"+
+					fmt.Printf("\nTo connect Grok Build/Codex directly too, export the gateway token in your shell profile\n"+
 						"(~/.bashrc, ~/.zshrc, ...), open a new terminal and re-run `sonarless-mcp setup`:\n"+
 						"  export %s=\"$(cat %s)\"\n", config.GatewayTokenEnv, shellQuote(cfg.GatewayTokenFile()))
 				}
@@ -196,7 +201,7 @@ picks every detected client (or every configured one with --remove);
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "no picker: use every detected (or, with --remove, configured) client")
-	cmd.Flags().StringSliceVar(&only, "clients", nil, "no picker: these clients (claude,cursor,opencode,vscode,codex)")
+	cmd.Flags().StringSliceVar(&only, "clients", nil, "no picker: these clients (claude,cursor,opencode,vscode,codex; grok = cursor)")
 	cmd.Flags().BoolVar(&remove, "remove", false, "unregister instead of register")
 	cmd.Flags().BoolVar(&list, "list", false, "only show which clients are detected/configured; change nothing")
 	cmd.Flags().BoolVar(&stdio, "stdio", false, "register the stdio bridge (`sonarless-mcp mcp`) everywhere instead of direct HTTP")

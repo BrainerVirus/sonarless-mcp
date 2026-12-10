@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -27,7 +28,8 @@ func skillCommand() *cobra.Command {
 		Use:   "skill",
 		Short: "Print, install and keep up to date the sonarless-mcp agent skill",
 		Long: `Print, install and keep up to date the agent skill that teaches coding
-agents (Claude Code, Cursor, opencode, Codex) how to use sonarless-mcp. The
+agents (Claude Code, Codex, Grok Build, opencode, VS Code) how to use
+sonarless-mcp. The
 skill is built into this binary and stamped with its version. sonarless-mcp
 remembers where it installed the skill and rewrites the copies in your home
 directory when it upgrades, or when a newer sonarless-mcp first runs. These
@@ -58,9 +60,12 @@ func skillInstallCommand() *cobra.Command {
 		Use:   "install [--dir <skills-dir>]",
 		Short: "Install the skill into agents' skills directories",
 		Long: `Write the skill to <skills-dir>/sonarless-mcp/SKILL.md, stamped with this
-version. Without --dir, install into the skills directory of every detected
-client (Claude Code ~/.claude/skills, Cursor ~/.cursor/skills, opencode
-~/.config/opencode/skills, Codex ~/.codex/skills).
+version. Without --dir, install into the skills directories the detected
+clients read: ~/.claude/skills for Claude Code, and ~/.agents/skills for
+Codex, Grok Build (Cursor), opencode and VS Code. A copy an older
+sonarless-mcp put in one of those clients' own directories (~/.codex/skills,
+~/.cursor/skills, ~/.config/opencode/skills) is then removed, so no client
+loads the skill twice.
 
 sonarless-mcp records every directory it installs into (see skill list) and
 keeps the copies in your home directory at its own version. A copy in a
@@ -77,6 +82,7 @@ objects, one per line.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			e := skillEnv()
 			var dirs []string
+			var detected []clients.Client // without --dir: their legacy copies are retired
 			if cmd.Flags().Changed("dir") {
 				if dir == "" {
 					return errors.New("--dir needs a directory, e.g. --dir ~/.claude/skills")
@@ -89,7 +95,10 @@ objects, one per line.`,
 			} else {
 				for _, c := range clients.All() {
 					if d := c.SkillDir(e); d != "" && c.Detected != nil && c.Detected(e) {
-						dirs = append(dirs, d)
+						if !slices.Contains(dirs, d) {
+							dirs = append(dirs, d)
+						}
+						detected = append(detected, c)
 					}
 				}
 				if len(dirs) == 0 {
@@ -122,6 +131,15 @@ objects, one per line.`,
 				}
 			}
 			clients.RecordSkills(e, installed, version)
+			if failed == nil {
+				for _, c := range detected {
+					if gone, err := c.RetireLegacySkill(e); err != nil {
+						fmt.Fprintf(errOut, "warning: could not remove the old copy for %s: %v\n", c.Label, err)
+					} else if gone != "" {
+						fmt.Fprintf(errOut, "Removed the old copy %s (%s reads %s)\n", gone, c.Label, c.SkillDir(e))
+					}
+				}
+			}
 			if failed != nil {
 				return failed
 			}
@@ -183,8 +201,8 @@ runs (or now, with skill sync); manual for a copy in a repository (a git work
 tree), which changes only when you run skill install --dir there.
 
 Every run also records sonarless-mcp copies it finds unrecorded in a home
-skills directory: ~/.agents/skills and those of Claude Code, Cursor, opencode
-and Codex (copies installed before sonarless-mcp kept a list, or by another
+skills directory: ~/.agents/skills and those of Claude Code, Grok Build
+(Cursor), opencode and Codex (copies installed before sonarless-mcp kept a list, or by another
 tool such as npx skills add).
 
 JSON fields (--json), an array:
