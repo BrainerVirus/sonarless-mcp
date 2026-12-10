@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -67,7 +66,7 @@ func TestCallRightAfterInitializeGetsTheProjectDefault(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Given a first start (no cached tool list) with a slow tools/list
 			s := newTestShim(t)
-			_ = os.Remove(s.cacheFile())
+			clearCache(s)
 			f := newFakeSonarMCP(t, 50*time.Millisecond)
 			b := s.local()
 			b.inject.Store(false)

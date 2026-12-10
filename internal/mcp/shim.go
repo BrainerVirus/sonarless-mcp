@@ -863,36 +863,103 @@ func (s *Shim) touch() {
 
 func (s *Shim) cacheFile() string { return filepath.Join(s.Cfg.CacheDir, "mcp-cache.json") }
 
-func (s *Shim) cached(method string) json.RawMessage {
-	b, err := os.ReadFile(s.cacheFile())
-	if err != nil {
-		return nil
-	}
-	var c map[string]json.RawMessage
-	if json.Unmarshal(b, &c) != nil {
-		return nil
-	}
-	return c[method]
-}
-
-// cacheMu serializes this process's cache writes: a gateway runs many
-// shims, and all of them share the one cache file.
+// cacheMu guards cacheMem and serializes this process's cache writes: a
+// gateway runs many shims, and all of them share the one cache file.
 var cacheMu sync.Mutex
 
-// store records a result in the cache. Each write goes to its own temp file,
-// renamed over the cache once complete: writers sharing one temp name truncated
-// the file another had just renamed into place, so a concurrent reader saw an
-// empty cache. The read-modify-write runs under a lock (in-process and across
-// processes) so concurrent stores of different methods don't drop each other.
+// cacheMem holds, per cache file, the results this process has stored or read.
+// In-process readers answer from it, so a call never loses its tool schemas
+// because the file was being replaced (on Windows a reader and a rename lock
+// each other out; macOS readers can fail transiently too). The file is only
+// how the next process starts warm.
+var cacheMem = map[string]map[string]json.RawMessage{}
+
+// cacheTries and cacheRetryWait bound the retries of a cache read or replace
+// that failed because another reader or writer had the file at that moment.
+const (
+	cacheTries     = 5
+	cacheRetryWait = 10 * time.Millisecond
+)
+
+func (s *Shim) cached(method string) json.RawMessage {
+	path := s.cacheFile()
+	cacheMu.Lock()
+	r, ok := cacheMem[path][method]
+	cacheMu.Unlock()
+	if ok {
+		return r
+	}
+	c, err := readCache(path)
+	if err != nil {
+		return nil // unknown for now; the next call reads the file again
+	}
+	r, ok = c[method]
+	if !ok {
+		return nil
+	}
+	cacheMu.Lock()
+	if _, seen := cacheMem[path][method]; !seen { // a store meanwhile wins
+		remember(path, method, r)
+	}
+	r = cacheMem[path][method]
+	cacheMu.Unlock()
+	return r
+}
+
+// remember records a result in cacheMem; the caller holds cacheMu.
+func remember(path, method string, result json.RawMessage) {
+	if cacheMem[path] == nil {
+		cacheMem[path] = map[string]json.RawMessage{}
+	}
+	cacheMem[path][method] = result
+}
+
+// readCache reads the cache file, retrying briefly when the read fails or
+// finds partial JSON. A missing file is an empty cache; any other failure is
+// returned, so callers treat the cache as unknown rather than empty.
+func readCache(path string) (map[string]json.RawMessage, error) {
+	var err error
+	for try := 0; try < cacheTries; try++ {
+		if try > 0 {
+			time.Sleep(cacheRetryWait)
+		}
+		var b []byte
+		if b, err = os.ReadFile(path); errors.Is(err, os.ErrNotExist) {
+			return map[string]json.RawMessage{}, nil
+		} else if err != nil {
+			continue
+		}
+		c := map[string]json.RawMessage{}
+		if err = json.Unmarshal(b, &c); err == nil {
+			return c, nil
+		}
+	}
+	return nil, err
+}
+
+// store records a result in memory and in the cache file. Each write goes to
+// its own temp file, renamed over the cache once complete: writers sharing one
+// temp name truncated the file another had just renamed into place, so a
+// concurrent reader saw an empty cache. The read-modify-write runs under a lock
+// (in-process and across processes) so concurrent stores of different methods
+// don't drop each other; if the file can't be read, the entries this process
+// knows are written rather than an otherwise empty cache.
 func (s *Shim) store(method string, result json.RawMessage) {
+	path := s.cacheFile()
 	cacheMu.Lock()
 	defer cacheMu.Unlock()
+	remember(path, method, result)
 	if unlock, err := sonar.LockFile(s.Cfg.CacheDir, "mcp-cache.lock"); err == nil {
 		defer unlock()
 	}
 	c := map[string]json.RawMessage{}
-	if b, err := os.ReadFile(s.cacheFile()); err == nil {
-		_ = json.Unmarshal(b, &c)
+	for m, r := range cacheMem[path] {
+		c[m] = r
+	}
+	if disk, err := readCache(path); err == nil {
+		for m, r := range disk {
+			c[m] = r
+		}
 	}
 	c[method] = result
 	b, _ := json.Marshal(c)
@@ -905,7 +972,23 @@ func (s *Shim) store(method string, result json.RawMessage) {
 	if cerr := f.Close(); werr == nil {
 		werr = cerr
 	}
-	if werr != nil || os.Rename(f.Name(), s.cacheFile()) != nil {
+	if werr != nil || replaceFile(f.Name(), path) != nil {
 		_ = os.Remove(f.Name())
 	}
+}
+
+// replaceFile renames src over dst, retrying briefly: on Windows the rename
+// fails while another process reads dst (Go opens files without
+// FILE_SHARE_DELETE), and the reader is done within moments.
+func replaceFile(src, dst string) error {
+	var err error
+	for try := 0; try < cacheTries; try++ {
+		if try > 0 {
+			time.Sleep(cacheRetryWait)
+		}
+		if err = os.Rename(src, dst); err == nil {
+			return nil
+		}
+	}
+	return err
 }
