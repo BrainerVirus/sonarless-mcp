@@ -23,6 +23,9 @@ func (s *Shim) annotateInitialize(result json.RawMessage) json.RawMessage {
 	if len(s.backends()) > 1 {
 		note.WriteString("\n\nEvery tool takes an optional `server` argument: " + s.serverHelp() + RemotesNote)
 	}
+	if s.AskWorkspace {
+		note.WriteString(workspaceNote)
+	}
 	if len(s.Local) > 0 {
 		note.WriteString("\n\nsonarless-mcp also provides its own tools (sonarless_status, sonarless_project, sonarless_scan" +
 			", sonarless_remote_sync when remotes exist) to check setup, scan this workspace and align local rules with CI.")
@@ -54,7 +57,11 @@ func (s *Shim) serverHelp() string {
 // annotateTools makes projectKey optional (the shim fills it in), documents
 // the default, and adds the `server` argument when remotes are configured.
 func (s *Shim) annotateTools(result json.RawMessage) json.RawMessage {
-	return s.withLocalTools(s.annotateRemoteTools(result))
+	result = s.withLocalTools(s.annotateRemoteTools(result))
+	if s.AskWorkspace {
+		result = annotateWorkspaceArg(result)
+	}
+	return result
 }
 
 func (s *Shim) annotateRemoteTools(result json.RawMessage) json.RawMessage {

@@ -344,28 +344,70 @@ func opencodeV2(e Env) bool {
 	return err == nil && n >= 2
 }
 
-// --- VS Code: user mcp.json ---
+// --- VS Code: Copilot's native ~/.copilot/mcp-config.json ---
+//
+// VS Code 1.150 runs agents on the Copilot harness, which reads MCP servers
+// from $COPILOT_HOME/mcp-config.json (top-level mcpServers). The editor's
+// own Code/User/mcp.json is the deprecated Local harness's format, only
+// forwarded; our entry there is removed so the server isn't listed twice.
+// The native format has no ${workspaceFolder}, so the gateway entry carries
+// no workspace header: the gateway then asks for a `workspace` tool argument.
 
 func vscode() Client {
-	return jsonClient("vscode", "VS Code",
-		func(e Env) string { return filepath.Join(e.appData(), "Code", "User", "mcp.json") }, static("servers"),
-		func(e Env) bool {
-			switch e.GOOS {
-			case "darwin":
-				if e.app("/Applications/Visual Studio Code.app") {
-					return true
-				}
-			case "windows":
-				if e.app(filepath.Join(e.localAppData(), "Programs", "Microsoft VS Code", "Code.exe")) {
-					return true
-				}
+	detected := func(e Env) bool {
+		switch e.GOOS {
+		case "darwin":
+			if e.app("/Applications/Visual Studio Code.app") {
+				return true
 			}
-			return e.has("code")
-		},
+		case "windows":
+			if e.app(filepath.Join(e.localAppData(), "Programs", "Microsoft VS Code", "Code.exe")) {
+				return true
+			}
+		}
+		return e.has("code")
+	}
+	c := jsonClient("vscode", "VS Code", copilotFile, static("mcpServers"), detected,
 		func(_ Env, exe string) map[string]any {
-			return map[string]any{"type": "stdio", "command": exe, "args": []string{"mcp", "${workspaceFolder}"}}
-		}, DirectAutostartEnv, func(_ Env, d Direct) map[string]any { return VSCodeDirect(d) })
+			return map[string]any{"type": "stdio", "command": exe, "args": []string{"mcp"}, "tools": []string{"*"}}
+		}, DirectAutostartEnv, func(_ Env, d Direct) map[string]any { return CopilotDirect(d) })
+	// The editor-managed file older versions wrote: read and cleaned, never written.
+	legacy := jsonClient("vscode", "VS Code", vscodeLegacyFile, static("servers"), detected, nil, ShimOnly, nil)
+	register, registerDirect, remove, configured := c.Register, c.RegisterDirect, c.Remove, c.Configured
+	c.Register = func(e Env, exe string) (string, error) {
+		name, err := register(e, exe)
+		if err == nil {
+			err = legacy.Remove(e)
+		}
+		return name, err
+	}
+	c.RegisterDirect = func(e Env, d Direct) (string, error) {
+		name, err := registerDirect(e, d)
+		if err == nil {
+			err = legacy.Remove(e)
+		}
+		return name, err
+	}
+	c.Remove = func(e Env) error {
+		if err := remove(e); err != nil {
+			return err
+		}
+		return legacy.Remove(e)
+	}
+	c.Configured = func(e Env) bool { return configured(e) || legacy.Configured(e) }
+	return c
 }
+
+// copilotFile is the Copilot harness's user MCP config.
+func copilotFile(e Env) string {
+	if h := os.Getenv("COPILOT_HOME"); h != "" {
+		return filepath.Join(h, "mcp-config.json")
+	}
+	return filepath.Join(e.Home, ".copilot", "mcp-config.json")
+}
+
+// vscodeLegacyFile is the editor-managed user mcp.json (the Local harness).
+func vscodeLegacyFile(e Env) string { return filepath.Join(e.appData(), "Code", "User", "mcp.json") }
 
 // --- Codex: ~/.codex/config.toml ---
 

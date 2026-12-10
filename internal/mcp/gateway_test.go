@@ -313,3 +313,47 @@ func TestGatewayStreamGetsNotificationSentBeforeItOpened(t *testing.T) {
 		t.Fatal("pending notification lost")
 	}
 }
+
+// A client that can't send the workspace header (VS Code's Copilot harness)
+// names its project in a `workspace` argument; the gateway routes the call to
+// that workspace's session and strips the argument.
+func TestGatewayRoutesOnWorkspaceArgument(t *testing.T) {
+	srv, _, workspaces := newTestGateway(t, fakeSonar(t), func(context.Context) error { return nil })
+	ws := filepath.Join(t.TempDir(), "acme_web")
+	if err := os.MkdirAll(filepath.Join(ws, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, body := post(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
+	if !strings.Contains(body, `"workspace":{"description":"Absolute path of the project directory`) {
+		t.Errorf("tools/list without a workspace lacks the workspace argument: %s", body)
+	}
+	_, body = post(t, srv, `{"jsonrpc":"2.0","id":2,"method":"initialize","params":{}}`, nil)
+	if !strings.Contains(body, "pass `workspace`") {
+		t.Errorf("initialize does not ask for the workspace argument: %s", body)
+	}
+
+	call := func(args string) string {
+		_, b := post(t, srv, `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"get_component_measures","arguments":`+args+`}}`, nil)
+		return b
+	}
+	body = call(`{"workspace":` + strconv.Quote(ws) + `}`)
+	if !strings.Contains(body, `\"projectKey\":\"acme_web\"`) || strings.Contains(body, `\"workspace\"`) {
+		t.Errorf("routed call: want projectKey defaulted and workspace stripped, got %s", body)
+	}
+	if got := strings.Join(*workspaces, "|"); got != "|"+ws {
+		t.Errorf("sessions %q, want the workspace-less one then %q", got, ws)
+	}
+	// An explicit projectKey still wins.
+	if body = call(`{"workspace":` + strconv.Quote(ws) + `,"projectKey":"other"}`); !strings.Contains(body, `\"projectKey\":\"other\"`) {
+		t.Errorf("explicit projectKey lost: %s", body)
+	}
+	// A bad path is a tool error the agent can fix, not a silent fallback.
+	if body = call(`{"workspace":"relative/dir"}`); !strings.Contains(body, `"isError":true`) || !strings.Contains(body, "not an existing absolute directory") {
+		t.Errorf("bad workspace: %s", body)
+	}
+	// With the header, tools don't advertise the argument.
+	_, body = post(t, srv, `{"jsonrpc":"2.0","id":3,"method":"tools/list"}`, map[string]string{WorkspaceHeader: ws})
+	if strings.Contains(body, `"workspace":{`) {
+		t.Errorf("a session with a workspace advertises the argument: %s", body)
+	}
+}

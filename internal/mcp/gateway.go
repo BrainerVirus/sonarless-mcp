@@ -258,8 +258,29 @@ func (g *Gateway) serveMCP(w http.ResponseWriter, r *http.Request) {
 		if m.isRequest() {
 			requests++
 		}
+		target, routed := s, false
+		if ws, rest, ok := takeWorkspaceArg(m); ok {
+			// The client named its workspace in the call: answer it in that
+			// workspace's session, as if it had sent the header.
+			m = rest
+			if workspaceKey(ws) == "" {
+				collect(message{ID: m.ID, Result: toolErrorResult(fmt.Sprintf("workspace %q is not an existing absolute directory; pass the absolute path of the project you are working in", ws))})
+				continue
+			}
+			if target, err = g.session(ws); err != nil {
+				collect(message{ID: m.ID, Error: &rpcError{-32603, "sonarless-mcp: " + err.Error()}})
+				continue
+			}
+			routed = true
+		}
 		wg.Add(1)
-		go func(m message) { defer wg.Done(); s.handle(r.Context(), m, collect) }(m)
+		go func(m message, s *gatewaySession, routed bool) {
+			defer wg.Done()
+			if routed {
+				s.primeTools(r.Context())
+			}
+			s.handle(r.Context(), m, collect)
+		}(m, target, routed)
 	}
 	wg.Wait()
 	switch {
@@ -334,6 +355,7 @@ func (g *Gateway) session(ws string) (*gatewaySession, error) {
 			return nil, err
 		}
 		shim.Stateless = true
+		shim.AskWorkspace = key == ""
 		if shim.Reload == nil {
 			// After a remotes.json change: the backends a new session would get.
 			shim.Reload = func() ([]*Backend, error) {
@@ -356,6 +378,16 @@ func (g *Gateway) session(ws string) (*gatewaySession, error) {
 	}
 	s.used.Store(time.Now().UnixNano())
 	return s, nil
+}
+
+// primeTools lists the tools once in a session the client never listed them
+// in (it named the workspace in a call instead), so projectKey defaults
+// follow the listed schemas there too.
+func (s *gatewaySession) primeTools(ctx context.Context) {
+	if s.shim.cached("tools/list") != nil {
+		return
+	}
+	s.shim.handle(ctx, message{JSONRPC: "2.0", ID: json.RawMessage(`"sonarless-prime"`), Method: "tools/list"}, func(message) {})
 }
 
 func (s *gatewaySession) handle(ctx context.Context, m message, out func(message)) {

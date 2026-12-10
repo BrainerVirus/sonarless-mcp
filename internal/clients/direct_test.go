@@ -18,6 +18,7 @@ func setupHome(t *testing.T, goos string) (Env, *[]string) {
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("CODEX_HOME", "")
+	t.Setenv("COPILOT_HOME", "")
 	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	files := map[string]string{
 		filepath.Join(home, ".config", "opencode", "opencode.json"): `{"mcp":{"context7":{"type":"remote","url":"https://x"}}}`,
@@ -102,9 +103,16 @@ func TestSetupRegistersDirectEntries(t *testing.T) {
 	opencode := read(t, filepath.Join(env.Home, ".config", "opencode", "opencode.json"))
 	cursor := read(t, filepath.Join(env.Home, ".cursor", "mcp.json"))
 	codex := read(t, filepath.Join(env.Home, ".codex", "config.toml"))
-	vscode := read(t, filepath.Join(env.Home, ".config", "Code", "User", "mcp.json"))
-	if !strings.Contains(vscode, `"type": "http"`) || !strings.Contains(vscode, `"Bearer ${env:SONARLESS_MCP_TOKEN}"`) {
-		t.Errorf("vscode entry:\n%s", vscode)
+	// VS Code: the Copilot harness's native file, no workspace header (the
+	// gateway asks for a workspace argument instead).
+	vscode := read(t, filepath.Join(env.Home, ".copilot", "mcp-config.json"))
+	for _, want := range []string{`"mcpServers"`, `"type": "http"`, `"Bearer ${SONARLESS_MCP_TOKEN}"`, `"tools"`} {
+		if !strings.Contains(vscode, want) {
+			t.Errorf("vscode entry lacks %s:\n%s", want, vscode)
+		}
+	}
+	if strings.Contains(vscode, "workspaceFolder") || strings.Contains(vscode, WorkspaceHeader) {
+		t.Errorf("vscode entry sends a workspace the native format can't expand:\n%s", vscode)
 	}
 	for _, want := range []string{`"type": "remote"`, `"oauth": false`, `"Bearer {file:` + filepath.ToSlash(setupOpts(env).Direct.TokenFile) + `}"`, `"context7"`} {
 		if !strings.Contains(opencode, want) {
@@ -328,5 +336,44 @@ func TestShimOnlyClientKeepsShim(t *testing.T) {
 	}
 	if !strings.Contains(read(t, filepath.Join(env.Home, ".cursor", "mcp.json")), `"command": "/opt/bin/sonarless-mcp"`) {
 		t.Error("no stdio shim entry")
+	}
+}
+
+// Setup moves VS Code from the editor-managed mcp.json (the deprecated Local
+// harness) to Copilot's native file, leaving the user's other servers there.
+func TestVSCodeMovesToTheCopilotConfig(t *testing.T) {
+	env, _ := setupHome(t, "linux")
+	legacy := filepath.Join(env.Home, ".config", "Code", "User", "mcp.json")
+	_ = os.MkdirAll(filepath.Dir(legacy), 0o755)
+	_ = os.WriteFile(legacy, []byte(`{"servers":{"sonarqube":{"type":"stdio","command":"/opt/bin/sonarless-mcp","args":["mcp","${workspaceFolder}"]},"github":{"type":"http","url":"https://api.githubcopilot.com/mcp/"}}}`), 0o600)
+	vs := clientByID("vscode")
+	if !vs.Configured(env) {
+		t.Fatal("a legacy entry is not recognised as configured (setup --remove would miss it)")
+	}
+	if _, err := vs.RegisterDirect(env, setupOpts(env).Direct); err != nil {
+		t.Fatal(err)
+	}
+	old := read(t, legacy)
+	if strings.Contains(old, "sonarless-mcp") || !strings.Contains(old, `"github"`) {
+		t.Errorf("legacy mcp.json after the move:\n%s", old)
+	}
+	if !strings.Contains(read(t, filepath.Join(env.Home, ".copilot", "mcp-config.json")), `"sonarqube"`) {
+		t.Error("no entry in ~/.copilot/mcp-config.json")
+	}
+	if err := vs.Remove(env); err != nil {
+		t.Fatal(err)
+	}
+	if vs.Configured(env) {
+		t.Error("still configured after remove")
+	}
+
+	// COPILOT_HOME moves the native file.
+	ch := filepath.Join(t.TempDir(), "copilot")
+	t.Setenv("COPILOT_HOME", ch)
+	if _, err := vs.Register(env, "/opt/bin/sonarless-mcp"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(read(t, filepath.Join(ch, "mcp-config.json")), `"args": [`) {
+		t.Error("stdio entry not written under COPILOT_HOME")
 	}
 }

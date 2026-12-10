@@ -358,9 +358,9 @@ func clientSnippet(client, exe string, d clients.Direct) (string, error) {
 		stdio = fmt.Sprintf(`Add to ~/.cursor/mcp.json:
 { "mcpServers": { "sonarqube": { "command": %s, "args": ["mcp", "${workspaceFolder}"] } } }`, q)
 	case "vscode":
-		http = "Add to your VS Code user mcp.json under \"servers\" (needs " + d.TokenEnv + " in VS Code's environment and the gateway running):\n  \"sonarqube\": " + direct(clients.VSCodeDirect(d))
-		stdio = fmt.Sprintf(`Add to your VS Code user mcp.json:
-{ "servers": { "sonarqube": { "type": "stdio", "command": %s, "args": ["mcp", "${workspaceFolder}"] } } }`, q)
+		http = "Add to ~/.copilot/mcp-config.json ($COPILOT_HOME/mcp-config.json) under \"mcpServers\" (needs " + d.TokenEnv + " in VS Code's environment and the gateway running; agents pass the project directory in the `workspace` tool argument):\n  \"sonarqube\": " + direct(clients.CopilotDirect(d))
+		stdio = fmt.Sprintf(`Add to ~/.copilot/mcp-config.json ($COPILOT_HOME/mcp-config.json):
+{ "mcpServers": { "sonarqube": { "type": "stdio", "command": %s, "args": ["mcp"], "tools": ["*"] } } }`, q)
 	case "codex":
 		http = "Add to ~/.codex/config.toml (needs " + d.TokenEnv + " in Codex's environment and the gateway running):\n" + clients.CodexDirect("sonarqube", d)
 		stdio = fmt.Sprintf(`Add to ~/.codex/config.toml:
