@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -233,28 +234,63 @@ func Load(projectRoot string) (*Config, []string, error) {
 		}
 	}
 
-	if err := c.validate(); err != nil {
-		return nil, nil, err
+	// A bad value must not stop every command (`config set` and `config`
+	// itself included): say so and use the default instead.
+	for _, k := range Keys {
+		if err := c.checkKey(k.Name); err != nil {
+			def := k.Default
+			if def == "" {
+				def = "(none)"
+			}
+			warnings = append(warnings, fmt.Sprintf("%v; using the default %s", err, def))
+			if k.Default != "" {
+				c.set(k.Name, k.Default, "default")
+			} else {
+				delete(c.values, k.Name)
+				delete(c.sources, k.Name)
+			}
+		}
 	}
 	return c, warnings, nil
 }
 
-// validate checks the values whose format sonarless-mcp relies on.
-func (c *Config) validate() error {
-	if _, err := c.IdleTimeout(); err != nil {
-		return err
-	}
-	for _, n := range []string{WebHeap, CEHeap, SearchHeap} {
-		if v := c.values[n]; v != "" && !heapSize.MatchString(v) {
-			return fmt.Errorf("%s=%q (from %s) is not a heap size such as 256m or 1g", n, v, c.sources[n])
+// Typed settings, checked on every load and by `config set`.
+var (
+	portKeys = []string{ServerPort, MCPPort, GatewayPort}
+	boolKeys = []string{MCPReadOnly, MCPAppCDS, ServerAOT, AgentTools, AutoUpdate, UpdateNotice, ScanTests, FailOnGate}
+	heapKeys = []string{WebHeap, CEHeap, SearchHeap}
+	// scanners are the SONARLESS_SCANNER values; empty detects the build.
+	scanners = []string{"cli", "maven", "gradle", "dotnet"}
+)
+
+// checkKey reports why a setting's value is unusable, or nil.
+func (c *Config) checkKey(name string) error {
+	v := c.values[name]
+	bad := func(why string) error { return fmt.Errorf("%s=%q (from %s) %s", name, v, c.sources[name], why) }
+	switch {
+	case slices.Contains(portKeys, name):
+		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 65535 {
+			return bad("is not a port number (1-65535)")
 		}
-	}
-	if v := c.values[MCPEngine]; v != EngineJava && v != EngineNative {
-		return fmt.Errorf("%s=%q (from %s) is not %s or %s", MCPEngine, v, c.sources[MCPEngine], EngineJava, EngineNative)
-	}
-	for _, n := range []string{ServerPort, MCPPort, GatewayPort} {
-		if _, err := strconv.Atoi(c.values[n]); err != nil {
-			return fmt.Errorf("%s=%q (from %s) is not a port number", n, c.values[n], c.sources[n])
+	case slices.Contains(boolKeys, name):
+		if _, err := strconv.ParseBool(v); v != "" && err != nil {
+			return bad("is not true or false")
+		}
+	case slices.Contains(heapKeys, name):
+		if v != "" && !heapSize.MatchString(v) {
+			return bad("is not a heap size such as 256m or 1g")
+		}
+	case name == IdleTimeoutKey:
+		if d, err := c.IdleTimeout(); err != nil || d < 0 {
+			return bad("is not a duration such as 30m or 1h (a bare number is minutes; 0 disables)")
+		}
+	case name == MCPEngine:
+		if v != EngineJava && v != EngineNative {
+			return bad("is not " + EngineJava + " or " + EngineNative)
+		}
+	case name == Scanner:
+		if v != "" && !slices.Contains(scanners, v) {
+			return bad("is not cli, maven, gradle or dotnet (empty detects the build)")
 		}
 	}
 	return nil
