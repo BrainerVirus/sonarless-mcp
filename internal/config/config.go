@@ -43,6 +43,7 @@ const (
 	MCPReadOnly      = "SONARLESS_MCP_READ_ONLY"
 	MCPJavaOpts      = "SONARLESS_MCP_JAVA_OPTS"
 	MCPAppCDS        = "SONARLESS_MCP_APPCDS"
+	MCPEngine        = "SONARLESS_MCP_ENGINE"
 	IdleTimeoutKey   = "SONARLESS_IDLE_TIMEOUT"
 	ProjectKey       = "SONARLESS_PROJECT_KEY"
 	ProjectName      = "SONARLESS_PROJECT_NAME"
@@ -66,6 +67,16 @@ const (
 // categories with no HTTP tools (analysis, ide, cag) are left out.
 const DefaultMCPToolsets = "coverage,duplications,issues,measures,projects,quality-gates,rules,security-hotspots"
 
+// SONARLESS_MCP_ENGINE values: the sonarqube-mcp container (default) or the
+// engine built into sonarless-mcp.
+const (
+	EngineJava   = "java"
+	EngineNative = "native"
+)
+
+// Native reports whether the SonarQube MCP tools are answered in-process.
+func (c *Config) Native() bool { return c.values[MCPEngine] == EngineNative }
+
 // Keys is the full list of supported settings.
 var Keys = []Key{
 	{Name: SonarQubeVersion, Default: "26.6.0.123539-community", Help: "SonarQube image tag (e.g. to match your CI's server)"},
@@ -80,6 +91,7 @@ var Keys = []Key{
 		Help: "comma-separated toolset names the MCP server enables; the value `default` (or empty) hands the choice to the MCP server"},
 	{Name: MCPReadOnly, Default: "false", Help: "disable MCP write tools"},
 	{Name: MCPJavaOpts, Default: "-Xmx64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=32m -XX:MaxMetaspaceSize=128m -Xss512k", Help: "JVM options of the shared MCP server (JAVA_TOOL_OPTIONS); a small heap and C1-only JIT keep it near 200 MiB; none leaves the JVM defaults"},
+	{Name: MCPEngine, Default: EngineJava, Help: "what answers the SonarQube MCP tools: java runs the sonarqube-mcp container; native (experimental) answers the same tools inside sonarless-mcp from the SonarQube Web API, with no MCP container"},
 	{Name: MCPAppCDS, Default: "true", Help: "start the shared MCP server from a class-data archive (AppCDS) built in the background for its image and JVM options: ready in about half the time with ~30 MiB less memory; false neither builds nor uses one"},
 	{Name: IdleTimeoutKey, Default: "30m", Help: "stop server+MCP after this long unused; 0 disables"},
 	{Name: WebHeap, Default: "256m", Help: "max Java heap of SonarQube's web server (SonarQube's own default is 512m)"},
@@ -226,6 +238,9 @@ func Load(projectRoot string) (*Config, []string, error) {
 		if v := c.values[n]; v != "" && !heapSize.MatchString(v) {
 			return nil, nil, fmt.Errorf("%s=%q (from %s) is not a heap size such as 256m or 1g", n, v, c.sources[n])
 		}
+	}
+	if v := c.values[MCPEngine]; v != EngineJava && v != EngineNative {
+		return nil, nil, fmt.Errorf("%s=%q (from %s) is not %s or %s", MCPEngine, v, c.sources[MCPEngine], EngineJava, EngineNative)
 	}
 	for _, n := range []string{ServerPort, MCPPort, GatewayPort} {
 		if _, err := strconv.Atoi(c.values[n]); err != nil {

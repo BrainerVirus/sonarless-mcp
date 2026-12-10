@@ -55,6 +55,9 @@ next start (sonarless-mcp stop, or the idle stop).`,
 			if !e.cfg.Bool(config.MCPAppCDS) {
 				return fmt.Errorf("the MCP class-data archive is off (%s=false)", config.MCPAppCDS)
 			}
+			if e.cfg.Native() {
+				return fmt.Errorf("the native MCP engine (%s=%s) runs no JVM and needs no class-data archive", config.MCPEngine, config.EngineNative)
+			}
 			if err := e.server.Ensure(ctx); err != nil {
 				return err
 			}

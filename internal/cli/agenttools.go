@@ -91,6 +91,7 @@ func statusText(ctx context.Context, e *env) string {
 	if r.Docker != "" {
 		fmt.Fprintf(&b, "docker: %s\n", r.Docker)
 	}
+	fmt.Fprintf(&b, "mcp engine: %s\n", r.Engine)
 	labels := map[string]string{"server": "local server", "mcp": "local mcp"}
 	for _, c := range r.Containers {
 		label := labels[c.Role]
