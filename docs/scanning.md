@@ -104,8 +104,19 @@ First match wins:
 4. `pyproject.toml` `[tool.sonar]`
 5. .NET `SonarQube.Analysis.xml` / `Directory.Build.props`
 6. CI pipelines (GitHub Actions, GitLab CI, Jenkinsfile, Azure Pipelines, Bitbucket, CircleCI): `-Dsonar.projectKey=…`, `/k:…`, `projectKey:`, so local keys match CI
-7. build defaults: Maven `groupId:artifactId`, Gradle `group:rootProject.name`, `.sln` name, `package.json` name
+7. build defaults: Maven `groupId:artifactId`, Gradle `group:rootProject.name`, `.sln` (else `.csproj`) name, `package.json` name, `go.mod` module (last path element, without a `/vN` suffix), `Cargo.toml` `[package]` name, `pyproject.toml` `[project]` or `[tool.poetry]` name (else `setup.cfg` `[metadata]` name), `composer.json` name
 8. the directory name
+
+`package.json`'s name counts only when the root is a JavaScript/TypeScript
+project. When a `go.mod`, `Cargo.toml`, Python or `composer.json` manifest
+names the project too, `package.json` is treated as tooling (release scripts,
+linters) and its name drops below that manifest's, unless `package.json`
+declares an entry point (`main`, `module`, `exports`, `bin`, `browser`,
+`types`) or JS/TS source files outnumber that language's (dependency, build
+output and hidden directories are not counted). `sonarless-mcp project` then
+shows the source as, for example, `go.mod module; package.json is tooling`.
+Maven, Gradle and .NET names already beat `package.json`, and a
+`package.json` `"sonar"` block always counts.
 
 The project root is the topmost Maven, Gradle or Sonar root under the git root,
 so running from inside a module scans the whole build.

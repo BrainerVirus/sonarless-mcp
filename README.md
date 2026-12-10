@@ -19,7 +19,7 @@ VS Code, Codex) at once. Single binary for Linux, macOS and Windows.
 |---|---|---|
 | Runs on | bash + jq + curl (Linux/macOS) | single Go binary (Linux/macOS/Windows) |
 | MCP | — | one shared MCP container for all clients, reached directly over HTTP through one gateway (or a stdio bridge), project key filled in per workspace |
-| Project key | directory name | `sonar-project.properties`, `.sonarcloud.properties`, Maven, Gradle (Groovy/Kotlin), `pyproject.toml`, .NET, CI pipelines, `package.json` |
+| Project key | directory name | `sonar-project.properties`, `.sonarcloud.properties`, Maven, Gradle (Groovy/Kotlin), `pyproject.toml`, .NET, CI pipelines, `package.json` (JS/TS projects), `go.mod`, `Cargo.toml`, `setup.cfg`, `composer.json` |
 | Scanner | sonar-scanner CLI | CLI, Maven, Gradle or dotnet-sonarscanner, picked per project |
 | Resources | server runs until stopped | stops itself after 30 min unused, resumes on next use |
 | Server version | fixed in script | `SONARLESS_SONARQUBE_VERSION` in a config file (e.g. to match your CI) |
