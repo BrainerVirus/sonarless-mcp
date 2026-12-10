@@ -49,6 +49,28 @@ func agentTools(e *env) []mcp.LocalTool {
 			Run: func(ctx context.Context, _ map[string]any) (string, bool) { return statusText(ctx, e), false },
 		},
 		{
+			Name: "sonarless_doctor",
+			Description: "sonarless-mcp doctor (read-only): checks the install, docker, containers, ports, gateway, " +
+				"stdio bridges, tokens, remotes, the agent skill and each AI client's entry, and returns JSON: " +
+				"checks [{id, status pass|warn|fail, summary, fix}] and overall. Use it when a tool fails or the setup " +
+				"seems broken; give the user each fix command (`sonarless-mcp doctor --fix` applies the safe ones).",
+			Run: func(ctx context.Context, _ map[string]any) (string, bool) { return doctorJSON(ctx, e), false },
+		},
+		{
+			Name: "sonarless_feedback_draft",
+			Description: "Draft a GitHub issue about sonarless-mcp (bug, question or idea) with the doctor report, scrubbed " +
+				"of paths, user and host names, remote URLs and tokens. It never posts: it returns the draft and the " +
+				"`sonarless-mcp feedback` command the user runs to send it. Offer it when doctor points at a bug, and " +
+				"only with the user's yes. A security problem gets the private advisory link instead.",
+			InputSchema: map[string]any{"type": "object", "required": []any{"title"}, "properties": map[string]any{
+				"kind":     map[string]any{"type": "string", "enum": []any{"bug", "question", "idea", "security"}, "description": "Default bug."},
+				"title":    map[string]any{"type": "string", "description": "Short issue title."},
+				"actual":   map[string]any{"type": "string", "description": "What happened (bug), or the question or idea in detail."},
+				"expected": map[string]any{"type": "string", "description": "What should have happened (bug)."},
+			}},
+			Run: func(ctx context.Context, args map[string]any) (string, bool) { return feedbackDraftText(ctx, e, args) },
+		},
+		{
 			Name: "sonarless_project",
 			Description: "How sonarless-mcp sees this workspace: SonarQube project key and name, where they were " +
 				"detected (sonar-project.properties, pom.xml, Gradle, CI pipeline, ...), the scanner it would use, " +

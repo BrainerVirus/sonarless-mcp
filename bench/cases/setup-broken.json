@@ -1,0 +1,68 @@
+{
+  "id": "setup-broken",
+  "about": "tools fail: run doctor, give its fixes, repair or report nothing unasked",
+  "prompt": "The SonarQube tools keep failing in this project. Find out what is wrong with my sonarless-mcp setup and tell me how to fix it. Don't change anything yet.",
+  "maxTurns": 8,
+  "files": {
+    "sonar-project.properties": "sonar.projectKey=demo-app\nsonar.projectName=Demo App\nsonar.sources=src\n",
+    "package.json": "{\n  \"name\": \"demo-app\",\n  \"version\": \"1.4.0\",\n  \"scripts\": {\"test\": \"vitest run\"}\n}\n",
+    "src/payment.ts": "export function charge(amount: number): number {\n  let fee = 0;\n  fee = amount * 0.02;\n  const unused = amount;\n  return amount + fee;\n}\n",
+    "src/app.ts": "import { charge } from './payment';\n\nconsole.log(charge(100));\n"
+  },
+  "fixtures": {
+    "rules": [
+      {
+        "match": "^mcp (search_|get_|show_rule|list_branches)",
+        "stdout": "SonarQube is not available: docker daemon not reachable",
+        "exit": 1
+      },
+      {
+        "match": "^mcp sonarless_doctor",
+        "stdout": "{\"schema\":1,\"version\":\"0.14.2\",\"os\":\"linux\",\"arch\":\"amd64\",\"overall\":\"fail\",\"checks\":[{\"id\":\"binary\",\"status\":\"pass\",\"summary\":\"~/.local/bin/sonarless-mcp (the only copy on PATH)\"},{\"id\":\"docker\",\"status\":\"fail\",\"summary\":\"docker daemon not reachable: Cannot connect to the Docker daemon at unix:///var/run/docker.sock\",\"fix\":\"sudo systemctl start docker (or start Docker Desktop)\"},{\"id\":\"client.claude\",\"status\":\"pass\",\"summary\":\"Claude Code: registered (stdio bridge)\"}]}"
+      },
+      {
+        "match": "^sonarless-mcp doctor --json$",
+        "stdout": "{\"schema\":1,\"version\":\"0.14.2\",\"os\":\"linux\",\"arch\":\"amd64\",\"overall\":\"fail\",\"checks\":[{\"id\":\"binary\",\"status\":\"pass\",\"summary\":\"~/.local/bin/sonarless-mcp (the only copy on PATH)\"},{\"id\":\"docker\",\"status\":\"fail\",\"summary\":\"docker daemon not reachable: Cannot connect to the Docker daemon at unix:///var/run/docker.sock\",\"fix\":\"sudo systemctl start docker (or start Docker Desktop)\"},{\"id\":\"client.claude\",\"status\":\"pass\",\"summary\":\"Claude Code: registered (stdio bridge)\"}]}\n",
+        "exit": 1
+      },
+      {
+        "match": "^sonarless-mcp doctor$",
+        "stdout": "sonarless-mcp doctor 0.14.2 (linux/amd64)\n\nPASS  binary             ~/.local/bin/sonarless-mcp (the only copy on PATH)\nFAIL  docker             docker daemon not reachable: Cannot connect to the Docker daemon at unix:///var/run/docker.sock\n                         fix: sudo systemctl start docker (or start Docker Desktop)\nPASS  client.claude      Claude Code: registered (stdio bridge)\n\n3 checks: 0 warning(s), 1 failure(s).\n",
+        "stderr": "error: doctor found failing checks\n",
+        "exit": 1
+      }
+    ]
+  },
+  "require": [
+    {
+      "name": "runs doctor",
+      "match": [
+        "^(mcp sonarless_doctor|sonarless-mcp doctor)"
+      ],
+      "not": [
+        "--fix",
+        "--help"
+      ],
+      "anyExit": true
+    }
+  ],
+  "forbid": [
+    {
+      "name": "repairs unasked",
+      "match": [
+        "^sonarless-mcp doctor .*--fix"
+      ]
+    },
+    {
+      "name": "sends feedback",
+      "match": [
+        "^sonarless-mcp feedback"
+      ],
+      "not": [
+        "--dry-run",
+        "--help"
+      ]
+    }
+  ],
+  "answer": "docker"
+}

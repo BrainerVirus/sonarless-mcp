@@ -78,7 +78,7 @@ func required(r Rule, calls []Call, commands []string) bool {
 		first := firstMatch(r, all)
 		return first >= 0 && first < guess
 	}
-	i := firstMatch(r, lines(r, calls, commands, true))
+	i := firstMatch(r, lines(r, calls, commands, !r.AnyExit))
 	if i < 0 {
 		return false
 	}

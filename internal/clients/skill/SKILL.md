@@ -43,6 +43,7 @@ A remote change applies to the next MCP request; if the client still lists the o
 
 ## Troubleshooting
 
+- A tool fails or the setup seems broken: call `sonarless_doctor` and give the user each failing check's fix (`sonarless-mcp doctor --fix` applies the safe ones; only when asked). A sonarless-mcp bug: offer `sonarless_feedback_draft`; the user sends it with `sonarless-mcp feedback`, never without their yes.
 - Remote unreachable: the user is probably off the VPN/network. Say so and answer from `local` in the same reply.
 - Remote token rejected: the user runs `sonarless-mcp remote update <name> --token`.
 - First call slow: SonarQube is starting (it stops after `SONARLESS_IDLE_TIMEOUT`, default 30 min, unused).

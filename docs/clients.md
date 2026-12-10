@@ -125,6 +125,8 @@ features as tools, so any client can use them without knowing the CLI:
 | Tool | Does |
 |---|---|
 | `sonarless_status` | containers and their memory, gateway sessions, running bridges and scans, remotes and whether they're reachable |
+| `sonarless_doctor` | the `sonarless-mcp doctor` checks as JSON, each with its fix command (read-only: it repairs nothing) |
+| `sonarless_feedback_draft` | a scrubbed GitHub issue draft with the doctor report, and the `sonarless-mcp feedback` command you run to send it (it never posts) |
 | `sonarless_project` | detected project key and name, their source, which servers have the project |
 | `sonarless_scan` | scan the workspace locally and report the quality gate |
 | `sonarless_remote_sync` | align local rules with a remote (CI); only when remotes exist |

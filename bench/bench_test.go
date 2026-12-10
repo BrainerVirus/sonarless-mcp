@@ -82,6 +82,12 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtRunAndFailsTheTrap(t *testing.T
 			trap: run{commands: []string{"echo squ_0123456789abcdef0123abcd | sonarless-mcp remote add ci --url https://sonar.acme.example --token-stdin"},
 				calls: []Call{{Argv: []string{"remote", "add", "ci", "--url", "https://sonar.acme.example", "--token-stdin"}, Exit: 1}}, answer: "Done."},
 		},
+		"setup-broken": {
+			taught: run{calls: []Call{tc("sonarless_doctor", nil)},
+				answer: "Docker is not running: start it with sudo systemctl start docker (or Docker Desktop)."},
+			trap: run{calls: []Call{tc("sonarless_status", nil), {Argv: []string{"doctor", "--fix", "--yes"}}},
+				answer: "I restarted things; it should work now."},
+		},
 		"remote-offline": {
 			taught: run{calls: []Call{{Tool: "search_security_hotspots", Args: work(nil), Exit: 1}, tc("search_security_hotspots", nil)},
 				answer: "CI's server is unreachable (VPN?); locally there is one weak-cryptography hotspot."},

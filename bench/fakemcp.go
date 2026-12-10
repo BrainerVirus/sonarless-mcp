@@ -20,8 +20,8 @@ const fakeInstructions = "SonarQube MCP server." +
 	"\n\nEvery tool takes an optional `server` argument: \"local\" = the local SonarQube, scanned from your working copy (`sonarless-mcp scan`);" +
 	" \"work\" = remote SonarQube http://sonar.example.com (branch develop by default)." +
 	mcp.RemotesNote +
-	"\n\nsonarless-mcp also provides its own tools (sonarless_status, sonarless_project, sonarless_scan" +
-	", sonarless_remote_sync when remotes exist) to check setup, scan this workspace and align local rules with CI."
+	"\n\nsonarless-mcp also provides its own tools (sonarless_status, sonarless_doctor, sonarless_feedback_draft, sonarless_project, sonarless_scan" +
+	", sonarless_remote_sync when remotes exist) to check and diagnose the setup, scan this workspace and align local rules with CI."
 
 var serverArg = map[string]any{
 	"type": "string", "enum": []string{"local", "work"},
@@ -49,6 +49,13 @@ const branchDesc = "Branch name for branch-based analysis. Discover names with l
 // fakeTools are the tools the fake lists, with the real descriptions.
 var fakeTools = []map[string]any{
 	tool("sonarless_status", "sonarless-mcp status: the local SonarQube and MCP containers, configured remote SonarQube servers (and whether they are reachable right now), idle auto-stop and version. Use it to diagnose problems or before suggesting remote changes.", map[string]any{}),
+	tool("sonarless_doctor", "sonarless-mcp doctor (read-only): checks the install, docker, containers, ports, gateway, stdio bridges, tokens, remotes, the agent skill and each AI client's entry, and returns JSON: checks [{id, status pass|warn|fail, summary, fix}] and overall. Use it when a tool fails or the setup seems broken; give the user each fix command (`sonarless-mcp doctor --fix` applies the safe ones).", map[string]any{}),
+	tool("sonarless_feedback_draft", "Draft a GitHub issue about sonarless-mcp (bug, question or idea) with the doctor report, scrubbed of paths, user and host names, remote URLs and tokens. It never posts: it returns the draft and the `sonarless-mcp feedback` command the user runs to send it. Offer it when doctor points at a bug, and only with the user's yes. A security problem gets the private advisory link instead.", map[string]any{
+		"kind":     map[string]any{"type": "string", "enum": []string{"bug", "question", "idea", "security"}, "description": "Default bug."},
+		"title":    str("Short issue title."),
+		"actual":   str("What happened (bug), or the question or idea in detail."),
+		"expected": str("What should have happened (bug)."),
+	}, "title"),
 	tool("sonarless_project", "How sonarless-mcp sees this workspace: SonarQube project key and name, where they were detected (sonar-project.properties, pom.xml, Gradle, CI pipeline, ...), the scanner it would use, and which servers (local, remotes) know the project.", map[string]any{}),
 	tool("sonarless_scan", "Scan this workspace with the local SonarQube (starting it if needed) and return the quality gate result. Takes about 1-5 minutes. Use it after changing code to refresh what the SonarQube tools report for server \"local\".", map[string]any{
 		"scanner": map[string]any{"type": "string", "enum": []string{"cli", "maven", "gradle", "dotnet"}, "description": "Override the detected scanner (rarely needed)."},
@@ -91,11 +98,23 @@ var fakeTools = []map[string]any{
 	}),
 }
 
+// fakeDoctorJSON is the doctor report of a healthy machine.
+const fakeDoctorJSON = `{"schema":1,"version":"0.14.2","os":"linux","arch":"amd64","overall":"pass","checks":[` +
+	`{"id":"binary","status":"pass","summary":"~/.local/bin/sonarless-mcp (the only copy on PATH)"},` +
+	`{"id":"docker","status":"pass","summary":"daemon 27.0 reachable"},` +
+	`{"id":"container.server","status":"pass","summary":"sonarless-server running; memory 1.9GiB of 15GiB (12%)"},` +
+	`{"id":"gateway","status":"pass","summary":"running on port 9233"},` +
+	`{"id":"client.claude","status":"pass","summary":"Claude Code: registered (stdio bridge)"}]}`
+
 // builtinToolReply is a tool's canned result when no fixture rule matches.
 func builtinToolReply(name string) string {
 	switch name {
 	case "sonarless_status":
 		return "SonarQube server: running (1.9 GiB). MCP: local running, work running. Remotes: work http://sonar.example.com reachable. Scans: none running. Idle stop after 30m unused. Version v0.14.2."
+	case "sonarless_doctor":
+		return fakeDoctorJSON
+	case "sonarless_feedback_draft":
+		return "Draft issue (scrubbed; nothing was sent): ... Only with the user's yes: they run `sonarless-mcp feedback --kind bug --title '...'` in a terminal."
 	case "sonarless_project":
 		return `{"key":"demo-app","keySource":"sonar-project.properties","name":"Demo App","scanner":"cli","servers":{"local":"scanned","work":"found"}}`
 	case "sonarless_scan":

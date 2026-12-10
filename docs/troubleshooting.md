@@ -3,6 +3,7 @@
 Start with:
 
 ```sh
+sonarless-mcp doctor      # every check, pass/warn/fail, with the command that fixes each
 sonarless-mcp status      # what runs, how much memory it takes, when it stops itself
 sonarless-mcp project     # which project key this directory resolves to
 sonarless-mcp config      # effective settings and where each came from
@@ -14,6 +15,81 @@ Exit status is 0 on success and 1 on any error. A usage error names the flag
 you were probably after: `scan --tets` answers "did you mean --tests?", and
 `scan --tests=12` says that `--tests` takes no value. `sonarless-mcp <command> --help`
 lists the rest.
+
+## Doctor
+
+`sonarless-mcp doctor` runs every check at once, with short timeouts, and
+prints each as `PASS`, `WARN` or `FAIL` with the exact command that fixes it:
+
+| Check | Looks at |
+|---|---|
+| `binary` | which sonarless-mcp runs, and other copies on PATH |
+| `version` | this version against the cached latest release (`--check-latest` asks GitHub) |
+| `auto-upgrade` | the last background upgrade, its failure and `<cache dir>/update.log` |
+| `docker` | the docker CLI, the daemon and permission to use it |
+| `container.server`, `container.mcp` | state, image, memory in use against the limit |
+| `port.server`, `port.mcp`, `port.gateway` | free, used by sonarless-mcp, or taken by another program |
+| `gateway`, `gateway.autostart` | the gateway's version against this binary, and the login service the direct clients need |
+| `bridges` | stdio bridges still running an older binary (restart those clients) |
+| `token` | the local server accepts the stored token |
+| `remote.<name>` | each remote: reachable (offline is a warning) and its token accepted |
+| `engine` | java or native, and the MCP class-data archive |
+| `skill` | stale or missing agent skill copies |
+| `client.<id>` | each detected AI client is registered and runs this binary |
+| `project` | the project detected in the current directory |
+
+It reaches only localhost and your remotes. `--json` prints
+`{schema, version, os, arch, checks: [{id, status, summary, fix}], overall}`;
+the `schema` number changes only if a field is removed or changes meaning.
+Agents get the same JSON from the read-only `sonarless_doctor` tool.
+
+`sonarless-mcp doctor --fix` lists the safe local repairs it found (register
+a client again, install or refresh skill copies, start the gateway or the
+server, install the login service), asks y/N and applies them; `--yes` skips
+the question, and without a terminal it is required. It never deletes
+containers, volumes or data.
+
+Exit status: 0 when every check passes or warns, 1 when any check fails.
+
+## Reporting a problem
+
+`sonarless-mcp feedback` drafts a GitHub issue: the kind (`bug`, `question`
+or `idea`), a title, what happened and what you expected (flags, or asked in
+a terminal), the version, OS and architecture, and the doctor report.
+
+Before anything is sent the draft is scrubbed:
+
+| Found | Becomes |
+|---|---|
+| your home directory | `~` |
+| the project's directory (also its folder name in other path forms), key and name | `<project>`, `<project-key>` |
+| your user name, this machine's host name and its domain, in any case | `<user>`, `<host>` |
+| a URL on any host but localhost and github.com, a git remote such as `git@host:org/repo.git` | `<remote-1>`, `<remote-2>`, … |
+| a GitHub repository other than sonarless-mcp's | `<repo>` |
+| remote names in the doctor report | `<remote-name-1>`, … |
+| tokens (local, gateway, remotes, `squ_…`, GitHub, bearer), passwords, long opaque strings | `<token>`, `<secret>` |
+| e-mail addresses, IPv4 and IPv6 addresses other than loopback | `<email>`, `<ip>` |
+
+The scrubber only knows what this machine tells it. A host name of another
+machine typed without a URL (`build-07 is down`) and a remote's name in what
+you write (`it fails against work`) stay as typed: the preview says so, so
+check the text above the y/N question before sending.
+
+It then prints the exact title and body and asks y/N. Without a terminal
+`--yes` is required; `--dry-run` prints and sends nothing. With the GitHub
+CLI installed and logged in it runs `gh issue create`; otherwise it opens the
+prefilled issue page in your browser, or, when the body is too long for a
+link, saves it to a file in the cache dir and prints the page to paste it on.
+
+```sh
+sonarless-mcp feedback --kind bug --title "scan fails on Gradle 9" --actual "exit 1 after compile" --expected "a scan" --dry-run
+```
+
+Agents can draft one with the `sonarless_feedback_draft` tool, which never
+posts: it returns the draft and the command for you to run.
+
+A security problem is never posted publicly: `--kind security` prints the
+link to report it privately ([SECURITY.md](../SECURITY.md)).
 
 ## Install and PATH
 
