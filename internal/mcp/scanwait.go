@@ -85,8 +85,8 @@ func callProjects(params json.RawMessage) map[string]bool {
 	return out
 }
 
-// appendText adds a text item to a tools/call result's content.
-func appendText(result json.RawMessage, text string) json.RawMessage {
+// appendResultText adds a text item to a tools/call result's content.
+func appendResultText(result json.RawMessage, text string) json.RawMessage {
 	var r map[string]any
 	if json.Unmarshal(result, &r) != nil {
 		return result

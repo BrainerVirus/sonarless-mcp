@@ -369,7 +369,7 @@ func (s *Shim) handle(ctx context.Context, msg message, out func(message)) {
 				r.Result = s.annotateTools(r.Result)
 			case "tools/call":
 				if scanNote != "" {
-					r.Result = appendText(r.Result, scanNote)
+					r.Result = appendResultText(r.Result, scanNote)
 				}
 				r.Result = withNotes(r.Result, notes)
 			}
