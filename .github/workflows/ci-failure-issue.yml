@@ -1,0 +1,44 @@
+name: ci-failure-issue
+
+# Watches ci on dependency branches (dependabot/*, deps/upstream): a failure
+# opens one upstream-break issue per branch, a later pass closes it. The logic
+# is in scripts/upstream (ci-result) and unit-tested; see docs/automation.md.
+#
+# workflow_run runs with this repository's default-branch code and token, never
+# the branch's: the job checks out main and gets the branch name, conclusion
+# and run URL only as environment values.
+on: # zizmor: ignore[dangerous-triggers] default-branch code only, inputs via env
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  report:
+    if: >-
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (startsWith(github.event.workflow_run.head_branch, 'dependabot/') ||
+       github.event.workflow_run.head_branch == 'deps/upstream') &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: ci-result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: go run ./scripts/upstream ci-result --dry-run=false --branch "$BRANCH" --conclusion "$CONCLUSION" --run-url "$RUN_URL"
