@@ -2,6 +2,16 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.18.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.17.0...v0.18.0) (2026-12-10)
+
+### Features
+
+* **config:** config set, unset and get edit settings from the command line ([#31](https://github.com/BrainerVirus/sonarless-mcp/issues/31)) ([85330ec](https://github.com/BrainerVirus/sonarless-mcp/commit/85330ec9ea9eaa318154955d9ee7d2327b2a15a3))
+
+### Performance Improvements
+
+* **server:** restart SonarQube from a JDK AOT cache it records itself ([#29](https://github.com/BrainerVirus/sonarless-mcp/issues/29)) ([f590357](https://github.com/BrainerVirus/sonarless-mcp/commit/f59035761679d1e6cf2dc00fdac7935230c76cf4))
+
 ## [0.17.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.16.0...v0.17.0) (2026-12-10)
 
 ### Features
