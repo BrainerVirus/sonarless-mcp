@@ -2,6 +2,23 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.17.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.16.0...v0.17.0) (2026-12-10)
+
+### Features
+
+* **clients:** support Grok Build (Cursor); skill copies in ~/.agents and ~/.claude only ([#22](https://github.com/BrainerVirus/sonarless-mcp/issues/22)) ([bda9b71](https://github.com/BrainerVirus/sonarless-mcp/commit/bda9b7176f5049ae83d8e3335eb29ea28f5eb6e9))
+* **mcp:** opt-in native engine answers the SonarQube MCP tools in-process ([#28](https://github.com/BrainerVirus/sonarless-mcp/issues/28)) ([54ebc1b](https://github.com/BrainerVirus/sonarless-mcp/commit/54ebc1bc62c958865e7aac24516fd81c694b2ec3))
+* **update:** refresh every installed skill copy on update, like ytrack upgrade ([#20](https://github.com/BrainerVirus/sonarless-mcp/issues/20)) ([b94226d](https://github.com/BrainerVirus/sonarless-mcp/commit/b94226df1e28183c9e1925eb9be4aa6939964bff)), closes [#19](https://github.com/BrainerVirus/sonarless-mcp/issues/19)
+
+### Bug Fixes
+
+* **deps:** go 1.27.5, SonarQube 26.12, scanner 12.5, bubbletea 2.3 and release tooling ([#23](https://github.com/BrainerVirus/sonarless-mcp/issues/23)) ([16d7d69](https://github.com/BrainerVirus/sonarless-mcp/commit/16d7d69d74779045ec432980b0c9b7556df5706e))
+* **mcp:** default and alias projectKeys, the issue search's argument since MCP server 1.34 ([#25](https://github.com/BrainerVirus/sonarless-mcp/issues/25)) ([27c1983](https://github.com/BrainerVirus/sonarless-mcp/commit/27c1983fcd6b2cd70ab4e85272ee28b9e507f04d))
+
+### Performance Improvements
+
+* **scan:** keep the scanner's analyzers and JRE in a cache dir across scans ([#24](https://github.com/BrainerVirus/sonarless-mcp/issues/24)) ([7710a56](https://github.com/BrainerVirus/sonarless-mcp/commit/7710a565ed2dedbd38203ab3e6375fe832a7c13d)), closes [docs/performance.md#scanner-cache](https://github.com/docs/performance.md/issues/scanner-cache)
+
 ## [0.16.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.15.1...v0.16.0) (2026-11-25)
 
 ### Features
