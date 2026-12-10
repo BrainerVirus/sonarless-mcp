@@ -46,8 +46,10 @@ depends on it.
 
 - Majors of anything, minor Go releases, and every GoReleaser or cosign
   release: read the review issue, bump by hand in a normal PR.
-- A `upstream-break` issue: the smoke test or CI fails with an update. No PR
-  merges while it is open; it closes itself once a later run passes.
+- A `upstream-break` issue: the smoke test or CI fails with an update. A
+  failed smoke test closes the `deps/upstream` PR and opens no new one; a red
+  CI run keeps that Dependabot or `deps/upstream` PR from auto-merging (the
+  ruleset requires CI). The issue closes itself once a later run passes.
 - `needs-review` Dependabot PRs.
 - Review issues for new features: close them once read; a closed review
   issue is never reopened or opened again for the same version line.

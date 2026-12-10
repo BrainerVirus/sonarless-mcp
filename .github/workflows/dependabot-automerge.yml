@@ -47,6 +47,8 @@ jobs:
           esac
           if [ -n "$review" ]; then
             echo "needs review: $review"
+            # The upstream workflow creates the labels too; this one may run first.
+            gh label create needs-review --force --color D93F0B --description "Dependency update that is not merged automatically"
             gh pr edit "$PR_URL" --add-label needs-review
           else
             gh pr merge "$PR_URL" --auto --squash
