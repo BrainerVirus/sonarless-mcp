@@ -99,6 +99,14 @@ func TestDocDriftReportsFileAndLine(t *testing.T) {
 		"```\nok\n```\n\nRun `sonarless-mcp stats`.\n":                       `x.md:5: sonarless-mcp stats: unknown command "stats" for "sonarless-mcp"`,
 		"Use `--no-such-flag`.\n":                                            `x.md:1: --no-such-flag is not a flag of any sonarless-mcp command`,
 		"```sh\nsonarless-mcp skill install --dir x --jsn  # comment\n```\n": `x.md:2: sonarless-mcp skill install --dir x --jsn: unknown flag: --jsn`,
+		// `config [dir]` takes an optional dir, so a made-up subcommand must
+		// not pass as one.
+		"```sh\n\nsonarless-mcp config frob SONARLESS_X 1\n```\n": `x.md:3: sonarless-mcp config frob SONARLESS_X 1: unknown command "frob" for "sonarless-mcp config"`,
+		"Run `sonarless-mcp config frob`.\n":                      `x.md:1: sonarless-mcp config frob: unknown command "frob" for "sonarless-mcp config"`,
+		// Positional arguments go through the command's own Args check.
+		"`sonarless-mcp status now`\n":             `x.md:1: sonarless-mcp status now: unknown command "now" for "sonarless-mcp status"`,
+		"`sonarless-mcp config get A B`\n":         `x.md:1: sonarless-mcp config get A B: accepts 1 arg(s), received 2`,
+		"`sonarless-mcp remote remove <name> x`\n": `x.md:1: sonarless-mcp remote remove <name> x: accepts 1 arg(s), received 2`,
 	} {
 		t.Run(want, func(t *testing.T) {
 			_, problems := docDrift("x.md", text)
@@ -111,11 +119,14 @@ func TestDocDriftReportsFileAndLine(t *testing.T) {
 		text := "```sh\n" +
 			"sonarless-mcp remote add <name> --url <url> [--branch <branch>]   # --bogus in a comment\n" +
 			"sonarless-mcp scan -D sonar.exclusions=**/gen/** --tests\n" +
+			"sonarless-mcp remote add work --url https://sonar.example.test --token-stdin < token.txt\n" +
 			"cosign verify-blob --bundle checksums.txt.sigstore.json checksums.txt\n" +
 			"```\n" +
 			"`sonarless-mcp <command> --help`, `sonarless-mcp status [--json]`, `--allow-unsigned`, " +
-			"`claude mcp add -s user sonarqube -- /bin/sonarless-mcp mcp`, `sonarless-mcp remote list|remove <name>`\n"
-		if n, problems := docDrift("x.md", text); n != 5 || len(problems) != 0 {
+			"`claude mcp add -s user sonarqube -- /bin/sonarless-mcp mcp`, `sonarless-mcp remote list|remove <name>`\n" +
+			"`sonarless-mcp config ./web`, `sonarless-mcp config <dir>`, `sonarless-mcp config ~/src/app`, " +
+			"`sonarless-mcp config set --project SONARLESS_PROJECT_KEY acme_web`, `sonarless-mcp scan …`\n"
+		if n, problems := docDrift("x.md", text); n != 11 || len(problems) != 0 {
 			t.Errorf("command lines %d, problems %q", n, problems)
 		}
 	})
@@ -202,7 +213,29 @@ func checkCommandLine(args []string) error {
 	}
 	cmd.InitDefaultHelpFlag()
 	cmd.InitDefaultVersionFlag()
-	return cmd.ParseFlags(rest)
+	if err := cmd.ParseFlags(rest); err != nil {
+		return err
+	}
+	positional := cmd.Flags().Args()
+	// A command with subcommands and an optional argument, such as
+	// `config [dir]`, would take a made-up subcommand as that argument: one
+	// that is not a placeholder or a path is an unknown command.
+	if cmd.HasSubCommands() && len(positional) > 0 && !isPlaceholder(positional[0]) && !pathLike(positional[0]) {
+		return fmt.Errorf("unknown command %q for %q", positional[0], cmd.CommandPath())
+	}
+	// "…" stands for any number of arguments, so it ends the count.
+	if slices.ContainsFunc(positional, isEllipsis) || cmd.Args == nil {
+		return nil
+	}
+	return cmd.ValidateArgs(positional)
+}
+
+func isEllipsis(w string) bool { return w == "…" || w == "..." }
+
+// pathLike reports whether a word reads as a path: ".", "..", or one with a
+// separator, a leading "~" or "$" (a variable).
+func pathLike(w string) bool {
+	return w == "." || w == ".." || strings.ContainsAny(w, `/\`) || strings.HasPrefix(w, "~") || strings.HasPrefix(w, "$")
 }
 
 var envAssign = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*=`)
@@ -222,7 +255,7 @@ func commandStart(words []string) int {
 	return -1
 }
 
-func isPlaceholder(w string) bool { return strings.HasPrefix(w, "<") || w == "…" || w == "..." }
+func isPlaceholder(w string) bool { return strings.HasPrefix(w, "<") || isEllipsis(w) }
 
 func anyCommandHas(cmd *cobra.Command, flag string) bool {
 	cmd.InitDefaultHelpFlag()
@@ -242,7 +275,7 @@ func anyCommandHas(cmd *cobra.Command, flag string) bool {
 // shellWords splits a command line into words as a POSIX shell would for
 // quoting, drops the [ ] around optional parts and the backticks around
 // inline commands in program output, and stops at a comment, pipe, list
-// operator or redirection.
+// operator or redirection (a lone "<" included).
 func shellWords(line string) []string {
 	var words []string
 	var cur strings.Builder
@@ -268,6 +301,9 @@ func shellWords(line string) []string {
 		case r == '\'' || r == '"':
 			quote, inWord = r, true
 		case r == ' ' || r == '\t':
+			if cur.String() == "<" { // an input redirection, not a <placeholder>
+				return words
+			}
 			flush()
 		case r == '|' || r == ';' || r == '&' || r == '(' || (!inWord && (r == '#' || r == '>')):
 			flush()
