@@ -69,17 +69,18 @@ func OpencodeDirect(d Direct, v2 bool) map[string]any {
 	return v
 }
 
-// VSCodeDirect is the editor-managed (profile mcp.json) HTTP entry; VS Code
-// has no file reference or header helper, so the token comes from the
-// environment like Cursor's.
-func VSCodeDirect(d Direct) map[string]any {
+// CopilotDirect is VS Code's entry in the Copilot harness's native
+// mcp-config.json. Its `${NAME}` references read the token from the
+// environment; it has no workspace variable, so the gateway asks for a
+// `workspace` tool argument instead (MCP's replacement for roots).
+func CopilotDirect(d Direct) map[string]any {
 	return map[string]any{
 		"type": "http",
 		"url":  d.URL,
 		"headers": map[string]string{
-			"Authorization": "Bearer ${env:" + d.TokenEnv + "}",
-			WorkspaceHeader: "${workspaceFolder}",
+			"Authorization": "Bearer ${" + d.TokenEnv + "}",
 		},
+		"tools": []string{"*"},
 	}
 }
 

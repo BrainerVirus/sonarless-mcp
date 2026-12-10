@@ -23,7 +23,8 @@ Client ids: `claude`, `cursor` (Grok Build; `grok` works too), `opencode`,
 Setup edits only the `sonarqube` entry of each client's config: Claude Code
 through `claude mcp add-json` (user scope), Grok Build `~/.cursor/mcp.json`
 (read by both its app and its terminal UI),
-opencode `opencode.json`, VS Code's user `mcp.json`, Codex `config.toml`. If a
+opencode `opencode.json`, VS Code's Copilot `~/.copilot/mcp-config.json`
+(`$COPILOT_HOME`), Codex `config.toml`. If a
 client already has a different `sonarqube` server (say, your company's remote
 SonarQube), it is left untouched and sonarless-mcp registers as
 `sonarqube-local` instead. To register by hand, print the snippets for a
@@ -51,7 +52,11 @@ VS Code ─────┘                     └──────────
   `http://127.0.0.1:9233/sonarless-mcp` (`SONARLESS_GATEWAY_PORT`), for every
   client, so no per-client process runs. The client sends its directory in an
   `X-Sonarless-Workspace` header, and the gateway keeps one session per
-  workspace (forgotten after an hour unused).
+  workspace (forgotten after an hour unused). A client that can't put its
+  workspace in a header (VS Code's Copilot harness, Grok Build's terminal UI)
+  is asked instead to pass it as a `workspace` argument on each tool call
+  (the absolute path of the project), which the gateway routes on and strips
+  before the call reaches SonarQube: MCP replaces roots with exactly this.
 - **The stdio bridge** (`sonarless-mcp mcp [workspace]`) does the same for one
   client session over stdin/stdout. Setup uses it for a client whose
   requirements for the gateway (below) are not met, and everywhere with
@@ -79,7 +84,7 @@ reference the token instead of holding it:
 | Claude Code | `type: http` | `headersHelper`: `sonarless-mcp ensure --headers` | the helper: Claude Code's working directory | that same helper, before each connection |
 | opencode | `type: remote`, `oauth: false` (2.x under `mcp.servers`, 1.x under `mcp`) | `{file:<token file>}` | `{env:PWD}` | login autostart |
 | Grok Build (Cursor) | `url` + `headers` | `${env:SONARLESS_MCP_TOKEN}` | `${workspaceFolder}` | login autostart |
-| VS Code | `type: http` in the user `mcp.json` | `${env:SONARLESS_MCP_TOKEN}` | `${workspaceFolder}` | login autostart |
+| VS Code | `type: http` in `~/.copilot/mcp-config.json` | `${SONARLESS_MCP_TOKEN}` | the `workspace` tool argument | login autostart |
 | Codex | `url` + `bearer_token_env_var` | `SONARLESS_MCP_TOKEN` | `env_http_headers` → `PWD` | login autostart |
 
 Grok Build, VS Code and Codex can only read the token from the environment. Add the
@@ -91,6 +96,12 @@ export SONARLESS_MCP_TOKEN="$(cat ~/.config/sonarless-mcp/mcp-gateway-token)"   
 
 Until a client's requirement is met (or if the autostart cannot be installed),
 setup registers the stdio bridge for it and says why.
+
+VS Code 1.150 runs agents on the Copilot harness, which reads
+`~/.copilot/mcp-config.json` natively; the editor's own user `mcp.json` is the
+deprecated Local harness's format. Setup writes the Copilot file and removes
+the `sonarqube` entry an older sonarless-mcp left in the editor's `mcp.json`,
+so the server isn't listed twice; your other servers there stay.
 
 The login autostart is a systemd user unit
 (`~/.config/systemd/user/sonarless-mcp-gateway.service`) on Linux, a

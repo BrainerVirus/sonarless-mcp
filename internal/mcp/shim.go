@@ -147,6 +147,10 @@ type Shim struct {
 	// Stateless: served over HTTP by the gateway, with no stream to push
 	// tools/list_changed on; a cold start waits longer before answering degraded.
 	Stateless bool
+	// AskWorkspace: the client sent no workspace (a gateway session without
+	// the workspace header, e.g. VS Code's Copilot harness), so every tool
+	// takes a `workspace` argument the gateway routes on (see WorkspaceArg).
+	AskWorkspace bool
 	// notify receives server-initiated messages (tools/list_changed) when there
 	// is no stdout: the gateway forwards them on its GET event streams.
 	notify func(message)
