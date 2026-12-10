@@ -4,10 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How sonarless-mcp works</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,MONO@-15..0,300..900,0..1,0..1&display=swap" rel="stylesheet">
+<meta name="description" content="An illustrated tour of sonarless-mcp: one local SonarQube server and one gateway shared by every AI agent on your machine.">
+<meta name="theme-color" content="#EAF3F4">
+<link rel="icon" href="data:,">
+<link rel="preload" href="assets/recursive-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  /* Recursive (SIL OFL 1.1), self-hosted: Google Fonts' latin subset with
+     wght cut to 400..800 and slnt to -6..0, the ranges this page uses.
+     See assets/README.md before adding a weight or slant. */
+  @font-face {
+    font-family: "Recursive";
+    font-style: oblique 0deg 6deg;
+    font-weight: 400 800;
+    font-display: swap;
+    src: url(assets/recursive-latin.woff2) format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
   :root {
     --paper: #EAF3F4;
     --paper-deep: #D5E7E9;
@@ -441,7 +453,7 @@
   // CSS scroll-driven animations polyfill, only where the browser lacks them.
   if (!CSS.supports("animation-timeline: view()") && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
     const p = document.createElement("script");
-    p.src = "https://flackr.github.io/scroll-timeline/dist/scroll-timeline.js";
+    p.src = "assets/scroll-timeline.js";
     p.async = true;
     document.head.appendChild(p);
   }
