@@ -76,13 +76,9 @@ func TestIdleTimeout(t *testing.T) {
 }
 
 // A bad value in a file or the environment must not stop every command: Load
-// says so and falls back to the default.
+// says so and falls back to the default. Ports are the exception (below).
 func TestBadValuesWarnAndFallBack(t *testing.T) {
 	cases := []struct{ name, value, want string }{
-		{MCPPort, "abc", "is not a port number (1-65535)"},
-		{ServerPort, "99999", "is not a port number (1-65535)"},
-		{GatewayPort, "0", "is not a port number (1-65535)"},
-		{GatewayPort, "-1", "is not a port number (1-65535)"},
 		{MCPReadOnly, "yes please", "is not true or false"},
 		{AutoUpdate, "maybe", "is not true or false"},
 		{ScanTests, "on", "is not true or false"},
@@ -115,16 +111,81 @@ func TestBadValuesWarnAndFallBack(t *testing.T) {
 	}
 	t.Run("from the environment", func(t *testing.T) {
 		setup(t, "", "")
-		t.Setenv(ServerPort, "70000")
+		t.Setenv(CEHeap, "lots")
 		c, warnings, err := Load("")
-		if err != nil || c.Int(ServerPort) != 9234 || !strings.Contains(strings.Join(warnings, "\n"), "(from env)") {
-			t.Errorf("port %d, warnings %q, err %v", c.Int(ServerPort), warnings, err)
+		if err != nil || c.Get(CEHeap) != "384m" || !strings.Contains(strings.Join(warnings, "\n"), "(from env)") {
+			t.Errorf("heap %q, warnings %q, err %v", c.Get(CEHeap), warnings, err)
 		}
 	})
 	t.Run("good values pass", func(t *testing.T) {
 		setup(t, ServerPort+"=1\n"+MCPPort+"=65535\n"+MCPReadOnly+"=TRUE\n"+FailOnGate+"=0\n"+IdleTimeoutKey+"=0\n"+Scanner+"=gradle\n", "")
 		c, warnings, err := Load("")
 		if err != nil || len(warnings) != 0 || c.Int(ServerPort) != 1 || c.Int(MCPPort) != 65535 || !c.Bool(MCPReadOnly) || c.Get(Scanner) != "gradle" {
+			t.Errorf("warnings %q, err %v", warnings, err)
+		}
+	})
+}
+
+// An invalid port is an error, never a fallback to the default: a test or a
+// second install isolated on its own ports must not reach the real one's.
+func TestBadPortIsAnErrorNeverTheDefault(t *testing.T) {
+	cases := []struct{ name, value, where string }{
+		{ServerPort, "99999", "env"},
+		{MCPPort, "abc", "env"},
+		{GatewayPort, "0", "env"},
+		{ServerPort, "-1", "user"},
+		{GatewayPort, "70000", "user"},
+		{MCPPort, "9x35", "project"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.where+" "+tc.name+"="+tc.value, func(t *testing.T) {
+			var user, proj string
+			switch tc.where {
+			case "user":
+				user = tc.name + "=" + tc.value + "\n"
+			case "project":
+				proj = tc.name + "=" + tc.value + "\n"
+			}
+			root := setup(t, user, proj)
+			if tc.where == "env" {
+				t.Setenv(tc.name, tc.value)
+			}
+			wantSource := map[string]string{
+				"env":     "(from env)",
+				"user":    "(from " + filepath.Join(os.Getenv("SONARLESS_HOME"), "config.env") + ")",
+				"project": "(from " + filepath.Join(root, ".sonarless.env") + ")",
+			}[tc.where]
+
+			c, _, err := Load(root)
+			if err == nil {
+				t.Fatalf("Load accepted %s=%q: %s=%q from %s", tc.name, tc.value, tc.name, c.Get(tc.name), c.Source(tc.name))
+			}
+			for _, want := range []string{tc.name + "=\"" + tc.value + "\"", wantSource, "is not a port number (1-65535)"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not name %q", err, want)
+				}
+			}
+			if strings.Contains(err.Error(), "using the default") {
+				t.Errorf("error %q falls back to the default", err)
+			}
+
+			// The repair path still loads, keeps the bad value as it is
+			// (never the default) and reports the same problem.
+			c, _, problems, err := LoadForRepair(root)
+			if err != nil {
+				t.Fatalf("LoadForRepair: %v", err)
+			}
+			if len(problems) != 1 || !strings.Contains(problems[0].Error(), tc.name+"=\""+tc.value+"\"") {
+				t.Errorf("problems = %v", problems)
+			}
+			if tc.where != "project" && c.Get(tc.name) != tc.value {
+				t.Errorf("%s = %q, want the bad value %q kept", tc.name, c.Get(tc.name), tc.value)
+			}
+		})
+	}
+	t.Run("a good port in a project file is still only a warning", func(t *testing.T) {
+		root := setup(t, "", ServerPort+"=9300\n")
+		if _, warnings, err := Load(root); err != nil || !strings.Contains(strings.Join(warnings, "\n"), "machine-wide") {
 			t.Errorf("warnings %q, err %v", warnings, err)
 		}
 	})

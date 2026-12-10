@@ -144,7 +144,8 @@ shows every setting and where each value comes from.`,
 		Example: `  sonarless-mcp config get SONARLESS_MCP_ENGINE`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			e, err := load("", true)
+			// An invalid port is printed as it is, then fails the command.
+			e, problems, err := loadForRepair("", true)
 			if err != nil {
 				return err
 			}
@@ -152,7 +153,7 @@ shows every setting and where each value comes from.`,
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), e.cfg.Get(args[0]))
-			return nil
+			return errors.Join(problems...)
 		},
 	}
 }

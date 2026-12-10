@@ -55,6 +55,23 @@ Typed settings are checked on every start and by `config set`:
 the environment does not stop sonarless-mcp: it prints a warning naming the
 setting, the value and where it came from, and uses the default instead.
 
+Ports are the exception. An invalid `SONARLESS_SERVER_PORT`,
+`SONARLESS_MCP_PORT` or `SONARLESS_GATEWAY_PORT` from the environment,
+config.env or a project's .sonarless.env is an error (exit 1) naming the
+setting, the value and where it came from. sonarless-mcp never falls back to
+the default port, because a second install or a test isolated on its own
+ports would then reach your real one. These commands still run, so you can
+see and repair the value:
+
+- `sonarless-mcp config` and `config get <SETTING>` print the bad value as it
+  is, then exit 1.
+- `config set <SETTING> <port>` and `config unset <SETTING>` fix it.
+- `sonarless-mcp doctor` reports one failing `config.<SETTING>` check for
+  each bad port, with its fix, and exits 1. It skips the other checks and
+  `--fix` repairs nothing until the port is fixed.
+
+Every other command stops before it starts or reaches anything.
+
 ## Settings
 
 | Setting | Default | |

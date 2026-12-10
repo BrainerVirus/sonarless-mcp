@@ -688,3 +688,36 @@ func snapshotDir(t *testing.T, dir string) []string {
 	})
 	return out
 }
+
+// doctor reports an invalid port as a failing check with its fix, and runs
+// no other check: they would probe (and --fix start) the wrong ports.
+func TestGivenAnInvalidPortWhenDoctorRunsThenItFailsTheConfigCheckOnly(t *testing.T) {
+	home := badPortHome(t)
+	t.Setenv("SONARLESS_MCP_PORT", "abc")
+	installFakeDocker(t, dockerFake{versionErr: "docker must not be asked"})
+	root := newRootCommand(context.Background())
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs([]string{"doctor", "--json", "--fix", "--yes"})
+	err := root.ExecuteContext(context.Background())
+	if err == nil || exitCode(err) != 1 {
+		t.Fatalf("doctor: err %v, want exit 1", err)
+	}
+	var r doctorReport
+	if jerr := json.Unmarshal(out.Bytes(), &r); jerr != nil {
+		t.Fatalf("doctor --json: %v\n%s", jerr, out.String())
+	}
+	if r.Overall != checkFail || len(r.Checks) != 2 {
+		t.Fatalf("checks = %+v, want the two config failures only", r.Checks)
+	}
+	server := findCheck(t, r, "config.SONARLESS_SERVER_PORT")
+	if server.Status != checkFail || !strings.Contains(server.Summary, `"99999"`) || !strings.Contains(server.Summary, filepath.Join(home, "config.env")) ||
+		server.Fix != "sonarless-mcp config set SONARLESS_SERVER_PORT <port 1-65535>" {
+		t.Errorf("server check = %+v", server)
+	}
+	mcpPort := findCheck(t, r, "config.SONARLESS_MCP_PORT")
+	if mcpPort.Status != checkFail || !strings.Contains(mcpPort.Summary, "(from env)") || !strings.Contains(mcpPort.Fix, "environment") {
+		t.Errorf("mcp check = %+v", mcpPort)
+	}
+}

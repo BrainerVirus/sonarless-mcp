@@ -7,6 +7,7 @@ package config
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -180,15 +181,42 @@ func UserDirs() (configDir, cacheDir string, err error) {
 // UserConfigFile is the path of the user-level config.env.
 func (c *Config) UserConfigFile() string { return filepath.Join(c.ConfigDir, "config.env") }
 
+// PortError is an invalid port setting. It is an error, never a fallback to
+// the default: a second install or a test isolated on its own ports must not
+// reach the real install's.
+type PortError struct {
+	Name, Value, Source string
+}
+
+func (e *PortError) Error() string {
+	return fmt.Sprintf("%s=%q (from %s) is not a port number (1-65535)", e.Name, e.Value, e.Source)
+}
+
 // Load resolves the configuration. projectRoot may be empty; when set, its
-// .sonarless.env is applied (scan keys only).
+// .sonarless.env is applied (scan keys only). An invalid port setting from
+// any source is an error (every *PortError joined); another bad value is a
+// warning and its default applies.
 func Load(projectRoot string) (*Config, []string, error) {
-	cfgDir, cacheDir, err := UserDirs()
+	c, warnings, problems, err := LoadForRepair(projectRoot)
 	if err != nil {
 		return nil, nil, err
 	}
-	c := &Config{values: map[string]string{}, sources: map[string]string{}, ConfigDir: cfgDir, CacheDir: cacheDir}
-	var warnings []string
+	if len(problems) > 0 {
+		return nil, nil, errors.Join(problems...)
+	}
+	return c, warnings, nil
+}
+
+// LoadForRepair is Load for the commands that show or repair the settings
+// (config, config get/set/unset, doctor): an invalid port is kept as it is
+// and returned in problems instead of failing the load. Nothing may start or
+// reach a server with this configuration while problems is not empty.
+func LoadForRepair(projectRoot string) (c *Config, warnings []string, problems []error, err error) {
+	cfgDir, cacheDir, err := UserDirs()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	c = &Config{values: map[string]string{}, sources: map[string]string{}, ConfigDir: cfgDir, CacheDir: cacheDir}
 
 	for _, k := range Keys {
 		if k.Default != "" {
@@ -206,7 +234,7 @@ func Load(projectRoot string) (*Config, []string, error) {
 			c.set(name, vals[name], userFile)
 		}
 	} else if !os.IsNotExist(err) {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	if projectRoot != "" {
@@ -217,6 +245,10 @@ func Load(projectRoot string) (*Config, []string, error) {
 				switch {
 				case !ok:
 					warnings = append(warnings, fmt.Sprintf("%s: unknown key %s ignored", pf, name))
+				case !key.Project && slices.Contains(portKeys, name) && !validPort(vals[name]):
+					// Ignored either way, but a typo meant to isolate an
+					// install must not leave it on the default port.
+					problems = append(problems, &PortError{Name: name, Value: vals[name], Source: pf})
 				case !key.Project:
 					warnings = append(warnings, fmt.Sprintf("%s: %s is machine-wide (shared server); set it in %s instead", pf, name, userFile))
 				default:
@@ -224,7 +256,7 @@ func Load(projectRoot string) (*Config, []string, error) {
 				}
 			}
 		} else if !os.IsNotExist(err) {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 
@@ -234,9 +266,15 @@ func Load(projectRoot string) (*Config, []string, error) {
 		}
 	}
 
-	// A bad value must not stop every command (`config set` and `config`
-	// itself included): say so and use the default instead.
+	// A bad port is a problem, kept as it is. Any other bad value must not
+	// stop every command: say so and use the default instead.
 	for _, k := range Keys {
+		if slices.Contains(portKeys, k.Name) {
+			if v := c.values[k.Name]; !validPort(v) {
+				problems = append(problems, &PortError{Name: k.Name, Value: v, Source: c.sources[k.Name]})
+			}
+			continue
+		}
 		if err := c.checkKey(k.Name); err != nil {
 			def := k.Default
 			if def == "" {
@@ -251,7 +289,7 @@ func Load(projectRoot string) (*Config, []string, error) {
 			}
 		}
 	}
-	return c, warnings, nil
+	return c, warnings, problems, nil
 }
 
 // Typed settings, checked on every load and by `config set`.
@@ -269,8 +307,8 @@ func (c *Config) checkKey(name string) error {
 	bad := func(why string) error { return fmt.Errorf("%s=%q (from %s) %s", name, v, c.sources[name], why) }
 	switch {
 	case slices.Contains(portKeys, name):
-		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 65535 {
-			return bad("is not a port number (1-65535)")
+		if !validPort(v) {
+			return &PortError{Name: name, Value: v, Source: c.sources[name]}
 		}
 	case slices.Contains(boolKeys, name):
 		if _, err := strconv.ParseBool(v); v != "" && err != nil {
@@ -294,6 +332,11 @@ func (c *Config) checkKey(name string) error {
 		}
 	}
 	return nil
+}
+
+func validPort(v string) bool {
+	n, err := strconv.Atoi(v)
+	return err == nil && n >= 1 && n <= 65535
 }
 
 func lookup(name string) (Key, bool) {

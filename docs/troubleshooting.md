@@ -37,6 +37,7 @@ prints each as `PASS`, `WARN` or `FAIL` with the exact command that fixes it:
 | `skill` | stale or missing agent skill copies |
 | `client.<id>` | each detected AI client is registered and runs this binary |
 | `project` | the project detected in the current directory |
+| `config.<SETTING>` | only when a port setting is invalid: then it is the only check doctor runs ([configuration](configuration.md)) |
 
 It reaches only localhost and your remotes. `--json` prints
 `{schema, version, os, arch, checks: [{id, status, summary, fix}], overall}`;
