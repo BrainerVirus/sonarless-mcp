@@ -80,7 +80,7 @@ func (s *Shim) annotateRemoteTools(result json.RawMessage) json.RawMessage {
 			schema["properties"] = props
 		}
 		if inject {
-			for _, p := range []string{"projectKey", "projects"} {
+			for _, p := range []string{"projectKey", "projectKeys", "projects"} {
 				prop, ok := props[p].(map[string]any)
 				if !ok {
 					continue
@@ -158,6 +158,17 @@ func (s *Shim) fillDefaults(b *Backend, params json.RawMessage) json.RawMessage 
 	delete(args, "server")
 	name, _ := raw["name"].(string)
 	props := toolProps(name, s.cached("tools/list"))
+	// SonarQube MCP server 1.34 renamed the issue search's `projects` to
+	// `projectKeys` and rejects the old name; agents (and older skill
+	// copies) still send it.
+	if props["projectKeys"] && !props["projects"] {
+		if v, ok := args["projects"]; ok {
+			if _, set := args["projectKeys"]; !set {
+				args["projectKeys"] = v
+			}
+			delete(args, "projects")
+		}
+	}
 	empty := func(k string) bool {
 		switch v := args[k].(type) {
 		case nil:
@@ -173,6 +184,8 @@ func (s *Shim) fillDefaults(b *Backend, params json.RawMessage) json.RawMessage 
 		switch {
 		case props["projectKey"] && empty("projectKey"):
 			args["projectKey"] = s.Project.Key
+		case props["projectKeys"] && empty("projectKeys"):
+			args["projectKeys"] = []string{s.Project.Key}
 		case props["projects"] && empty("projects"):
 			args["projects"] = []string{s.Project.Key}
 		}

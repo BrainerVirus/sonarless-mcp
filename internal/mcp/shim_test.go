@@ -23,7 +23,8 @@ import (
 const toolsList = `{"tools":[
  {"name":"get_component_measures","inputSchema":{"type":"object","properties":{"projectKey":{"type":"string","description":"The project key"},"branch":{"type":"string"}},"required":["projectKey"]}},
  {"name":"search_sonar_issues_in_projects","inputSchema":{"type":"object","properties":{"projects":{"type":"array","items":{"type":"string"},"description":"Projects"}}}},
- {"name":"show_rule","inputSchema":{"type":"object","properties":{"key":{"type":"string"}},"required":["key"]}}
+ {"name":"show_rule","inputSchema":{"type":"object","properties":{"key":{"type":"string"}},"required":["key"]}},
+ {"name":"search_new_issues","inputSchema":{"type":"object","properties":{"projectKeys":{"type":"array","items":{"type":"string"},"description":"Project keys"}}}}
 ]}`
 
 func newTestShim(t *testing.T) *Shim {
@@ -77,6 +78,10 @@ func TestFillDefaults(t *testing.T) {
 			map[string]any{"projects": []any{"acme_web"}}},
 		{"keeps explicit projects", `{"name":"search_sonar_issues_in_projects","arguments":{"projects":["x"]}}`,
 			map[string]any{"projects": []any{"x"}}},
+		{"fills projectKeys list (MCP server 1.34+)", `{"name":"search_new_issues"}`,
+			map[string]any{"projectKeys": []any{"acme_web"}}},
+		{"renames the old projects argument to projectKeys", `{"name":"search_new_issues","arguments":{"projects":["x"]}}`,
+			map[string]any{"projectKeys": []any{"x"}}},
 		{"leaves tools without a project alone", `{"name":"show_rule","arguments":{"key":"go:S100"}}`,
 			map[string]any{"key": "go:S100"}},
 		{"strips the server argument", `{"name":"show_rule","arguments":{"key":"k","server":"local"}}`,
