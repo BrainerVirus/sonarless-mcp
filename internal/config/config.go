@@ -59,6 +59,7 @@ const (
 	WebHeap          = "SONARLESS_WEB_HEAP"
 	CEHeap           = "SONARLESS_CE_HEAP"
 	SearchHeap       = "SONARLESS_SEARCH_HEAP"
+	ServerAOT        = "SONARLESS_SERVER_AOT"
 )
 
 // DefaultMCPToolsets is the MCP server's own HTTP default minus
@@ -97,6 +98,7 @@ var Keys = []Key{
 	{Name: WebHeap, Default: "256m", Help: "max Java heap of SonarQube's web server (SonarQube's own default is 512m)"},
 	{Name: CEHeap, Default: "384m", Help: "max Java heap of SonarQube's compute engine, which processes scan reports; raise it if big projects fail with OutOfMemoryError (SonarQube's own: 512m)"},
 	{Name: SearchHeap, Default: "256m", Help: "Java heap of SonarQube's Elasticsearch; it also maps index files outside the heap (SonarQube's own: 512m)"},
+	{Name: ServerAOT, Default: "true", Help: "start SonarQube's web server and compute engine from JDK AOT caches each JVM writes when the server stops: restarts ready in about half the time; false neither writes nor uses them"},
 	{Name: Instance, Default: "sonarless", Help: "prefix for the containers, network and volumes"},
 	{Name: AgentTools, Default: "true", Help: "expose sonarless_* tools (scan, status, project, remote sync) to agents next to the SonarQube tools"},
 	{Name: AutoUpdate, Default: "true", Help: "upgrade daily in the background to a signed sonarless-mcp release once it is a day old, and pull a newer MCP image"},

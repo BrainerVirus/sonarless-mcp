@@ -28,11 +28,13 @@ type statusReport struct {
 	Docker     string            `json:"docker,omitempty"` // why containers are missing: docker unavailable
 	Containers []containerStatus `json:"containers"`
 	// AppCDS is the local MCP server's class-data archive (absent without docker).
-	AppCDS  *mcp.CDSStatus   `json:"appcds,omitempty"`
-	Gateway mcp.GatewayState `json:"gateway"`
-	Shims   []idle.Proc      `json:"shims"`
-	Scans   []idle.Proc      `json:"scans"`
-	Idle    idleStatus       `json:"idle"`
+	AppCDS *mcp.CDSStatus `json:"appcds,omitempty"`
+	// ServerAOT is the SonarQube server's JDK AOT caches (absent without docker).
+	ServerAOT string           `json:"server_aot,omitempty"`
+	Gateway   mcp.GatewayState `json:"gateway"`
+	Shims     []idle.Proc      `json:"shims"`
+	Scans     []idle.Proc      `json:"scans"`
+	Idle      idleStatus       `json:"idle"`
 }
 
 type containerStatus struct {
@@ -133,6 +135,7 @@ func collectStatus(ctx context.Context, e *env, dockerErr error) statusReport {
 		cds := mcp.ArchiveStatus(ctx, e.cfg)
 		r.AppCDS = &cds
 	}
+	r.ServerAOT = e.server.AOTStatus(ctx)
 	return r
 }
 
@@ -173,6 +176,9 @@ func printStatus(w io.Writer, r statusReport) {
 	}
 	if r.AppCDS != nil {
 		fmt.Fprintf(w, "appcds  MCP class-data archive %s\n", cdsLine(r.AppCDS))
+	}
+	if r.ServerAOT != "" {
+		fmt.Fprintf(w, "aot     SonarQube AOT caches %s\n", r.ServerAOT)
 	}
 	g := r.Gateway
 	switch {

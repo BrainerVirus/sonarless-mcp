@@ -113,6 +113,9 @@ func statusText(ctx context.Context, e *env) string {
 	if r.AppCDS != nil {
 		fmt.Fprintf(&b, "local mcp class-data archive (AppCDS, faster start): %s\n", cdsLine(r.AppCDS))
 	}
+	if r.ServerAOT != "" {
+		fmt.Fprintf(&b, "local server JDK AOT caches (faster restart): %s\n", r.ServerAOT)
+	}
 	if g := r.Gateway; !g.Running {
 		fmt.Fprintf(&b, "gateway: not running (port %d)\n", g.Port)
 	} else {
