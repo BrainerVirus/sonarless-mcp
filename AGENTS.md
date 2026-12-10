@@ -56,6 +56,19 @@ git config core.hooksPath .githooks   # once per clone: local commit-msg check
   `runtime.GOOS` or `_windows.go` / `_unix.go` files.
 - Unit tests never need Docker or the network; use temp dirs, `SONARLESS_HOME`,
   `httptest`, and injectable functions (see `clients.Env`, `update.APIBase`).
+- Every package under `internal/` with tests has
+  `func TestMain(m *testing.M) { os.Exit(testenv.Guard(m)) }`
+  (`internal/testenv` checks it). Guard gives the test binary a temp
+  `HOME`, XDG and app-data dirs and `SONARLESS_HOME`, a `gotest<pid>`
+  instance on closed ports, clears other `SONARLESS_*`, points `DOCKER_HOST`
+  at a dead socket, refuses HTTP dials to the default ports 9233-9235 and the
+  real install's, and puts a trap first on PATH for docker, the client CLIs,
+  gh, systemctl, launchctl, reg and the URL openers: it prints
+  `TEST TRIED TO RUN …` and exits 97. A test that needs one of those
+  installs its own fake earlier on PATH (`t.TempDir()`); on top of that
+  `internal/docker` refuses, in a test binary, any docker outside the temp
+  dir unless `SL_TEST_DOCKER_OK=1`. A new external command goes in
+  `testenv.Traps`.
 - Live checks against Docker must be isolated from a real install:
   `SONARLESS_HOME=<tmp> SONARLESS_INSTANCE=<name> SONARLESS_SERVER_PORT=<p> SONARLESS_MCP_PORT=<p>`,
   and remove only the containers, volumes and network of that instance afterwards.
