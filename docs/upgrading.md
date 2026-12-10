@@ -63,6 +63,15 @@ It shows only when both stdout and stderr are a terminal and never in CI, and
 never for `mcp`, `serve`, `ensure`, `upgrade` or `--json` output, so agents, MCP clients
 and scripts never see it. `SONARLESS_UPDATE_NOTICE=false` turns it off.
 
+The notice never slows a command down. It asks GitHub for the latest release
+at most once a day, while the command runs. When the command finishes before
+the answer (GitHub slow or unreachable), it waits at most 5 ms more, then
+records the check as the day's and hands it to a detached
+`sonarless-mcp upgrade --refresh` (30 s at most; its log is
+`<cache dir>/release-check.log`), which stores the answer for the next
+command. Until then the last known release is used. The background upgrade
+does its own release check and is not affected.
+
 ## Release signing
 
 Every release's `checksums.txt` carries a [Sigstore](https://www.sigstore.dev/)

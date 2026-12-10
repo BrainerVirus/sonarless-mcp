@@ -45,6 +45,13 @@ var (
 	}
 )
 
+// refreshLog is the log in the cache dir of `upgrade --refresh`, the release
+// check a command hands off when it finishes first (see notice.go).
+const refreshLog = "release-check.log"
+
+// refreshTimeout bounds `upgrade --refresh`, which nobody waits for.
+const refreshTimeout = 30 * time.Second
+
 func defaultUpgrader(cfg *config.Config, log io.Writer) *update.Upgrader {
 	return &update.Upgrader{
 		Current:     version,
@@ -95,7 +102,7 @@ func autoUpdate(cfg *config.Config) {
 }
 
 func upgradeCommand() *cobra.Command {
-	var check, background, allowUnsigned bool
+	var check, background, refresh, allowUnsigned bool
 	var tag string
 	cmd := &cobra.Command{
 		Use:     "upgrade",
@@ -138,6 +145,8 @@ SONARLESS_UPDATE_NOTICE=false turns it off.`,
 			case background:
 				runBackground(ctx, e.cfg, out, errOut)
 				return nil
+			case refresh:
+				return runRefresh(cmd.Context(), e.cfg)
 			case check:
 				return runCheck(ctx, newUpgrader(e.cfg, errOut), out, tag)
 			}
@@ -152,11 +161,30 @@ SONARLESS_UPDATE_NOTICE=false turns it off.`,
 	cmd.Flags().BoolVar(&allowUnsigned, "allow-unsigned", false, "with --version: install an older release published before signing, on its checksum alone")
 	cmd.Flags().BoolVar(&background, "background", false, "the daily background run: quiet, log-friendly, waits a day after a release")
 	_ = cmd.Flags().MarkHidden("background")
+	cmd.Flags().BoolVar(&refresh, "refresh", false, "refresh the cached latest release (the notice's handed-off check)")
+	_ = cmd.Flags().MarkHidden("refresh")
+	for _, f := range []string{"background", "check", "version", "allow-unsigned"} {
+		cmd.MarkFlagsMutuallyExclusive("refresh", f)
+	}
 	cmd.MarkFlagsMutuallyExclusive("check", "allow-unsigned")
 	cmd.MarkFlagsMutuallyExclusive("background", "check")
 	cmd.MarkFlagsMutuallyExclusive("background", "version")
 	cmd.MarkFlagsMutuallyExclusive("background", "allow-unsigned")
 	return cmd
+}
+
+// runRefresh is `upgrade --refresh`: it asks for the latest release and
+// records it in the state file, as the notice's daily check does, whatever
+// the last check's age (the command that started it recorded the attempt).
+// It installs nothing.
+func runRefresh(ctx context.Context, cfg *config.Config) error {
+	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
+	defer cancel()
+	client := &update.Client{HTTP: noticeHTTP, APIURL: noticeAPIURL, UserAgent: "sonarless-mcp/" + version}
+	if err := update.Refresh(ctx, client, update.StatePath(cfg.CacheDir), noticeNow()); err != nil {
+		return fmt.Errorf("release check: %w", err)
+	}
+	return nil
 }
 
 // runCheck is `upgrade --check`: it reports and changes nothing.

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -15,11 +16,13 @@ import (
 
 // noticeFixture is a release build 1.0.0 at a terminal (both streams TTYs)
 // with auto-upgrade off, whose cached release check, made at testNow, found
-// 1.1.0. The fake GitHub fails the test if the notice goes to the network.
+// 1.1.0. Its release checks finish within the grace (widened, so a slow
+// machine never hands one off), and a hand-off is counted, never spawned.
 type noticeFixture struct {
 	clock     time.Time
 	statePath string
 	srv       *updatetest.Server
+	refreshes int // detached `upgrade --refresh` starts
 }
 
 func newNoticeFixture(t *testing.T) *noticeFixture {
@@ -31,9 +34,13 @@ func newNoticeFixture(t *testing.T) *noticeFixture {
 		s.CheckedAt, s.LatestVersion, s.LatestURL = testNow, "1.1.0", "https://github.com/BrainerVirus/sonarless-mcp/releases/tag/v1.1.0"
 	})
 	oldOut, oldErr, oldHTTP, oldAPI, oldNow := stdoutIsTTY, stderrIsTTY, noticeHTTP, noticeAPIURL, noticeNow
+	oldGrace, oldSpawn := noticeGrace, spawnRefresh
 	t.Cleanup(func() {
 		stdoutIsTTY, stderrIsTTY, noticeHTTP, noticeAPIURL, noticeNow = oldOut, oldErr, oldHTTP, oldAPI, oldNow
+		noticeGrace, spawnRefresh = oldGrace, oldSpawn
 	})
+	noticeGrace = time.Minute
+	spawnRefresh = func(*config.Config) error { nf.refreshes++; return nil }
 	stdoutIsTTY = func() bool { return true }
 	stderrIsTTY = func() bool { return true }
 	noticeHTTP, noticeAPIURL = fx.srv.Client(), fx.srv.URL
@@ -125,6 +132,59 @@ func TestNotice(t *testing.T) {
 		notify(t, command(t, "status"))
 		if got := nf.srv.Requests(); len(got) != 1 {
 			t.Errorf("requests = %v", got)
+		}
+	})
+
+	t.Run("given a release check that hangs, the command waits only the grace and hands the check off once", func(t *testing.T) {
+		nf := newNoticeFixture(t)
+		release := make(chan struct{})
+		nf.srv.Handle(func(_ http.ResponseWriter, r *http.Request) bool {
+			select { // GitHub reachable but never answering
+			case <-r.Context().Done():
+			case <-release:
+			}
+			return true
+		})
+		t.Cleanup(func() { close(release) })
+		noticeGrace = 20 * time.Millisecond
+		nf.clock = testNow.Add(25 * time.Hour) // a check is due
+
+		start := time.Now()
+		got := notify(t, command(t, "status"))
+		// The hanging check would hold the command for noticeTimeout (3 s);
+		// the margin only absorbs a slow machine.
+		if took := time.Since(start); took > noticeGrace+time.Second {
+			t.Errorf("the command waited %v for a hanging check, grace %v", took, noticeGrace)
+		}
+		if nf.refreshes != 1 {
+			t.Errorf("refresh children started = %d, want 1", nf.refreshes)
+		}
+		s := update.ReadState(nf.statePath)
+		if !s.CheckedAt.Equal(nf.clock) || s.LatestVersion != "1.1.0" {
+			t.Errorf("state = checked %v latest %q, want the attempt recorded and the cached release kept", s.CheckedAt, s.LatestVersion)
+		}
+		if !strings.Contains(got, "1.0.0 → 1.1.0") {
+			t.Errorf("the cached release is not announced: %q", got)
+		}
+
+		// The next runs that day neither ask nor hand off again.
+		nf.clock = nf.clock.Add(23 * time.Hour)
+		asked := len(nf.srv.Requests())
+		notify(t, command(t, "status"))
+		if n := len(nf.srv.Requests()); n != asked || nf.refreshes != 1 {
+			t.Errorf("a later run asked again: requests %d → %d, refreshes %d", asked, n, nf.refreshes)
+		}
+	})
+
+	t.Run("given a release check that answers within the grace, nothing is handed off", func(t *testing.T) {
+		nf := newNoticeFixture(t)
+		nf.clock = testNow.Add(25 * time.Hour)
+		notify(t, command(t, "status"))
+		if nf.refreshes != 0 {
+			t.Errorf("refresh children started = %d", nf.refreshes)
+		}
+		if s := update.ReadState(nf.statePath); !s.CheckedAt.Equal(nf.clock) {
+			t.Errorf("checked at %v, want %v", s.CheckedAt, nf.clock)
 		}
 	})
 
