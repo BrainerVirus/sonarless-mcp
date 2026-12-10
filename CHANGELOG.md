@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.19.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.18.0...v0.19.0) (2026-12-10)
+
+### Features
+
+* **clients:** register VS Code in Copilot's mcp-config.json; header-less clients pass a workspace ([#33](https://github.com/BrainerVirus/sonarless-mcp/issues/33)) ([4874386](https://github.com/BrainerVirus/sonarless-mcp/commit/48743864ae7bced31ddf05509a098e2307828220)), closes [#21](https://github.com/BrainerVirus/sonarless-mcp/issues/21)
+
 ## [0.18.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.17.0...v0.18.0) (2026-12-10)
 
 ### Features
