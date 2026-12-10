@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/BrainerVirus/sonarless-mcp/internal/testenv"
 )
 
 func setup(t *testing.T, user, project string) string {
@@ -289,5 +291,17 @@ func TestMCPEngine(t *testing.T) {
 	t.Setenv(MCPEngine, "graal")
 	if c, warnings, err := Load(""); err != nil || c.Native() || !strings.Contains(strings.Join(warnings, "\n"), "is not java or native") {
 		t.Errorf("unknown engine accepted: %v %q", err, warnings)
+	}
+}
+
+func TestTestenvBlocksEveryDefaultPort(t *testing.T) {
+	blocked := map[string]bool{}
+	for _, p := range testenv.DefaultPorts {
+		blocked[p] = true
+	}
+	for _, k := range Keys {
+		if strings.HasSuffix(k.Name, "_PORT") && !blocked[k.Default] {
+			t.Errorf("%s defaults to %s, missing from testenv.DefaultPorts", k.Name, k.Default)
+		}
 	}
 }

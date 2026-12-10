@@ -11,20 +11,12 @@ import (
 	"testing"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/clients"
+	"github.com/BrainerVirus/sonarless-mcp/internal/testenv"
 )
 
-// TestMain keeps the skill registry of every test in this package (the
-// refresh runs with each auto-update) out of the real config dir.
-func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "sonarless-cmd-test")
-	if err != nil {
-		panic(err)
-	}
-	_ = os.Setenv("SONARLESS_HOME", dir)
-	code := m.Run()
-	_ = os.RemoveAll(dir)
-	os.Exit(code)
-}
+// TestMain keeps every test away from the real docker, home, config dirs
+// (the skill registry refresh runs with each auto-update) and ports.
+func TestMain(m *testing.M) { os.Exit(testenv.Guard(m)) }
 
 // skillTestEnv points the skill commands at a fresh home and registry and
 // runs them as release 2.0.0.

@@ -20,11 +20,15 @@ func TestDetachedChildDoesNotInheritInheritedFds(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	fd := int(f.Fd())
-	// Inherited descriptors arrive without close-on-exec; make this one look like that.
-	if _, _, e := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_SETFD, 0); e != 0 {
+	// Inherited descriptors arrive without close-on-exec; F_DUPFD makes a copy
+	// like that. It sits at 100 or above: a low number could be the one
+	// `ls /dev/fd` opens for itself in the child.
+	r, _, e := syscall.Syscall(syscall.SYS_FCNTL, f.Fd(), syscall.F_DUPFD, 100)
+	if e != 0 {
 		t.Fatal(e)
 	}
+	fd := int(r)
+	defer syscall.Close(fd)
 	out, err := os.CreateTemp(t.TempDir(), "out")
 	if err != nil {
 		t.Fatal(err)
