@@ -145,6 +145,7 @@ signing: [docs/upgrading.md](docs/upgrading.md).
 ## Documentation
 
 - [Install](docs/install.md): installer options, PATH, `go install`, uninstall
+- [How it works](docs/how-it-works.html): an animated, illustrated tour in five scenes (open the file in a browser)
 - [AI clients](docs/clients.md): setup, the gateway, agent tools, the agent skill
 - [Scanning and the server](docs/scanning.md): scan, results, project key detection, status, stop, reset
 - [Remote servers](docs/remotes.md): add, update, import, sync with CI
