@@ -68,7 +68,13 @@ git config core.hooksPath .githooks   # once per clone: local commit-msg check
   installs its own fake earlier on PATH (`t.TempDir()`); on top of that
   `internal/docker` refuses, in a test binary, any docker outside the temp
   dir unless `SL_TEST_DOCKER_OK=1`. A new external command goes in
-  `testenv.Traps`.
+  `testenv.Traps`. A test binary never starts itself detached:
+  `idle.SpawnExe` (every gateway, watcher, upgrade and release-check spawn)
+  refuses, naming the caller, unless the test sets `idle.TestSpawn` or
+  replaces the caller's spawner; and a test binary started again exits 97
+  with `TEST BINARY STARTED ITSELF:` unless `SL_TEST_SELF_EXEC_OK=1` (a fake
+  helper run on purpose). `internal/testmode` is the one place production
+  code asks whether it runs in a test.
 - Live checks against Docker must be isolated from a real install:
   `SONARLESS_HOME=<tmp> SONARLESS_INSTANCE=<name> SONARLESS_SERVER_PORT=<p> SONARLESS_MCP_PORT=<p>`,
   and remove only the containers, volumes and network of that instance afterwards.

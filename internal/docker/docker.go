@@ -14,7 +14,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"testing"
+
+	"github.com/BrainerVirus/sonarless-mcp/internal/testmode"
 )
 
 // ErrNotFound is returned when a container, network or volume doesn't exist.
@@ -79,7 +80,7 @@ const TestDockerOK = "SL_TEST_DOCKER_OK"
 // a test, the docker on PATH must be a fake under the temp dir (where
 // t.TempDir puts it) or the test must set TestDockerOK.
 func refuseRealDocker() error {
-	if !testing.Testing() || os.Getenv(TestDockerOK) == "1" {
+	if !testmode.Active() || os.Getenv(TestDockerOK) == "1" {
 		return nil
 	}
 	path, err := exec.LookPath("docker")
