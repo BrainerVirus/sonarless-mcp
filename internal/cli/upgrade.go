@@ -21,7 +21,6 @@ import (
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
 	"github.com/BrainerVirus/sonarless-mcp/internal/docker"
 	"github.com/BrainerVirus/sonarless-mcp/internal/idle"
-	"github.com/BrainerVirus/sonarless-mcp/internal/sigverify"
 	"github.com/BrainerVirus/sonarless-mcp/internal/sonar"
 	"github.com/BrainerVirus/sonarless-mcp/internal/update"
 )
@@ -54,15 +53,9 @@ const refreshTimeout = 30 * time.Second
 
 func defaultUpgrader(cfg *config.Config, log io.Writer) *update.Upgrader {
 	return &update.Upgrader{
-		Current: version,
-		HTTP:    &http.Client{Timeout: 5 * time.Minute},
-		Verifier: update.VerifierFunc(func(_ context.Context, bundle, artifact []byte) error {
-			material, err := sigverify.PublicGoodTrustedRoot(cfg.CacheDir)
-			if err != nil {
-				return err
-			}
-			return sigverify.VerifyBundle(bundle, artifact, sigverify.Trust{Material: material, Identity: update.ReleaseIdentity})
-		}),
+		Current:    version,
+		HTTP:       &http.Client{Timeout: 5 * time.Minute},
+		TUFCache:   cfg.CacheDir,
 		Executable: os.Executable,
 		GOOS:       runtime.GOOS,
 		GOARCH:     runtime.GOARCH,
@@ -217,6 +210,12 @@ func runUpgrade(ctx context.Context, u *update.Upgrader, out, errOut io.Writer, 
 		fmt.Fprintln(out, "development build; not self-updating (install a release, or name one with --version)")
 		return nil, nil
 	}
+	if !canVerify(u) && !allowUnsigned {
+		fmt.Fprintln(errOut, "this sonarless-mcp was built without the release signature verifier and cannot install a signed release; "+
+			"reinstall it with the installer (docs/install.md), or build it from source with:")
+		fmt.Fprintln(out, goInstallCommand(tag))
+		return nil, nil
+	}
 	res, err := u.Upgrade(ctx, tag, allowUnsigned)
 	if err != nil {
 		return nil, err
@@ -237,6 +236,21 @@ func runUpgrade(ctx context.Context, u *update.Upgrader, out, errOut io.Writer, 
 		fmt.Fprintf(out, "sonarless-mcp %s is up to date\n", res.Current)
 	}
 	return res, nil
+}
+
+// canVerify reports whether u can verify release signatures: release builds
+// embed the verifier helper; `go install` and plain `go build` binaries do
+// not (tests set a Verifier).
+func canVerify(u *update.Upgrader) bool { return u.Verifier != nil || update.HasVerifier() }
+
+// goInstallCommand installs release tag (or the latest) from source: the Go
+// module proxy and checksum database vouch for the source instead of a
+// release signature.
+func goInstallCommand(tag string) string {
+	if tag == "" {
+		tag = "latest"
+	}
+	return "go install github.com/" + update.Repo + "/cmd/sonarless-mcp@" + tag
 }
 
 // refreshSkillsAfter brings the agent skill copies in line after an upgrade
@@ -313,9 +327,9 @@ func runBackground(ctx context.Context, cfg *config.Config, out, errOut io.Write
 	stamp := time.Now().Format(time.RFC3339) + " "
 	_ = os.Remove(filepath.Join(cfg.CacheDir, "last-update-check")) // the state file replaced it
 	var res *update.Result
-	if update.IsRelease(version) {
+	if u := newUpgrader(cfg, errOut); update.IsRelease(version) && canVerify(u) {
 		var err error
-		res, err = newUpgrader(cfg, errOut).Background(ctx)
+		res, err = u.Background(ctx)
 		switch {
 		case err != nil:
 			fmt.Fprintf(errOut, "%supgrade failed: %v\n", stamp, err)

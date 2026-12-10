@@ -173,3 +173,13 @@ func (s *Sigstore) sign(artifact []byte, subject, issuer string, withTSA bool) [
 	}
 	return out
 }
+
+// PretendHelper makes update.HasVerifier report has (a release build that
+// embeds the verifier helper, or one that does not) until the test ends.
+// Tests that use it must not run in parallel.
+func PretendHelper(t *testing.T, has bool) {
+	t.Helper()
+	old := update.HasVerifier
+	update.HasVerifier = func() bool { return has }
+	t.Cleanup(func() { update.HasVerifier = old })
+}
