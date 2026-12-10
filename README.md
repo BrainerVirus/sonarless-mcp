@@ -107,8 +107,7 @@ itself instead, with no MCP container. It is opt-in for now and planned to
 become the default:
 
 ```sh
-# config.env (sonarless-mcp config prints where it is)
-SONARLESS_MCP_ENGINE=native
+sonarless-mcp config set SONARLESS_MCP_ENGINE native
 ```
 
 | | `java` (default) | `native` |

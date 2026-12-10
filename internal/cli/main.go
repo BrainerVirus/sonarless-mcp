@@ -225,8 +225,12 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 
 	configCmd := &cobra.Command{
 		Use:   "config [dir]",
-		Short: "Show effective settings and where each comes from",
-		Args:  cobra.MaximumNArgs(1),
+		Short: "Show, set or remove settings (effective values and where each comes from)",
+		Long: `Show every setting's effective value and where it comes from: a default,
+the user config.env, the project's .sonarless.env, or the environment.
+Change one with ` + "`sonarless-mcp config set <KEY> <VALUE>`" + ` and remove it with
+` + "`sonarless-mcp config unset <KEY>`" + `.`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			e, err := load(dirArg(args), true)
 			if err != nil {
@@ -239,6 +243,7 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 			return nil
 		},
 	}
+	configCmd.AddCommand(configSetCommand(), configUnsetCommand(), configGetCommand())
 	root.AddCommand(configCmd)
 
 	mcpCmd := &cobra.Command{
