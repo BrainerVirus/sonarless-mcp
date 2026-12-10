@@ -18,7 +18,7 @@ Settings are layered, lowest first:
 
 ```sh
 # config.env: match the SonarQube version your CI uses
-SONARLESS_SONARQUBE_VERSION=26.6.0.123539-community
+SONARLESS_SONARQUBE_VERSION=26.12.0.136340-community
 SONARLESS_IDLE_TIMEOUT=30m
 ```
 
@@ -28,7 +28,7 @@ An unknown key in either file is ignored with a warning.
 
 | Setting | Default | |
 |---|---|---|
-| `SONARLESS_SONARQUBE_VERSION` | `26.6.0.123539-community` | `sonarqube` image tag |
+| `SONARLESS_SONARQUBE_VERSION` | `26.12.0.136340-community` | `sonarqube` image tag |
 | `SONARLESS_SERVER_PORT` | `9234` | web UI and API port (127.0.0.1) |
 | `SONARLESS_ADMIN_USER` / `SONARLESS_ADMIN_PASS` | `admin` / `admin` | local admin |
 | `SONARLESS_MCP_PORT` | `9235` | shared MCP container port (127.0.0.1) |
@@ -55,7 +55,7 @@ Per project (also in `.sonarless.env`):
 | `SONARLESS_SCAN_TESTS` | `false` | run tests in build-based scans (needed for coverage) |
 | `SONARLESS_FAIL_ON_GATE` | `false` | `sonarless-mcp scan` exits 2 when the quality gate fails, like `--fail-on-gate` ([exit status](scanning.md#exit-status)) |
 | `SONARLESS_SOURCES` | `.` | `sonar.sources` for CLI scans without `sonar-project.properties` |
-| `SONARLESS_SCANNER_IMAGE` | `sonarsource/sonar-scanner-cli:12.4` | sonar-scanner CLI image |
+| `SONARLESS_SCANNER_IMAGE` | `sonarsource/sonar-scanner-cli:12.5` | sonar-scanner CLI image |
 | `SONARLESS_METRICS_FILE` | `sonar-metrics.json` | file `sonarless-mcp results` writes |
 
 Read from the environment only:
