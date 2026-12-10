@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="t d">
+  <title id="t">sonarless-mcp</title>
+  <desc id="d">A lighthouse sweeps its beam over a calm sea where five small boats, the AI clients, sail toward it; beside it sits a sonar station, the shared SonarQube server.</desc>
+  <style>
+    .title { font: 800 64px ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif; fill: #0E2A3B; letter-spacing: -1px; }
+    .tag { font: 600 22px ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif; fill: #46626F; }
+    .swell { animation: swell 9s ease-in-out infinite; }
+    .swell2 { animation: swell 12s ease-in-out infinite reverse; }
+    @keyframes swell { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-36px); } }
+    .bob { animation: bob 3.4s ease-in-out infinite; transform-box: fill-box; }
+    .b2 { animation-delay: -.7s; } .b3 { animation-delay: -1.4s; } .b4 { animation-delay: -2.1s; } .b5 { animation-delay: -2.8s; }
+    @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-5px) rotate(1.5deg); } }
+    .beam { transform-origin: 0 0; animation: beam 6s ease-in-out infinite; }
+    @keyframes beam { 0%, 100% { transform: rotate(-24deg); } 50% { transform: rotate(24deg); } }
+    .ping { transform-box: fill-box; transform-origin: center; animation: ping 3s ease-out infinite; }
+    .ping2 { animation-delay: 1.5s; }
+    @keyframes ping { from { transform: scale(.2); opacity: .9; } to { transform: scale(2.6); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .swell, .swell2, .bob, .beam, .ping { animation: none; } .ping { opacity: 0; } }
+  </style>
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#1F6F78" stroke-opacity=".09" stroke-width="1"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1200" height="340" rx="22"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="340" fill="#EAF3F4"/>
+    <rect width="1200" height="340" fill="url(#grid)"/>
+
+    <!-- title block, left -->
+    <text x="64" y="132" class="title">sonarless-mcp</text>
+    <text x="66" y="176" class="tag">Local SonarQube for every AI agent on your machine:</text>
+    <text x="66" y="206" class="tag">one shared server, one gateway, any client.</text>
+
+    <!-- scene, right -->
+    <g transform="translate(700 0)">
+      <!-- lighthouse beam behind -->
+      <g transform="translate(250 92)">
+        <g class="beam">
+          <path d="M0 0 L 300 -70 L 300 70 Z" fill="#FFC93C" opacity=".32"/>
+          <path d="M0 0 L -300 -70 L -300 70 Z" fill="#FFC93C" opacity=".32"/>
+        </g>
+      </g>
+      <!-- sea -->
+      <g class="swell"><path d="M-760 254 Q -700 240 -640 254 T -520 254 T -400 254 T -280 254 T -160 254 T -40 254 T 80 254 T 200 254 T 320 254 T 440 254 T 560 254 T 680 254 V 340 H -760 Z" fill="#8CC5C9"/></g>
+      <g class="swell2"><path d="M-760 280 Q -680 266 -600 280 T -440 280 T -280 280 T -120 280 T 40 280 T 200 280 T 360 280 T 520 280 T 680 280 V 340 H -760 Z" fill="#1F6F78"/></g>
+      <!-- lighthouse = gateway -->
+      <g transform="translate(250 92)">
+        <path d="M-24 172 L -15 14 L 15 14 L 24 172 Z" fill="#fff" stroke="#0E2A3B" stroke-width="3.5"/>
+        <path d="M-19 70 H 19 M-22 124 H 22" stroke="#FF6F59" stroke-width="12"/>
+        <rect x="-17" y="-12" width="34" height="26" rx="4" fill="#FFC93C" stroke="#0E2A3B" stroke-width="3.5"/>
+        <path d="M-22 -12 L 0 -32 L 22 -12 Z" fill="#0E2A3B"/>
+      </g>
+      <!-- sonar station = SonarQube -->
+      <g transform="translate(410 214)">
+        <circle cx="0" cy="-20" r="26" fill="none" stroke="#1F6F78" stroke-width="3" class="ping"/>
+        <circle cx="0" cy="-20" r="26" fill="none" stroke="#1F6F78" stroke-width="3" class="ping ping2"/>
+        <rect x="-52" y="-24" width="104" height="54" rx="14" fill="#fff" stroke="#0E2A3B" stroke-width="3.5"/>
+        <circle cx="-24" cy="3" r="11" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.5"/>
+        <circle cx="10" cy="3" r="11" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.5"/>
+        <path d="M0 -24 V -46" stroke="#0E2A3B" stroke-width="3"/>
+        <circle cx="0" cy="-50" r="6" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2"/>
+      </g>
+      <!-- the five clients -->
+      <g transform="translate(20 236)"><g class="bob"><path d="M0 0 h46 l-8 13 h-30 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/><path d="M22 0 V-24 l15 19 z" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2"/></g></g>
+      <g transform="translate(92 252)"><g class="bob b2"><path d="M0 0 h46 l-8 13 h-30 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/><path d="M22 0 V-24 l15 19 z" fill="#0E2A3B" stroke="#0E2A3B" stroke-width="2"/></g></g>
+      <g transform="translate(160 236)"><g class="bob b3"><path d="M0 0 h46 l-8 13 h-30 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/><path d="M22 0 V-24 l15 19 z" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2"/></g></g>
+      <g transform="translate(300 260)"><g class="bob b4"><path d="M0 0 h46 l-8 13 h-30 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/><path d="M22 0 V-24 l15 19 z" fill="#1F6F78" stroke="#0E2A3B" stroke-width="2"/></g></g>
+      <g transform="translate(430 266)"><g class="bob b5"><path d="M0 0 h46 l-8 13 h-30 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/><path d="M22 0 V-24 l15 19 z" fill="#FFC93C" stroke="#0E2A3B" stroke-width="2"/></g></g>
+    </g>
+  </g>
+  <rect x="1.5" y="1.5" width="1197" height="337" rx="21" fill="none" stroke="#0E2A3B" stroke-width="3"/>
+</svg>

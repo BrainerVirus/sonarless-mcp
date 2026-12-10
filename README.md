@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/img/banner.svg" alt="sonarless-mcp: local SonarQube for every AI agent on your machine" width="100%"></p>
+
 # sonarless-mcp
 
 Local SonarQube for any project, built for AI agents: **one** shared SonarQube
@@ -83,6 +85,8 @@ HTTP to one local gateway; Grok Build, VS Code and Codex need
 How it works, the gateway, the tools agents get and the skill:
 [docs/clients.md](docs/clients.md).
 
+<p align="center"><img src="docs/img/gateway.svg" alt="Five AI clients send tool calls to one local gateway, which forwards them to one shared SonarQube server" width="100%"></p>
+
 ## First scan
 
 Ask your agent "what does SonarQube say about this project?", or in a
@@ -116,6 +120,8 @@ sonarless-mcp config set SONARLESS_MCP_ENGINE native
 | Memory for the MCP tools | 178 MiB | 0 extra |
 | Download | 572 MB image | none |
 
+<p align="center"><img src="docs/img/engine-race.svg" alt="After the idle stop the java engine answers its first tool call in 5.5 s, the native engine in 0.035 s" width="100%"></p>
+
 Details, the roadmap and the comparison:
 [docs/configuration.md](docs/configuration.md#mcp-engine).
 
@@ -144,6 +150,7 @@ signing: [docs/upgrading.md](docs/upgrading.md).
 ## Documentation
 
 - [Install](docs/install.md): installer options, PATH, `go install`, uninstall
+- [How it works](https://brainervirus.github.io/sonarless-mcp/): an animated, illustrated tour in five scenes ([source](docs/how-it-works.html))
 - [AI clients](docs/clients.md): setup, the gateway, agent tools, the agent skill
 - [Scanning and the server](docs/scanning.md): scan, results, project key detection, status, stop, reset
 - [Remote servers](docs/remotes.md): add, update, import, sync with CI

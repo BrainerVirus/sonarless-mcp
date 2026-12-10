@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How sonarless-mcp works</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,MONO@-15..0,300..900,0..1,0..1&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #EAF3F4;
+    --paper-deep: #D5E7E9;
+    --ink: #0E2A3B;
+    --ink-soft: #46626F;
+    --sea: #1F6F78;
+    --sea-light: #8CC5C9;
+    --signal: #FFC93C;
+    --coral: #FF6F59;
+    --kelp: #3BAA7A;
+    --font: "Recursive", ui-sans-serif, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); color: var(--ink); }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    font-variation-settings: "CASL" 0, "MONO" 0;
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    /* a faint chart grid */
+    background-image:
+      linear-gradient(to right, rgba(31,111,120,.07) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(31,111,120,.07) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  code, .mono { font-variation-settings: "MONO" 1, "CASL" 0; font-size: .92em; }
+  .casual { font-variation-settings: "CASL" 1, "MONO" 0; }
+
+  header.hero {
+    max-width: 1180px; margin: 0 auto; padding: 56px 28px 8px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 32px; align-items: center;
+  }
+  .hero h1 {
+    font-size: clamp(2.4rem, 5.4vw, 4.4rem); line-height: 1.02; margin: 0 0 18px;
+    font-weight: 800; letter-spacing: -.02em;
+    font-variation-settings: "CASL" 1, "MONO" 0, "slnt" -6;
+  }
+  .hero p { max-width: 44ch; margin: 0 0 12px; color: var(--ink-soft); }
+  .hero p strong { color: var(--ink); }
+
+  /* route: the scenes are a real sequence, so they get stops on a chart route */
+  nav.route {
+    position: sticky; top: 0; z-index: 5; isolation: isolate;
+    background: rgba(234,243,244,.92); backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--paper-deep);
+  }
+  nav.route ol {
+    list-style: none; margin: 0 auto; padding: 12px 28px; max-width: 1180px;
+    display: flex; gap: 6px; overflow-x: auto; align-items: center;
+  }
+  nav.route li { display: flex; align-items: center; gap: 6px; flex: none; }
+  nav.route li + li::before {
+    content: ""; width: 28px; border-top: 2px dotted var(--sea-light);
+  }
+  nav.route a {
+    display: inline-flex; align-items: center; gap: 8px;
+    color: var(--ink); text-decoration: none; padding: 6px 12px; border-radius: 999px;
+    font-variation-settings: "CASL" 1; font-weight: 600; font-size: .95rem;
+  }
+  nav.route a .stop {
+    width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--paper); border: 2px solid var(--sea); font-size: .75rem; font-weight: 800;
+  }
+  nav.route a[aria-current="true"] { background: var(--ink); color: var(--paper); }
+  nav.route a[aria-current="true"] .stop { background: var(--signal); border-color: var(--signal); color: var(--ink); }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--signal); outline-offset: 3px; }
+
+  section.scene {
+    max-width: 1180px; margin: 0 auto; padding: 64px 28px;
+    display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.4fr); gap: 40px; align-items: center;
+    scroll-margin-top: 64px;
+  }
+  /* even scenes put the stage first; it keeps the wide column */
+  section.scene:nth-of-type(even) { grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.85fr); }
+  section.scene:nth-of-type(even) .copy { order: 2; }
+  .copy h2 {
+    font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1.1; margin: 0 0 14px;
+    font-variation-settings: "CASL" 1, "slnt" -4; font-weight: 750;
+  }
+  .copy p { margin: 0 0 12px; max-width: 46ch; }
+  .copy .quiet { color: var(--ink-soft); font-size: .95rem; }
+  .facts { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+  .facts li { display: flex; gap: 10px; align-items: baseline; }
+  .facts b { font-size: 1.35rem; font-variation-settings: "CASL" 1; min-width: 7.5ch; white-space: nowrap; }
+
+  .stage {
+    position: relative; background: var(--paper); border: 2px solid var(--ink);
+    border-radius: 18px; overflow: hidden; box-shadow: 6px 6px 0 var(--sea);
+  }
+  .stage svg { display: block; width: 100%; height: auto; }
+  .controls {
+    display: flex; gap: 10px; align-items: center; padding: 10px 14px;
+    border-top: 2px solid var(--ink); background: #F6FBFB; flex-wrap: wrap;
+  }
+  .controls button {
+    font: inherit; font-weight: 700; font-variation-settings: "CASL" 1;
+    background: var(--signal); color: var(--ink); border: 2px solid var(--ink);
+    border-radius: 999px; padding: 6px 16px; cursor: pointer;
+  }
+  .controls button.alt { background: var(--paper); }
+  .controls .caption { color: var(--ink-soft); font-size: .92rem; }
+
+  /* SVG text */
+  svg text { font-family: var(--font); fill: var(--ink); }
+  svg .lbl { font-size: 15px; font-weight: 700; font-variation-settings: "CASL" 1; }
+  svg .small { font-size: 12.5px; font-weight: 600; font-variation-settings: "CASL" 1; fill: var(--ink-soft); }
+  svg .mono { font-size: 12px; font-variation-settings: "MONO" 1; }
+
+  /* gentle, always-on ambience: only the sea */
+  @keyframes swell { 0%,100% { transform: translateX(0); } 50% { transform: translateX(-24px); } }
+  .swell { animation: swell 9s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+  .bob { animation: bob 3.2s ease-in-out infinite; transform-box: fill-box; }
+  .bob:nth-child(2) { animation-delay: -.8s; } .bob:nth-child(3) { animation-delay: -1.6s; }
+  .bob:nth-child(4) { animation-delay: -2.2s; } .bob:nth-child(5) { animation-delay: -2.9s; }
+  @keyframes beam { 0%,100% { transform: rotate(-28deg); } 50% { transform: rotate(28deg); } }
+  .beam { transform-origin: 0 0; animation: beam 5s ease-in-out infinite; }
+
+  footer { max-width: 1180px; margin: 0 auto; padding: 40px 28px 64px; color: var(--ink-soft); font-size: .92rem; }
+  footer a { color: var(--sea); }
+
+  @media (max-width: 860px) {
+    header.hero, section.scene { grid-template-columns: 1fr; }
+    section.scene:nth-of-type(even) { grid-template-columns: 1fr; }
+    section.scene:nth-of-type(even) .copy { order: 0; }
+  }
+  /* SVG text scales with the drawing: on a phone, keep each scene readable
+     at 600px wide and let it scroll sideways */
+  .scroller { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  @media (max-width: 640px) {
+    .scroller svg { min-width: 600px; }
+    header.hero .stage svg { min-width: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .swell, .bob, .beam { animation: none; }
+  }
+
+  /* Scroll-driven: each stage surfaces as it scrolls into view, and a line
+     under the route fills as you read. Native in browsers with CSS
+     scroll-driven animations; the polyfill below covers the rest. */
+  @keyframes surface {
+    from { opacity: 0; transform: translateY(48px) rotate(-1.2deg); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fill-route { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  nav.route::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px;
+    background: var(--signal); transform-origin: 0 50%; transform: scaleX(0);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    section.scene .stage {
+      animation: surface linear both;
+      animation-timeline: view();
+      animation-range: entry 5% cover 30%;
+    }
+    nav.route::after {
+      animation: fill-route linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div>
+    <h1>One sonar station for every agent on your machine</h1>
+    <p><strong>sonarless-mcp</strong> runs SonarQube locally and lets Claude Code, Grok Build, opencode, VS Code and Codex ask it about your code, all through one shared server.</p>
+  </div>
+  <div class="stage" aria-hidden="true">
+    <svg viewBox="0 0 640 300" role="img">
+      <rect width="640" height="300" fill="#CFE6E8"/>
+      <g class="swell">
+        <path d="M-40 210 Q 20 196 80 210 T 200 210 T 320 210 T 440 210 T 560 210 T 680 210 V 300 H -40 Z" fill="#8CC5C9"/>
+        <path d="M-40 236 Q 30 222 100 236 T 240 236 T 380 236 T 520 236 T 660 236 V 300 H -40 Z" fill="#1F6F78" opacity=".85"/>
+      </g>
+      <!-- lighthouse = gateway -->
+      <g transform="translate(320 70)">
+        <g class="beam"><path d="M0 0 L 260 -60 L 260 60 Z" fill="#FFC93C" opacity=".35"/><path d="M0 0 L -260 -60 L -260 60 Z" fill="#FFC93C" opacity=".35"/></g>
+        <path d="M-22 140 L -14 10 L 14 10 L 22 140 Z" fill="#fff" stroke="#0E2A3B" stroke-width="3"/>
+        <path d="M-18 60 H 18 M-20 100 H 20" stroke="#FF6F59" stroke-width="10"/>
+        <rect x="-16" y="-14" width="32" height="24" rx="4" fill="#FFC93C" stroke="#0E2A3B" stroke-width="3"/>
+        <path d="M-20 -14 L 0 -32 L 20 -14 Z" fill="#0E2A3B"/>
+      </g>
+      <g>
+        <g class="bob"><path d="M60 200 h46 l-8 14 h-30 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/><path d="M82 200 V176 l14 18 z" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2"/></g>
+        <g class="bob"><path d="M150 212 h46 l-8 14 h-30 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/><path d="M172 212 V188 l14 18 z" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2"/></g>
+        <g class="bob"><path d="M440 206 h46 l-8 14 h-30 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/><path d="M462 206 V182 l14 18 z" fill="#FFC93C" stroke="#0E2A3B" stroke-width="2"/></g>
+        <g class="bob"><path d="M530 216 h46 l-8 14 h-30 z" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/><path d="M552 216 V192 l14 18 z" fill="#1F6F78" stroke="#0E2A3B" stroke-width="2"/></g>
+      </g>
+    </svg>
+  </div>
+</header>
+
+<nav class="route" aria-label="Scenes">
+  <ol>
+    <li><a href="#gateway" data-scene="gateway"><span class="stop">1</span>Agents connect</a></li>
+    <li><a href="#scan" data-scene="scan"><span class="stop">2</span>A scan</a></li>
+    <li><a href="#sleep" data-scene="sleep"><span class="stop">3</span>Sleep and wake</a></li>
+    <li><a href="#engine" data-scene="engine"><span class="stop">4</span>Answering tools</a></li>
+    <li><a href="#updates" data-scene="updates"><span class="stop">5</span>Staying current</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<!-- 1. gateway -->
+<section class="scene" id="gateway">
+  <div class="copy">
+    <h2>Every agent steers to the same lighthouse</h2>
+    <p><code>sonarless-mcp setup</code> registers one <code>sonarqube</code> MCP server in each client. Most of them connect over HTTP to a single local gateway, which starts at login. The others launch a tiny stdio bridge that leads to the same place.</p>
+    <p>The gateway tells requests apart by workspace, so each agent's questions default to the project it has open.</p>
+    <p class="quiet">Behind the gateway sit one SonarQube server and its MCP tools, shared by everyone. Without sonarless-mcp, each client would start its own.</p>
+  </div>
+  <figure class="stage" style="margin:0">
+    <div class="scroller">
+    <svg viewBox="0 0 700 380" id="svg-gateway" aria-labelledby="g-title">
+      <title id="g-title">Five AI clients send requests to one gateway, which forwards them to one SonarQube server</title>
+      <rect width="700" height="380" fill="#CFE6E8"/>
+      <g class="swell"><path d="M-40 300 Q 40 286 120 300 T 280 300 T 440 300 T 600 300 T 760 300 V 380 H -40 Z" fill="#8CC5C9"/></g>
+      <path d="M-10 330 H 710 V 380 H -10 Z" fill="#1F6F78" opacity=".9"/>
+      <!-- clients as boats along the left -->
+      <g id="boats"></g>
+      <!-- lighthouse -->
+      <g transform="translate(360 120)">
+        <path d="M-26 190 L -16 20 L 16 20 L 26 190 Z" fill="#fff" stroke="#0E2A3B" stroke-width="3"/>
+        <path d="M-21 80 H 21 M-24 140 H 24" stroke="#FF6F59" stroke-width="12"/>
+        <rect x="-18" y="-6" width="36" height="28" rx="4" fill="#FFC93C" stroke="#0E2A3B" stroke-width="3"/>
+        <path d="M-22 -6 L 0 -26 L 22 -6 Z" fill="#0E2A3B"/>
+        <text x="0" y="-54" text-anchor="middle" class="lbl">gateway</text>
+        <text x="0" y="-36" text-anchor="middle" class="small">one per machine</text>
+      </g>
+      <!-- sonar station -->
+      <g transform="translate(590 230)">
+        <ellipse cx="0" cy="40" rx="78" ry="18" fill="#0E2A3B" opacity=".15"/>
+        <rect x="-62" y="-30" width="124" height="66" rx="16" fill="#fff" stroke="#0E2A3B" stroke-width="3"/>
+        <circle cx="-30" cy="2" r="14" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.5"/>
+        <circle cx="10" cy="2" r="14" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.5"/>
+        <path d="M0 -30 V -56" stroke="#0E2A3B" stroke-width="3"/><circle cx="0" cy="-60" r="6" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2"/>
+        <text x="0" y="66" text-anchor="middle" class="lbl">SonarQube</text>
+        <text x="0" y="82" text-anchor="middle" class="small">one server, shared</text>
+      </g>
+      <g id="g-signals"></g>
+    </svg>
+    </div>
+    <div class="controls">
+      <button type="button" data-play="gateway">Play</button>
+      <span class="caption" id="cap-gateway">Each dot is one tool call.</span>
+    </div>
+  </figure>
+</section>
+
+<!-- 2. scan -->
+<section class="scene" id="scan">
+  <div class="copy">
+    <h2>A scan is a ping across your code</h2>
+    <p><code>sonarless-mcp scan</code> works out the project and its build tool, starts the server if it is asleep, and runs the scanner in a container. Then it waits for the quality gate.</p>
+    <p>The scanner keeps the analyzers and JRE it fetched from the server in a cache, so later scans skip that download.</p>
+    <ul class="facts">
+      <li><b>24.0 s</b><span>a small project, before the cache</span></li>
+      <li><b>13.7 s</b><span>the same scan with the cache</span></li>
+      <li><b>306 MB</b><span>no longer downloaded on every scan</span></li>
+    </ul>
+  </div>
+  <figure class="stage" style="margin:0">
+    <div class="scroller">
+    <svg viewBox="0 0 700 380" id="svg-scan" aria-labelledby="s-title">
+      <title id="s-title">Sonar rings sweep a seabed of code files and mark the issues they find, ending in a quality gate</title>
+      <rect width="700" height="380" fill="#0E2A3B"/>
+      <g id="seabed"></g>
+      <g id="rings"></g>
+      <g transform="translate(70 70)">
+        <path d="M-40 0 H 40 Q 50 0 46 12 L 36 26 H -36 L -46 12 Q -50 0 -40 0 Z" fill="#FFC93C" stroke="#EAF3F4" stroke-width="2"/>
+        <rect x="-12" y="-16" width="24" height="16" rx="4" fill="#FFC93C" stroke="#EAF3F4" stroke-width="2"/>
+        <text x="0" y="48" text-anchor="middle" class="small" style="fill:#EAF3F4">scanner</text>
+      </g>
+      <g id="gate" opacity="0" transform="translate(600 70)">
+        <path d="M0 50 V -20" stroke="#EAF3F4" stroke-width="3"/>
+        <path d="M0 -20 L 46 -8 L 0 4 Z" fill="#3BAA7A" stroke="#EAF3F4" stroke-width="2"/>
+        <text x="0" y="72" text-anchor="middle" class="lbl" style="fill:#EAF3F4">Quality gate: OK</text>
+      </g>
+      <text x="350" y="360" text-anchor="middle" class="small" style="fill:#8CC5C9" id="scan-count">0 issues found</text>
+    </svg>
+    </div>
+    <div class="controls">
+      <button type="button" data-play="scan">Play</button>
+      <span class="caption">Coral marks are issues, yellow marks are security hotspots to review.</span>
+    </div>
+  </figure>
+</section>
+
+<!-- 3. sleep -->
+<section class="scene" id="sleep">
+  <div class="copy">
+    <h2>It sleeps when nobody asks</h2>
+    <p>SonarQube takes over a gigabyte of memory, so it stops itself after 30 minutes without a request. The next tool call or scan wakes it, and its history is still there.</p>
+    <p>Waking used to mean a cold Java start. Now each start replays a cache the server recorded the first time, so restarts take about a third less time.</p>
+    <ul class="facts">
+      <li><b>30.2 s</b><span>restart before (median)</span></li>
+      <li><b>19.4 s</b><span>restart with the AOT cache</span></li>
+    </ul>
+  </div>
+  <figure class="stage" style="margin:0">
+    <div class="scroller">
+    <svg viewBox="0 0 700 380" id="svg-sleep" aria-labelledby="z-title">
+      <title id="z-title">The SonarQube station dims and sleeps, then wakes on a request; two bars compare restart times</title>
+      <rect width="700" height="380" fill="#CFE6E8" id="sky"/>
+      <g id="stars" opacity="0">
+        <circle cx="60" cy="50" r="2" fill="#EAF3F4"/><circle cx="130" cy="96" r="1.6" fill="#EAF3F4"/>
+        <circle cx="250" cy="40" r="2.2" fill="#EAF3F4"/><circle cx="330" cy="84" r="1.5" fill="#EAF3F4"/>
+        <circle cx="40" cy="150" r="1.4" fill="#EAF3F4"/><circle cx="300" cy="150" r="1.8" fill="#EAF3F4"/>
+        <path d="M110 56 a16 16 0 1 0 14 24 a12 12 0 1 1 -14 -24 z" fill="#FFC93C"/>
+      </g>
+      <path d="M-10 250 H 710 V 380 H -10 Z" fill="#1F6F78"/>
+      <g transform="translate(200 200)" id="station">
+        <rect x="-80" y="-44" width="160" height="88" rx="20" fill="#fff" stroke="#0E2A3B" stroke-width="3"/>
+        <circle cx="-38" cy="0" r="18" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.5" class="porthole"/>
+        <circle cx="12" cy="0" r="18" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.5" class="porthole"/>
+        <path d="M0 -44 V -76" stroke="#0E2A3B" stroke-width="3"/><circle cx="0" cy="-80" r="7" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2" id="lamp"/>
+        <g id="zzz" opacity="0" style="fill:#FFC93C"><text x="70" y="-60" class="lbl casual" style="fill:inherit">z</text><text x="86" y="-80" class="lbl casual" style="font-size:19px;fill:inherit">z</text><text x="106" y="-104" class="lbl casual" style="font-size:24px;fill:inherit">z</text></g>
+      </g>
+      <text x="200" y="300" text-anchor="middle" class="lbl" style="fill:#EAF3F4" id="sleep-state">awake</text>
+      <!-- race bars -->
+      <g transform="translate(380 56)">
+        <rect x="-20" y="-30" width="320" height="196" rx="14" fill="#F6FBFB" stroke="#0E2A3B" stroke-width="2.5"/>
+        <text x="0" y="0" class="lbl">Restart to ready</text>
+        <text x="0" y="36" class="small">plain start</text>
+        <rect x="0" y="44" width="280" height="20" rx="10" fill="#EAF3F4" stroke="#0E2A3B" stroke-width="2"/>
+        <rect x="0" y="44" width="0" height="20" rx="10" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2" id="bar-plain"/>
+        <text x="280" y="36" text-anchor="end" class="small mono" id="t-plain">0.0 s</text>
+        <text x="0" y="96" class="small">with the AOT cache</text>
+        <rect x="0" y="104" width="280" height="20" rx="10" fill="#EAF3F4" stroke="#0E2A3B" stroke-width="2"/>
+        <rect x="0" y="104" width="0" height="20" rx="10" fill="#FFC93C" stroke="#0E2A3B" stroke-width="2" id="bar-aot"/>
+        <text x="280" y="96" text-anchor="end" class="small mono" id="t-aot">0.0 s</text>
+        <text x="0" y="150" class="small">the race plays at 10x speed</text>
+      </g>
+    </svg>
+    </div>
+    <div class="controls">
+      <button type="button" data-play="sleep">Play</button>
+      <span class="caption">30 idle minutes are compressed into two seconds.</span>
+    </div>
+  </figure>
+</section>
+
+<!-- 4. engine -->
+<section class="scene" id="engine">
+  <div class="copy">
+    <h2>Two ways to answer a tool call</h2>
+    <p>By default the SonarQube tools come from SonarSource's MCP server, a Java program in its own container. After the idle stop, that container has to boot before it can answer.</p>
+    <p>The native engine answers the same 17 tools inside sonarless-mcp itself, with no extra container. It is opt-in today (<code>SONARLESS_MCP_ENGINE=native</code>) and planned to become the default.</p>
+    <ul class="facts">
+      <li><b>5.5 s</b><span>first call with the Java container</span></li>
+      <li><b>0.035 s</b><span>first call with the native engine</span></li>
+      <li><b>178 MiB</b><span>less memory, and 572 MB less to download</span></li>
+    </ul>
+  </div>
+  <figure class="stage" style="margin:0">
+    <div class="scroller">
+    <svg viewBox="0 0 700 380" id="svg-engine" aria-labelledby="e-title">
+      <title id="e-title">A race: the Java engine has to start a container before answering, the native engine answers at once</title>
+      <rect width="700" height="380" fill="#CFE6E8"/>
+      <text x="40" y="52" class="lbl">java</text>
+      <text x="40" y="72" class="small">via the sonarqube-mcp container</text>
+      <path d="M40 120 H 660" stroke="#0E2A3B" stroke-width="2" stroke-dasharray="4 6"/>
+      <g transform="translate(330 120)" id="relay">
+        <rect x="-34" y="-26" width="68" height="44" rx="8" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/>
+        <text x="0" y="2" text-anchor="middle" class="small" style="fill:#0E2A3B">container</text>
+        <g id="relay-gear" opacity=".9"><circle cx="0" cy="-40" r="9" fill="none" stroke="#1F6F78" stroke-width="3" stroke-dasharray="5 4"/></g>
+      </g>
+      <circle cx="40" cy="120" r="10" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2" id="dot-java"/>
+      <text x="660" y="100" text-anchor="end" class="small mono" id="t-java">0.000 s</text>
+
+      <text x="40" y="232" class="lbl">native</text>
+      <text x="40" y="252" class="small">inside sonarless-mcp</text>
+      <path d="M40 300 H 660" stroke="#0E2A3B" stroke-width="2" stroke-dasharray="4 6"/>
+      <circle cx="40" cy="300" r="10" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2" id="dot-native"/>
+      <text x="660" y="280" text-anchor="end" class="small mono" id="t-native">0.000 s</text>
+      <g transform="translate(672 210)"><path d="M0 -118 V 118" stroke="#0E2A3B" stroke-width="3"/><text x="-10" y="134" text-anchor="end" class="small">answered</text></g>
+      <g id="native-badge" opacity="0" transform="translate(470 340)">
+        <rect x="-96" y="-17" width="192" height="30" rx="15" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2"/>
+        <text x="0" y="3" text-anchor="middle" class="small" style="fill:#fff">answered in 0.035 s</text>
+      </g>
+      <g id="java-badge" opacity="0" transform="translate(470 166)">
+        <rect x="-96" y="-17" width="192" height="30" rx="15" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2"/>
+        <text x="0" y="3" text-anchor="middle" class="small" style="fill:#fff">answered in 5.5 s</text>
+      </g>
+    </svg>
+    </div>
+    <div class="controls">
+      <button type="button" data-play="engine">Race</button>
+      <span class="caption">The java line runs in real time. The native line is slowed down about 20x so you can see it; for real, it is done before you blink.</span>
+    </div>
+  </figure>
+</section>
+
+<!-- 5. updates -->
+<section class="scene" id="updates">
+  <div class="copy">
+    <h2>It keeps itself, and its guide, up to date</h2>
+    <p><code>sonarless-mcp upgrade</code> installs a signed release. The new binary then rewrites every copy of the agent skill and prints one line per copy, including copies another tool put in <code>~/.agents/skills</code>.</p>
+    <p>Upstream, a daily job checks SonarQube, the scanner, Go and the MCP server for new releases. It smoke-tests each new version live. A version that passes is merged and released automatically; one that breaks something opens an issue instead.</p>
+  </div>
+  <figure class="stage" style="margin:0">
+    <div class="scroller">
+    <svg viewBox="0 0 700 380" id="svg-updates" aria-labelledby="u-title">
+      <title id="u-title">Skill copies flip to the new version, then an upstream release goes through smoke test to a release or an issue</title>
+      <rect width="700" height="380" fill="#CFE6E8"/>
+      <text x="40" y="44" class="lbl">sonarless-mcp upgrade</text>
+      <g id="cards"></g>
+      <text x="40" y="214" class="lbl">A new upstream version</text>
+      <g id="pipeline"></g>
+    </svg>
+    </div>
+    <div class="controls">
+      <button type="button" data-play="updates">Play: it passes</button>
+      <button type="button" class="alt" data-play="updates-fail">Play: it breaks</button>
+      <span class="caption" id="cap-updates">The same run, two outcomes.</span>
+    </div>
+  </figure>
+</section>
+
+</main>
+
+<footer>
+  <p>Numbers are from the measurements in <a href="https://github.com/BrainerVirus/sonarless-mcp/blob/main/docs/performance.md">docs/performance.md</a>, taken on one Linux machine; yours will differ. sonarless-mcp grew out of <a href="https://github.com/gitricko/sonarless">gitricko/sonarless</a>.</p>
+</footer>
+
+<script>
+  // CSS scroll-driven animations polyfill, only where the browser lacks them.
+  if (!CSS.supports("animation-timeline: view()") && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+    const p = document.createElement("script");
+    p.src = "https://flackr.github.io/scroll-timeline/dist/scroll-timeline.js";
+    p.async = true;
+    document.head.appendChild(p);
+  }
+</script>
+<script>
+(() => {
+  const NS = "http://www.w3.org/2000/svg";
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const el = (tag, attrs = {}, parent) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (parent) parent.appendChild(n);
+    return n;
+  };
+  const sleep = ms => new Promise(r => setTimeout(r, reduce ? 0 : ms));
+  const tween = (ms, fn) => new Promise(res => {
+    if (reduce) { fn(1); return res(); }
+    const t0 = performance.now();
+    const step = t => { const p = Math.min(1, (t - t0) / ms); fn(p); p < 1 ? requestAnimationFrame(step) : res(); };
+    requestAnimationFrame(step);
+  });
+  const ease = p => 1 - Math.pow(1 - p, 3);
+  const busy = new Set();
+  const guard = (name, fn) => async () => { if (busy.has(name)) return; busy.add(name); try { await fn(); } finally { busy.delete(name); } };
+
+  /* 1. gateway: boats on the left, dots travel boat -> lighthouse -> station */
+  const clients = [["Claude Code", "#FF6F59"], ["Grok Build", "#0E2A3B"], ["opencode", "#3BAA7A"], ["VS Code", "#1F6F78"], ["Codex", "#FFC93C"]];
+  const boats = document.getElementById("boats");
+  clients.forEach(([name, color], i) => {
+    // the bob animation sets a CSS transform, which would replace a transform
+    // attribute on the same element: position on the outer group, bob inside
+    const y = 60 + i * 52, pos = el("g", { transform: `translate(30 ${y})` }, boats);
+    const g = el("g", { class: "bob", style: `animation-delay:${-i * .7}s` }, pos);
+    el("path", { d: "M0 18 h56 l-10 14 h-36 z", fill: "#fff", stroke: "#0E2A3B", "stroke-width": 2.5 }, g);
+    el("path", { d: "M26 18 V-6 l16 20 z", fill: color, stroke: "#0E2A3B", "stroke-width": 2 }, g);
+    const t = el("text", { x: 66, y: 24, class: "small" }, g); t.textContent = name;
+  });
+  const signals = document.getElementById("g-signals");
+  const travel = async (from, mid, to, color) => {
+    const d = el("circle", { r: 7, fill: color, stroke: "#0E2A3B", "stroke-width": 2 }, signals);
+    const leg = (a, b, ms) => tween(ms, p => { const e = ease(p); d.setAttribute("cx", a[0] + (b[0] - a[0]) * e); d.setAttribute("cy", a[1] + (b[1] - a[1]) * e); });
+    await leg(from, mid, 650); await leg(mid, to, 500);
+    const ring = el("circle", { cx: to[0], cy: to[1], r: 6, fill: "none", stroke: color, "stroke-width": 3 }, signals);
+    d.remove();
+    await tween(500, p => { ring.setAttribute("r", 6 + 30 * p); ring.setAttribute("opacity", 1 - p); });
+    ring.remove();
+  };
+  const playGateway = guard("gateway", async () => {
+    const cap = document.getElementById("cap-gateway");
+    cap.textContent = "Five clients, one gateway, one server.";
+    await Promise.all(clients.map(async ([, color], i) => { await sleep(i * 260); await travel([90, 78 + i * 52], [360, 128], [590, 220], color); }));
+    cap.textContent = "Each dot is one tool call.";
+  });
+
+  /* 2. scan: a seabed of file blocks, rings sweep, issues light up */
+  const seabed = document.getElementById("seabed");
+  const files = [];
+  const rand = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+  for (let i = 0; i < 26; i++) {
+    const x = 40 + (i % 13) * 49, y = 220 + Math.floor(i / 13) * 62 + rand() * 12, h = 22 + rand() * 26;
+    const g = el("g", {}, seabed);
+    el("rect", { x, y: y - h, width: 36, height: h, rx: 5, fill: "#1F6F78", stroke: "#8CC5C9", "stroke-width": 1.5 }, g);
+    for (let l = 0; l < 3; l++) el("rect", { x: x + 6, y: y - h + 6 + l * 7, width: 12 + rand() * 16, height: 3, rx: 1.5, fill: "#8CC5C9", opacity: .7 }, g);
+    const kind = rand() < .23 ? "issue" : rand() < .1 ? "hotspot" : null;
+    files.push({ x: x + 18, y: y - h, kind, mark: null });
+  }
+  const playScan = guard("scan", async () => {
+    const rings = document.getElementById("rings"), gate = document.getElementById("gate"), count = document.getElementById("scan-count");
+    gate.setAttribute("opacity", 0); files.forEach(f => { if (f.mark) { f.mark.remove(); f.mark = null; } });
+    let n = 0; count.textContent = "0 issues found";
+    const origin = [70, 96], maxR = 700;
+    for (let w = 0; w < 3; w++) {
+      const ring = el("circle", { cx: origin[0], cy: origin[1], r: 0, fill: "none", stroke: "#FFC93C", "stroke-width": 3 }, rings);
+      const seen = new Set();
+      await tween(1500, p => {
+        const r = p * maxR; ring.setAttribute("r", r); ring.setAttribute("opacity", 1 - p * .8);
+        if (w !== 0) return;
+        files.forEach((f, i) => {
+          if (!f.kind || seen.has(i) || Math.hypot(f.x - origin[0], f.y - origin[1]) > r) return;
+          seen.add(i);
+          f.mark = el("g", { transform: `translate(${f.x} ${f.y - 12})` }, seabed);
+          el("circle", { r: 8, fill: f.kind === "issue" ? "#FF6F59" : "#FFC93C", stroke: "#EAF3F4", "stroke-width": 2 }, f.mark);
+          if (f.kind === "issue") count.textContent = `${++n} issue${n === 1 ? "" : "s"} found`;
+        });
+      });
+      ring.remove();
+    }
+    await tween(500, p => gate.setAttribute("opacity", p));
+  });
+
+  /* 3. sleep and wake */
+  const playSleep = guard("sleep", async () => {
+    const sky = document.getElementById("sky"), zzz = document.getElementById("zzz"), state = document.getElementById("sleep-state"),
+      lamp = document.getElementById("lamp"), ports = document.querySelectorAll("#station .porthole");
+    const bp = document.getElementById("bar-plain"), ba = document.getElementById("bar-aot"), tp = document.getElementById("t-plain"), ta = document.getElementById("t-aot");
+    bp.setAttribute("width", 0); ba.setAttribute("width", 0); tp.textContent = ta.textContent = "0.0 s";
+    const stars = document.getElementById("stars");
+    const day = [207, 230, 232], night = [14, 42, 59]; // #CFE6E8 -> ink #0E2A3B
+    const skyAt = p => `rgb(${day.map((d, i) => Math.round(d + (night[i] - d) * p)).join(",")})`;
+    state.textContent = "30 minutes idle…";
+    await tween(1800, p => { sky.setAttribute("fill", skyAt(p)); stars.setAttribute("opacity", p); zzz.setAttribute("opacity", p); });
+    lamp.setAttribute("fill", "#46626F"); ports.forEach(c => c.setAttribute("fill", "#46626F"));
+    state.textContent = "asleep: memory freed";
+    await sleep(900);
+    state.textContent = "a tool call arrives: waking";
+    zzz.setAttribute("opacity", 0); lamp.setAttribute("fill", "#FF6F59");
+    // bars at 10x speed: 30.2 s -> 3.02 s, 19.4 s -> 1.94 s
+    const full = 280, plain = 30.2, aot = 19.4;
+    await tween(plain * 100, p => {
+      const s = p * plain, dawn = Math.min(1, s / aot);
+      sky.setAttribute("fill", skyAt(1 - dawn)); stars.setAttribute("opacity", 1 - dawn);
+      bp.setAttribute("width", full * p); tp.textContent = s.toFixed(1) + " s";
+      const pa = Math.min(1, s / aot); ba.setAttribute("width", full * (aot / plain) * pa); ta.textContent = (pa * aot).toFixed(1) + " s";
+      if (pa >= 1) { ports.forEach(c => c.setAttribute("fill", "#8CC5C9")); state.textContent = "awake with the AOT cache"; }
+    });
+  });
+
+  /* 4. engine race: java in real time, native slowed so the eye can follow */
+  const easeInOut = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+  const pop = async g => { g.setAttribute("opacity", 1); await tween(320, p => { const k = .85 + .15 * ease(p); g.setAttribute("transform", g.dataset.pos + ` scale(${k})`); }); };
+  const playEngine = guard("engine", async () => {
+    const dj = document.getElementById("dot-java"), dn = document.getElementById("dot-native"), tj = document.getElementById("t-java"), tn = document.getElementById("t-native"),
+      gear = document.getElementById("relay-gear"), bn = document.getElementById("native-badge"), bj = document.getElementById("java-badge");
+    for (const b of [bn, bj]) { b.dataset.pos ??= b.getAttribute("transform"); b.setAttribute("opacity", 0); }
+    const x0 = 40, x1 = 660;
+    dj.setAttribute("cx", x0); dn.setAttribute("cx", x0); tj.textContent = tn.textContent = "0.000 s";
+    await sleep(250);
+    const t0 = performance.now();
+    const native = (async () => {
+      // 0.035 s of real time, shown over 0.75 s with a gentle start and landing
+      await tween(750, p => { dn.setAttribute("cx", x0 + (x1 - x0) * easeInOut(p)); tn.textContent = (0.035 * p).toFixed(3) + " s"; });
+      tn.textContent = "0.035 s";
+      await pop(bn);
+    })();
+    const java = (async () => {
+      await tween(600, p => { dj.setAttribute("cx", x0 + (318 - x0) * easeInOut(p)); tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s"; });
+      // the container boots: the gear turns while the clock runs
+      while (performance.now() - t0 < 5100 && !reduce) {
+        gear.setAttribute("transform", `rotate(${(performance.now() / 4) % 360} 0 -40)`);
+        tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s";
+        await new Promise(r => requestAnimationFrame(r));
+      }
+      await tween(400, p => { dj.setAttribute("cx", 342 + (x1 - 342) * easeInOut(p)); tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s"; });
+      tj.textContent = "5.500 s";
+      await pop(bj);
+    })();
+    await Promise.all([native, java]);
+  });
+
+  /* 5. updates: skill cards flip, then the pipeline */
+  const cardsG = document.getElementById("cards");
+  const copies = ["~/.claude/skills", "~/.agents/skills"];
+  const cardEls = copies.map((path, i) => {
+    const g = el("g", { transform: `translate(${40 + i * 320} 70)` }, cardsG);
+    el("rect", { width: 290, height: 92, rx: 12, fill: "#fff", stroke: "#0E2A3B", "stroke-width": 2.5 }, g);
+    const t = el("text", { x: 16, y: 34, class: "mono" }, g); t.textContent = path + "/sonarless-mcp";
+    // the version line sits in a window, so old and new can slide through it
+    const clipId = `vclip${i}`;
+    const cp = el("clipPath", { id: clipId }, g); el("rect", { x: 10, y: 46, width: 180, height: 30 }, cp);
+    const win = el("g", { "clip-path": `url(#${clipId})` }, g);
+    const vOld = el("text", { x: 16, y: 66, class: "lbl" }, win); vOld.textContent = "0.16.0";
+    const vNew = el("text", { x: 16, y: 96, class: "lbl" }, win); vNew.textContent = "0.17.0";
+    // the status pill: coral "stale", filled with kelp from the left
+    const pill = el("g", { transform: "translate(196 46)" }, g);
+    const pc = el("clipPath", { id: `pclip${i}` }, pill); el("rect", { width: 80, height: 28, rx: 14 }, pc);
+    el("rect", { width: 80, height: 28, rx: 14, fill: "#FF6F59" }, pill);
+    const fill = el("rect", { width: 0, height: 28, fill: "#3BAA7A", "clip-path": `url(#pclip${i})` }, pill);
+    el("rect", { width: 80, height: 28, rx: 14, fill: "none", stroke: "#0E2A3B", "stroke-width": 2 }, pill);
+    const label = el("text", { x: 40, y: 19, "text-anchor": "middle", class: "small", style: "fill:#fff" }, pill); label.textContent = "stale";
+    return { vOld, vNew, fill, label };
+  });
+  const pipe = document.getElementById("pipeline");
+  const steps = [["daily check", 70], ["smoke test", 230], ["PR + CI", 390], ["release", 560]];
+  const stepEls = steps.map(([label, x]) => {
+    const g = el("g", { transform: `translate(${x} 290)` }, pipe);
+    const c = el("circle", { r: 24, fill: "#EAF3F4", stroke: "#0E2A3B", "stroke-width": 2.5 }, g);
+    const t = el("text", { y: 48, "text-anchor": "middle", class: "small" }, g); t.textContent = label;
+    return { g, c, t, x };
+  });
+  for (let i = 0; i < steps.length - 1; i++) el("path", { d: `M${steps[i][1] + 26} 290 H ${steps[i + 1][1] - 26}`, stroke: "#0E2A3B", "stroke-width": 2, "stroke-dasharray": "4 6" }, pipe);
+  const runUpdates = async fail => {
+    const cap = document.getElementById("cap-updates");
+    cardEls.forEach(c => { c.vOld.setAttribute("y", 66); c.vNew.setAttribute("y", 96); c.fill.setAttribute("width", 0); c.label.textContent = "stale"; });
+    stepEls.forEach((s, i) => { s.c.setAttribute("fill", "#EAF3F4"); if (i === 3) s.t.textContent = "release"; });
+    cap.textContent = "Upgraded sonarless-mcp 0.16.0 to 0.17.0";
+    for (const c of cardEls) {
+      await tween(700, p => {
+        const e = easeInOut(p);
+        c.fill.setAttribute("width", 80 * e);
+        c.vOld.setAttribute("y", 66 - 30 * e); c.vNew.setAttribute("y", 96 - 30 * e);
+        if (p > .55) c.label.textContent = "updated";
+      });
+      await sleep(120);
+    }
+    cap.textContent = fail ? "SonarQube 27.1 is out; the smoke test fails" : "SonarQube 26.12 is out; the smoke test passes";
+    for (let i = 0; i < stepEls.length; i++) {
+      const s = stepEls[i];
+      if (fail && i === 2) { s.c.setAttribute("fill", "#EAF3F4"); break; }
+      if (fail && i === 1) {
+        await tween(400, p => s.c.setAttribute("r", 24 + 6 * Math.sin(Math.PI * p)));
+        s.c.setAttribute("fill", "#FF6F59");
+        stepEls[3].t.textContent = "issue opened";
+        stepEls[3].c.setAttribute("fill", "#FFC93C");
+        cap.textContent = "No PR, no release. An issue explains the failure.";
+        continue;
+      }
+      await tween(400, p => s.c.setAttribute("r", 24 + 6 * Math.sin(Math.PI * p)));
+      s.c.setAttribute("fill", "#3BAA7A");
+    }
+    if (!fail) cap.textContent = "Merged on green CI, released as a patch.";
+  };
+  const playUpdates = guard("updates", () => runUpdates(false));
+  const playUpdatesFail = guard("updates", () => runUpdates(true));
+
+  const plays = { gateway: playGateway, scan: playScan, sleep: playSleep, engine: playEngine, updates: playUpdates, "updates-fail": playUpdatesFail };
+  document.querySelectorAll("[data-play]").forEach(b => b.addEventListener("click", plays[b.dataset.play]));
+
+  const played = new Set();
+  const auto = new IntersectionObserver(entries => entries.forEach(e => {
+    if (!e.isIntersecting) return;
+    const id = e.target.closest("section.scene").id;
+    if (played.has(id)) return;
+    played.add(id); auto.unobserve(e.target);
+    // let the stage finish surfacing first
+    setTimeout(() => plays[id](), reduce ? 0 : 450);
+    e.target.querySelectorAll("[data-play]").forEach(b => { if (!b.classList.contains("alt")) b.textContent = b.textContent.replace(/^(Play|Race)/, "Replay"); });
+  }), { threshold: 0.55 });
+  document.querySelectorAll("section.scene .stage").forEach(st => auto.observe(st));
+
+  /* route: highlight the scene in view */
+  const links = [...document.querySelectorAll("nav.route a")];
+  const io = new IntersectionObserver(entries => entries.forEach(e => {
+    if (e.isIntersecting) links.forEach(a => a.setAttribute("aria-current", String(a.dataset.scene === e.target.id)));
+  }), { rootMargin: "-45% 0px -50% 0px" });
+  document.querySelectorAll("section.scene").forEach(s => io.observe(s));
+})();
+</script>
+</body>
+</html>
