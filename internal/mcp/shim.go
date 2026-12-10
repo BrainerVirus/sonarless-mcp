@@ -49,6 +49,9 @@ type Backend struct {
 	// Engine, when set, answers the MCP requests in this process (the native
 	// engine) instead of an HTTP POST to MCPURL.
 	Engine http.Handler
+	// KeyMap maps a workspace's detected project key to its key on this
+	// (remote) server, as saved by `remote sync --key`.
+	KeyMap map[string]string
 
 	probeMu  sync.Mutex
 	probedAt time.Time
@@ -59,6 +62,8 @@ type Backend struct {
 	token   atomic.Value // string
 	inject  atomic.Bool  // the workspace's project exists here: default projectKey to it
 	checked atomic.Int64 // unix nanos of the last project check (re-checked while not found)
+	key     atomic.Value // string: the workspace project's key here, when it differs from the detected one
+	note    atomic.Value // string: said once with the next tool result (e.g. a key picked by closest match)
 }
 
 // probeTTL caches reachability so an offline remote (VPN down) costs one
@@ -116,7 +121,15 @@ const projectRecheck = 15 * time.Second
 // checkProject decides whether projectKey defaults to the workspace's project
 // on this server. Callers hold b.mu (or accept a benign duplicate check).
 func (b *Backend) checkProject(ctx context.Context, p *project.Project, force bool) {
-	if p == nil || b.inject.Load() || (!force && time.Since(time.Unix(0, b.checked.Load())) < projectRecheck) {
+	every := projectRecheck
+	if b.Remote {
+		every = remoteRecheck
+	}
+	if p == nil || b.inject.Load() || (!force && time.Since(time.Unix(0, b.checked.Load())) < every) {
+		return
+	}
+	if b.Remote {
+		b.resolveProject(ctx, p)
 		return
 	}
 	err := sonar.NewToken(b.APIURL, b.currentToken()).Do(ctx, http.MethodGet, "/api/components/show",
@@ -320,6 +333,9 @@ func (s *Shim) handle(ctx context.Context, msg message, out func(message)) {
 	var err error
 	if msg.Method == "tools/call" {
 		replies, err = s.callTool(ctx, target, msg)
+		if err == nil && target.Remote {
+			s.remoteNotes(ctx, target, msg, replies)
+		}
 	} else {
 		replies, err = s.forward(ctx, target, msg)
 	}

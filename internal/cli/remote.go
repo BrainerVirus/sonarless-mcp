@@ -79,7 +79,7 @@ func shimBackends(e *env) ([]*mcp.Backend, error) {
 			about += " (branch " + r.Branch + " by default)"
 		}
 		b := &mcp.Backend{
-			Name: r.Name, About: about, APIURL: r.URL, MCPURL: c.URL(), Branch: r.Branch, Remote: true,
+			Name: r.Name, About: about, APIURL: r.URL, MCPURL: c.URL(), Branch: r.Branch, Remote: true, KeyMap: r.Projects,
 			Ensure: func(ctx context.Context) error {
 				// Run exactly the MCP server version the local container runs:
 				// agents see one tool list, so every server must share its schemas.
