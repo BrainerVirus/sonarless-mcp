@@ -68,6 +68,7 @@ func newFakeHelper(t *testing.T, mode string) *update.Helper {
 		t.Fatal(err)
 	}
 	t.Setenv(fakeHelperEnv, mode)
+	t.Setenv(testenv.SelfExecOK, "1") // this binary is the helper on purpose
 	return &update.Helper{Path: exe}
 }
 
