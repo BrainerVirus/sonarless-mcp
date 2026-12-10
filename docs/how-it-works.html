@@ -51,7 +51,7 @@
 
   /* route: the scenes are a real sequence, so they get stops on a chart route */
   nav.route {
-    position: sticky; top: 0; z-index: 5;
+    position: sticky; top: 0; z-index: 5; isolation: isolate;
     background: rgba(234,243,244,.92); backdrop-filter: blur(6px);
     border-bottom: 1px solid var(--paper-deep);
   }
@@ -81,6 +81,8 @@
     display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.4fr); gap: 40px; align-items: center;
     scroll-margin-top: 64px;
   }
+  /* even scenes put the stage first; it keeps the wide column */
+  section.scene:nth-of-type(even) { grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.85fr); }
   section.scene:nth-of-type(even) .copy { order: 2; }
   .copy h2 {
     font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1.1; margin: 0 0 14px;
@@ -90,7 +92,7 @@
   .copy .quiet { color: var(--ink-soft); font-size: .95rem; }
   .facts { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
   .facts li { display: flex; gap: 10px; align-items: baseline; }
-  .facts b { font-size: 1.35rem; font-variation-settings: "CASL" 1; min-width: 6.2ch; }
+  .facts b { font-size: 1.35rem; font-variation-settings: "CASL" 1; min-width: 7.5ch; white-space: nowrap; }
 
   .stage {
     position: relative; background: var(--paper); border: 2px solid var(--ink);
@@ -130,6 +132,7 @@
 
   @media (max-width: 860px) {
     header.hero, section.scene { grid-template-columns: 1fr; }
+    section.scene:nth-of-type(even) { grid-template-columns: 1fr; }
     section.scene:nth-of-type(even) .copy { order: 0; }
   }
   /* SVG text scales with the drawing: on a phone, keep each scene readable
@@ -142,6 +145,30 @@
   @media (prefers-reduced-motion: reduce) {
     .swell, .bob, .beam { animation: none; }
   }
+
+  /* Scroll-driven: each stage surfaces as it scrolls into view, and a line
+     under the route fills as you read. Native in browsers with CSS
+     scroll-driven animations; the polyfill below covers the rest. */
+  @keyframes surface {
+    from { opacity: 0; transform: translateY(48px) rotate(-1.2deg); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fill-route { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  nav.route::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px;
+    background: var(--signal); transform-origin: 0 50%; transform: scaleX(0);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    section.scene .stage {
+      animation: surface linear both;
+      animation-timeline: view();
+      animation-range: entry 5% cover 30%;
+    }
+    nav.route::after {
+      animation: fill-route linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
 </style>
 </head>
 <body>
@@ -150,7 +177,7 @@
   <div>
     <h1>One sonar station for every agent on your machine</h1>
     <p><strong>sonarless-mcp</strong> runs SonarQube locally and lets Claude Code, Grok Build, opencode, VS Code and Codex ask it about your code, all through one shared server.</p>
-    <p>Five short scenes show what happens behind a question like “what does SonarQube say about this project?”. Press play in each one.</p>
+    <p>Five short scenes show what happens behind a question like “what does SonarQube say about this project?”. Each one plays as you scroll to it; replay any of them with its button.</p>
   </div>
   <div class="stage" aria-hidden="true">
     <svg viewBox="0 0 640 300" role="img">
@@ -290,27 +317,34 @@
     <svg viewBox="0 0 700 380" id="svg-sleep" aria-labelledby="z-title">
       <title id="z-title">The SonarQube station dims and sleeps, then wakes on a request; two bars compare restart times</title>
       <rect width="700" height="380" fill="#CFE6E8" id="sky"/>
+      <g id="stars" opacity="0">
+        <circle cx="60" cy="50" r="2" fill="#EAF3F4"/><circle cx="130" cy="96" r="1.6" fill="#EAF3F4"/>
+        <circle cx="250" cy="40" r="2.2" fill="#EAF3F4"/><circle cx="330" cy="84" r="1.5" fill="#EAF3F4"/>
+        <circle cx="40" cy="150" r="1.4" fill="#EAF3F4"/><circle cx="300" cy="150" r="1.8" fill="#EAF3F4"/>
+        <path d="M110 56 a16 16 0 1 0 14 24 a12 12 0 1 1 -14 -24 z" fill="#FFC93C"/>
+      </g>
       <path d="M-10 250 H 710 V 380 H -10 Z" fill="#1F6F78"/>
       <g transform="translate(200 200)" id="station">
         <rect x="-80" y="-44" width="160" height="88" rx="20" fill="#fff" stroke="#0E2A3B" stroke-width="3"/>
         <circle cx="-38" cy="0" r="18" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.5" class="porthole"/>
         <circle cx="12" cy="0" r="18" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.5" class="porthole"/>
         <path d="M0 -44 V -76" stroke="#0E2A3B" stroke-width="3"/><circle cx="0" cy="-80" r="7" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2" id="lamp"/>
-        <g id="zzz" opacity="0"><text x="70" y="-60" class="lbl casual">z</text><text x="86" y="-80" class="lbl casual" style="font-size:19px">z</text><text x="106" y="-104" class="lbl casual" style="font-size:24px">z</text></g>
+        <g id="zzz" opacity="0" style="fill:#FFC93C"><text x="70" y="-60" class="lbl casual" style="fill:inherit">z</text><text x="86" y="-80" class="lbl casual" style="font-size:19px;fill:inherit">z</text><text x="106" y="-104" class="lbl casual" style="font-size:24px;fill:inherit">z</text></g>
       </g>
       <text x="200" y="300" text-anchor="middle" class="lbl" style="fill:#EAF3F4" id="sleep-state">awake</text>
       <!-- race bars -->
-      <g transform="translate(380 120)">
+      <g transform="translate(380 56)">
+        <rect x="-20" y="-30" width="320" height="196" rx="14" fill="#F6FBFB" stroke="#0E2A3B" stroke-width="2.5"/>
         <text x="0" y="0" class="lbl">Restart to ready</text>
         <text x="0" y="36" class="small">plain start</text>
         <rect x="0" y="44" width="280" height="20" rx="10" fill="#EAF3F4" stroke="#0E2A3B" stroke-width="2"/>
-        <rect x="0" y="44" width="0" height="20" rx="10" fill="#FF6F59" id="bar-plain"/>
+        <rect x="0" y="44" width="0" height="20" rx="10" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2" id="bar-plain"/>
         <text x="280" y="36" text-anchor="end" class="small mono" id="t-plain">0.0 s</text>
         <text x="0" y="96" class="small">with the AOT cache</text>
         <rect x="0" y="104" width="280" height="20" rx="10" fill="#EAF3F4" stroke="#0E2A3B" stroke-width="2"/>
-        <rect x="0" y="104" width="0" height="20" rx="10" fill="#3BAA7A" id="bar-aot"/>
+        <rect x="0" y="104" width="0" height="20" rx="10" fill="#FFC93C" stroke="#0E2A3B" stroke-width="2" id="bar-aot"/>
         <text x="280" y="96" text-anchor="end" class="small mono" id="t-aot">0.0 s</text>
-        <text x="0" y="150" class="small">played at 10x speed</text>
+        <text x="0" y="150" class="small">the race plays at 10x speed</text>
       </g>
     </svg>
     </div>
@@ -354,7 +388,7 @@
       <path d="M40 300 H 660" stroke="#0E2A3B" stroke-width="2" stroke-dasharray="4 6"/>
       <circle cx="40" cy="300" r="10" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2" id="dot-native"/>
       <text x="660" y="280" text-anchor="end" class="small mono" id="t-native">0.000 s</text>
-      <g transform="translate(680 210)"><path d="M0 -110 V 110" stroke="#0E2A3B" stroke-width="3"/><text x="-6" y="-116" text-anchor="end" class="small">answered</text></g>
+      <g transform="translate(680 210)"><path d="M0 -110 V 110" stroke="#0E2A3B" stroke-width="3"/><text x="-8" y="134" text-anchor="end" class="small">answered</text></g>
     </svg>
     </div>
     <div class="controls">
@@ -393,9 +427,18 @@
 </main>
 
 <footer>
-  <p>Numbers are from the measurements in <a href="performance.md">docs/performance.md</a>, taken on one Linux machine; yours will differ. sonarless-mcp grew out of <a href="https://github.com/gitricko/sonarless">gitricko/sonarless</a>.</p>
+  <p>Numbers are from the measurements in <a href="https://github.com/BrainerVirus/sonarless-mcp/blob/main/docs/performance.md">docs/performance.md</a>, taken on one Linux machine; yours will differ. sonarless-mcp grew out of <a href="https://github.com/gitricko/sonarless">gitricko/sonarless</a>.</p>
 </footer>
 
+<script>
+  // CSS scroll-driven animations polyfill, only where the browser lacks them.
+  if (!CSS.supports("animation-timeline: view()") && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+    const p = document.createElement("script");
+    p.src = "https://flackr.github.io/scroll-timeline/dist/scroll-timeline.js";
+    p.async = true;
+    document.head.appendChild(p);
+  }
+</script>
 <script>
 (() => {
   const NS = "http://www.w3.org/2000/svg";
@@ -488,8 +531,11 @@
       lamp = document.getElementById("lamp"), ports = document.querySelectorAll("#station .porthole");
     const bp = document.getElementById("bar-plain"), ba = document.getElementById("bar-aot"), tp = document.getElementById("t-plain"), ta = document.getElementById("t-aot");
     bp.setAttribute("width", 0); ba.setAttribute("width", 0); tp.textContent = ta.textContent = "0.0 s";
+    const stars = document.getElementById("stars");
+    const day = [207, 230, 232], night = [14, 42, 59]; // #CFE6E8 -> ink #0E2A3B
+    const skyAt = p => `rgb(${day.map((d, i) => Math.round(d + (night[i] - d) * p)).join(",")})`;
     state.textContent = "30 minutes idle…";
-    await tween(1800, p => { sky.setAttribute("fill", p < 1 ? `rgb(${207 - 150 * p},${230 - 160 * p},${232 - 140 * p})` : "#39467A"); zzz.setAttribute("opacity", p); });
+    await tween(1800, p => { sky.setAttribute("fill", skyAt(p)); stars.setAttribute("opacity", p); zzz.setAttribute("opacity", p); });
     lamp.setAttribute("fill", "#46626F"); ports.forEach(c => c.setAttribute("fill", "#46626F"));
     state.textContent = "asleep: memory freed";
     await sleep(900);
@@ -498,10 +544,11 @@
     // bars at 10x speed: 30.2 s -> 3.02 s, 19.4 s -> 1.94 s
     const full = 280, plain = 30.2, aot = 19.4;
     await tween(plain * 100, p => {
-      const s = p * plain;
+      const s = p * plain, dawn = Math.min(1, s / aot);
+      sky.setAttribute("fill", skyAt(1 - dawn)); stars.setAttribute("opacity", 1 - dawn);
       bp.setAttribute("width", full * p); tp.textContent = s.toFixed(1) + " s";
       const pa = Math.min(1, s / aot); ba.setAttribute("width", full * (aot / plain) * pa); ta.textContent = (pa * aot).toFixed(1) + " s";
-      if (pa >= 1) { sky.setAttribute("fill", "#CFE6E8"); ports.forEach(c => c.setAttribute("fill", "#8CC5C9")); state.textContent = "awake with the AOT cache"; }
+      if (pa >= 1) { ports.forEach(c => c.setAttribute("fill", "#8CC5C9")); state.textContent = "awake with the AOT cache"; }
     });
   });
 
@@ -578,6 +625,18 @@
 
   const plays = { gateway: playGateway, scan: playScan, sleep: playSleep, engine: playEngine, updates: playUpdates, "updates-fail": playUpdatesFail };
   document.querySelectorAll("[data-play]").forEach(b => b.addEventListener("click", plays[b.dataset.play]));
+
+  const played = new Set();
+  const auto = new IntersectionObserver(entries => entries.forEach(e => {
+    if (!e.isIntersecting) return;
+    const id = e.target.closest("section.scene").id;
+    if (played.has(id)) return;
+    played.add(id); auto.unobserve(e.target);
+    // let the stage finish surfacing first
+    setTimeout(() => plays[id](), reduce ? 0 : 450);
+    e.target.querySelectorAll("[data-play]").forEach(b => { if (!b.classList.contains("alt")) b.textContent = b.textContent.replace(/^(Play|Race)/, "Replay"); });
+  }), { threshold: 0.55 });
+  document.querySelectorAll("section.scene .stage").forEach(st => auto.observe(st));
 
   /* route: highlight the scene in view */
   const links = [...document.querySelectorAll("nav.route a")];
