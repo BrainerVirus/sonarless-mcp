@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.21.1](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.21.0...v0.21.1) (2026-12-10)
+
+### Performance Improvements
+
+* **docs:** self-host the tour's font and polyfill; no third-party hosts ([#49](https://github.com/BrainerVirus/sonarless-mcp/issues/49)) ([e4994a9](https://github.com/BrainerVirus/sonarless-mcp/commit/e4994a9e448ec26592996b55a5f7d94219548cc1))
+
 ## [0.21.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.20.0...v0.21.0) (2026-12-10)
 
 ### Features
