@@ -46,6 +46,9 @@ type Backend struct {
 	Token func(ctx context.Context, force bool) (string, error)
 	// Remote backends are optional: probed before use, never on the startup path.
 	Remote bool
+	// Engine, when set, answers the MCP requests in this process (the native
+	// engine) instead of an HTTP POST to MCPURL.
+	Engine http.Handler
 
 	probeMu  sync.Mutex
 	probedAt time.Time
@@ -476,6 +479,14 @@ func (s *Shim) post(ctx context.Context, b *Backend, body []byte) ([]message, in
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+b.currentToken())
+	if b.Engine != nil {
+		rec := &recorder{header: http.Header{}, status: http.StatusOK}
+		b.Engine.ServeHTTP(rec, req)
+		if rec.status == http.StatusAccepted {
+			return nil, rec.status, nil
+		}
+		return decodeMessages(rec.body.Bytes()), rec.status, nil
+	}
 	resp, err := s.http.Do(req)
 	if err != nil {
 		return nil, 0, err
@@ -494,6 +505,17 @@ func (s *Shim) post(ctx context.Context, b *Backend, body []byte) ([]message, in
 	}
 	return decodeMessages(b2), resp.StatusCode, nil
 }
+
+// recorder collects an in-process engine's answer.
+type recorder struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (r *recorder) Header() http.Header         { return r.header }
+func (r *recorder) Write(b []byte) (int, error) { return r.body.Write(b) }
+func (r *recorder) WriteHeader(status int)      { r.status = status }
 
 // decodeMessages parses a JSON-RPC message or batch; garbage yields nothing.
 func decodeMessages(b []byte) []message {

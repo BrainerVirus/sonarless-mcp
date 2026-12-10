@@ -15,6 +15,7 @@ import (
 	"github.com/BrainerVirus/sonarless-mcp/internal/config"
 	"github.com/BrainerVirus/sonarless-mcp/internal/docker"
 	"github.com/BrainerVirus/sonarless-mcp/internal/mcp"
+	"github.com/BrainerVirus/sonarless-mcp/internal/mcp/native"
 	"github.com/BrainerVirus/sonarless-mcp/internal/remote"
 	"github.com/BrainerVirus/sonarless-mcp/internal/sonar"
 	"github.com/spf13/cobra"
@@ -49,6 +50,18 @@ func shimBackends(e *env) ([]*mcp.Backend, error) {
 		},
 		Token: func(ctx context.Context, _ bool) (string, error) { return e.server.Token(ctx) },
 	}
+	native := e.cfg.Native()
+	if native {
+		// No MCP container: the tools are answered here, from the Web API.
+		local.MCPURL = ""
+		local.Engine = nativeEngine(e.cfg, local.APIURL)
+		local.Ensure = func(ctx context.Context) error {
+			if st, err := sonar.NewToken(local.APIURL, "").Status(ctx); err == nil && st == "UP" {
+				return nil
+			}
+			return e.server.Ensure(ctx)
+		}
+	}
 	backends := []*mcp.Backend{local}
 	rs, err := remote.Load(e.cfg)
 	if err != nil {
@@ -63,7 +76,7 @@ func shimBackends(e *env) ([]*mcp.Backend, error) {
 		if r.Branch != "" {
 			about += " (branch " + r.Branch + " by default)"
 		}
-		backends = append(backends, &mcp.Backend{
+		b := &mcp.Backend{
 			Name: r.Name, About: about, APIURL: r.URL, MCPURL: c.URL(), Branch: r.Branch, Remote: true,
 			Ensure: func(ctx context.Context) error {
 				// Run exactly the MCP server version the local container runs:
@@ -95,9 +108,25 @@ func shimBackends(e *env) ([]*mcp.Backend, error) {
 				}
 				return t, err
 			},
-		})
+		}
+		if native {
+			// Reachability is probed by the shim; nothing to start.
+			b.MCPURL, b.Engine = "", nativeEngine(e.cfg, r.URL)
+			b.Ensure = func(context.Context) error { return nil }
+		}
+		backends = append(backends, b)
 	}
 	return backends, nil
+}
+
+// nativeEngine answers the SonarQube MCP tools for the server at url in this
+// process (SONARLESS_MCP_ENGINE=native).
+func nativeEngine(cfg *config.Config, url string) *native.Engine {
+	if un := native.Unsupported(cfg.Get(config.MCPToolsets)); len(un) > 0 {
+		fmt.Fprintf(os.Stderr, "sonarless-mcp: the native MCP engine has no tools for %s (set %s=%s for them)\n",
+			strings.Join(un, ", "), config.MCPEngine, config.EngineJava)
+	}
+	return &native.Engine{BaseURL: url, Toolsets: cfg.Get(config.MCPToolsets), ReadOnly: cfg.Bool(config.MCPReadOnly), Version: version}
 }
 
 func remoteCommand() *cobra.Command {

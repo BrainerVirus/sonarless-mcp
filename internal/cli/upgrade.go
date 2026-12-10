@@ -298,9 +298,10 @@ func runBackground(ctx context.Context, cfg *config.Config, out, errOut io.Write
 	refreshImage(ctx, cfg, out, errOut, stamp)
 }
 
-// pullMCPImage pulls the configured MCP image when Docker is available.
+// pullMCPImage pulls the configured MCP image when Docker is available and
+// the java engine is in use.
 func pullMCPImage(ctx context.Context, cfg *config.Config, out, errOut io.Writer, stamp string) {
-	if docker.Available(ctx) != nil {
+	if cfg.Native() || docker.Available(ctx) != nil { // the native engine runs no MCP image
 		return
 	}
 	img := cfg.Get(config.MCPImage)

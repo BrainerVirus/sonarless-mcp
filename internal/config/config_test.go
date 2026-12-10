@@ -170,3 +170,19 @@ func TestToolsetsHelpOmitsTheList(t *testing.T) {
 		t.Errorf("%s missing from --help", MCPToolsets)
 	}
 }
+
+func TestMCPEngine(t *testing.T) {
+	setup(t, "", "")
+	c, _, err := Load("")
+	if err != nil || c.Get(MCPEngine) != EngineJava || c.Native() {
+		t.Fatalf("default engine = %q native=%v (%v), want java", c.Get(MCPEngine), c.Native(), err)
+	}
+	t.Setenv(MCPEngine, "native")
+	if c, _, err = Load(""); err != nil || !c.Native() {
+		t.Errorf("native not selected: %v", err)
+	}
+	t.Setenv(MCPEngine, "graal")
+	if _, _, err := Load(""); err == nil || !strings.Contains(err.Error(), "is not java or native") {
+		t.Errorf("unknown engine accepted: %v", err)
+	}
+}

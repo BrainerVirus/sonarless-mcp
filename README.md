@@ -99,6 +99,27 @@ after 30 minutes unused and resumes on the next request, history intact.
 Scanners, project key detection, exit status (`scan --fail-on-gate` for CI),
 `stop` and `reset`: [docs/scanning.md](docs/scanning.md).
 
+### Faster: the native MCP engine (opt-in)
+
+By default the SonarQube MCP tools come from SonarSource's sonarqube-mcp, a
+Java server in its own container. sonarless-mcp can answer the same 17 tools
+itself instead, with no MCP container. It is opt-in for now and planned to
+become the default:
+
+```sh
+# config.env (sonarless-mcp config prints where it is)
+SONARLESS_MCP_ENGINE=native
+```
+
+| | `java` (default) | `native` |
+|---|---|---|
+| First tool call after the idle stop | 5.5 s | 0.035 s (~157x) |
+| Memory for the MCP tools | 178 MiB | 0 extra |
+| Download | 572 MB image | none |
+
+Details, the roadmap and the comparison:
+[docs/configuration.md](docs/configuration.md#mcp-engine).
+
 To compare with your CI's SonarQube and make local scans judge like it:
 
 ```sh
@@ -130,7 +151,7 @@ signing: [docs/upgrading.md](docs/upgrading.md).
 - [Configuration](docs/configuration.md): every setting, file locations, SonarQube versions
 - [Upgrading](docs/upgrading.md): upgrade, background upgrades, release signing
 - [Troubleshooting](docs/troubleshooting.md)
-- [Performance](docs/performance.md): the memory and startup measurements behind the heap and JVM defaults and the MCP class-data archive
+- [Performance](docs/performance.md): the memory and startup measurements behind the heap and JVM defaults, the MCP class-data archive and the native MCP engine
 
 `sonarless-mcp --help` lists every command and every `SONARLESS_*` variable;
 `sonarless-mcp <command> --help` describes one command.

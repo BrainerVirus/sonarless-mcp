@@ -24,6 +24,7 @@ in the README and LICENSE.
 | `internal/docker/` | thin `docker` CLI wrapper (no SDK) |
 | `internal/sonar/` | SonarQube API client, server container lifecycle, shared token, file locks |
 | `internal/mcp/` | shared MCP containers and their AppCDS archive (`cds.go`: background build, state, fallback), the stdio shim (proxy, cache, per-server routing and defaults) and the HTTP gateway that serves the same shim per workspace to direct clients |
+| `internal/mcp/native/` | the opt-in native engine (`SONARLESS_MCP_ENGINE=native`): the upstream tools/list verbatim (`tools.json`) and each tool reimplemented on the SonarQube Web API, mirroring the upstream output and error texts |
 | `internal/project/` | project root + key detection from every config source |
 | `internal/scan/` | cli / maven / gradle / dotnet scanners |
 | `internal/idle/` | activity stamp, idle watcher, detached process spawning |
