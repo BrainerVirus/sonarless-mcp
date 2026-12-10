@@ -176,3 +176,21 @@ func TestRunGateReportsAnUnreadableGate(t *testing.T) {
 		t.Errorf("output does not say the gate is unknown:\n%s", out.String())
 	}
 }
+
+func TestScannerCacheIsMounted(t *testing.T) {
+	cfg, p := scanEnv(t)
+	args, err := cliArgs(cfg, p, "tok", map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(cfg.CacheDir, "scanner")
+	if fi, err := os.Stat(cache); err != nil || !fi.IsDir() {
+		t.Fatalf("cache dir not created: %v", err)
+	}
+	joined := strings.Join(args, "\n")
+	for _, want := range []string{"SONAR_USER_HOME=" + scannerHome, cache + ":" + scannerHome} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("args lack %q:\n%s", want, joined)
+		}
+	}
+}

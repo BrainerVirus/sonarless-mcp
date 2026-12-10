@@ -156,8 +156,10 @@ In the config dir: `config.env`, `mcp-gateway-token` (owner-only),
 
 In the cache dir: logs (`gateway.log`, `update.log`, `watcher.log`),
 `gateway.pid`, `update-state.json`, the Sigstore root cache `sigstore-tuf/`,
-locks, the MCP tool cache and `<instance>-cds.json` (the last
-[class-data archive](#mcp-class-data-archive-appcds) build).
+locks, the MCP tool cache, `<instance>-cds.json` (the last
+[class-data archive](#mcp-class-data-archive-appcds) build) and `scanner/`,
+the sonar-scanner container's cache (the analyzers and JRE it fetches from the
+server, about 300 MB; safe to delete, the next scan fetches them again).
 
 Scan history lives in Docker volumes named after `SONARLESS_INSTANCE`, one set
 per SonarQube version. The MCP class-data archive lives in the volume

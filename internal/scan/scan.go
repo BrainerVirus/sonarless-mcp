@@ -130,15 +130,38 @@ func defineArgs(prefix string, props map[string]string) []string {
 
 // runCLI uses the sonar-scanner CLI container on the shared network.
 func runCLI(ctx context.Context, cfg *config.Config, p *project.Project, token string, props map[string]string, opt Options) error {
+	args, err := cliArgs(cfg, p, token, props)
+	if err != nil {
+		return err
+	}
+	return docker.Stream(ctx, opt.Out, args...)
+}
+
+// scannerHome is where the scanner container keeps its cache
+// (SONAR_USER_HOME): the analyzers it downloads from the server and the JRE
+// it provisions. Mounted from the cache dir, so a scan reuses what the last
+// one fetched (about 300 MB) instead of downloading it again.
+const scannerHome = "/opt/sonar-cache"
+
+// cliArgs builds the `docker run` of the sonar-scanner CLI container.
+func cliArgs(cfg *config.Config, p *project.Project, token string, props map[string]string) ([]string, error) {
 	if p.PropsFile == "" {
 		if _, set := props["sonar.sources"]; !set {
 			props["sonar.sources"] = cfg.Get(config.Sources)
 		}
 	}
+	// Created as the user first: Docker would create a missing bind-mount
+	// source root-owned.
+	cache := filepath.Join(cfg.CacheDir, "scanner")
+	if err := os.MkdirAll(cache, 0o755); err != nil {
+		return nil, err
+	}
 	args := []string{"run", "--rm", "--network", cfg.Network(),
 		"-e", "SONAR_HOST_URL=" + cfg.ServerURLInNetwork(),
 		"-e", "SONAR_TOKEN=" + token,
+		"-e", "SONAR_USER_HOME=" + scannerHome,
 		"-v", p.Root + ":/usr/src",
+		"-v", cache + ":" + scannerHome,
 	}
 	if runtime.GOOS == "linux" { // keep files written into the repo (.scannerwork) owned by the user
 		args = append(args, "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()), "-e", "HOME=/tmp")
@@ -149,8 +172,7 @@ func runCLI(ctx context.Context, cfg *config.Config, p *project.Project, token s
 		}
 	}
 	args = append(args, cfg.Get(config.ScannerImage))
-	args = append(args, defineArgs("-D", props)...)
-	return docker.Stream(ctx, opt.Out, args...)
+	return append(args, defineArgs("-D", props)...), nil
 }
 
 // runMaven prefers the project's wrapper, then a local mvn, then a container.
