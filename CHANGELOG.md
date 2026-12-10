@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.19.1](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.19.0...v0.19.1) (2026-12-10)
+
+### Performance Improvements
+
+* **update:** never make a command wait for a hanging release check ([#36](https://github.com/BrainerVirus/sonarless-mcp/issues/36)) ([6921d0c](https://github.com/BrainerVirus/sonarless-mcp/commit/6921d0c364d9fb79bb5db7b65e565bd8b1bccb2b))
+
 ## [0.19.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.18.0...v0.19.0) (2026-12-10)
 
 ### Features
