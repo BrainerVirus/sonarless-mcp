@@ -99,6 +99,8 @@ func agentTools(e *env) []mcp.LocalTool {
 				"sonarless_scan afterwards to see the project through the remote's rules.",
 			InputSchema: map[string]any{"type": "object", "required": []any{"remote"}, "properties": map[string]any{
 				"remote": map[string]any{"type": "string", "enum": remoteNames, "description": "Remote to copy from."},
+				"key": map[string]any{"type": "string", "description": "The project's key on the remote, only when it " +
+					"differs from this workspace's (e.g. a 'not on server' error listed it); saved for later calls."},
 			}},
 			Run: func(ctx context.Context, args map[string]any) (string, bool) { return syncText(ctx, e, args) },
 		})
@@ -273,11 +275,20 @@ func scanText(ctx context.Context, e *env, args map[string]any) (string, bool) {
 	if err != nil {
 		return fmt.Sprintf("Scan of %s failed: %v\n\nLast output:\n%s", e.project.Key, err, tail(log.String(), 40)), true
 	}
+	summary, status := gateSummary(ctx, e)
+	if status == scan.GateFailed {
+		if name, why := unsyncedRemote(e.cfg, e.project.Key, time.Now()); name != "" {
+			summary += fmt.Sprintf("\nCI may judge this project with another gate or rule sets: sonarless_remote_sync "+
+				"with remote %q copies them (%s); offer it to the user, then scan again.", name, why)
+		}
+	}
 	return fmt.Sprintf("Scanned %s.\n%s\nThe SonarQube tools (server \"local\") now reflect this scan.",
-		e.project.Key, gateSummary(ctx, e)), false
+		e.project.Key, summary), false
 }
 
-func gateSummary(ctx context.Context, e *env) string {
+// gateSummary describes the project's quality gate and returns its status
+// ("" when unreadable).
+func gateSummary(ctx context.Context, e *env) (string, string) {
 	var r struct {
 		ProjectStatus struct {
 			Status     string
@@ -287,7 +298,7 @@ func gateSummary(ctx context.Context, e *env) string {
 		}
 	}
 	if err := e.server.Admin().Do(ctx, http.MethodGet, "/api/qualitygates/project_status", url.Values{"projectKey": {e.project.Key}}, &r); err != nil {
-		return "Quality gate: unknown (" + err.Error() + ")"
+		return "Quality gate: unknown (" + err.Error() + ")", ""
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Quality gate: %s", r.ProjectStatus.Status)
@@ -296,7 +307,7 @@ func gateSummary(ctx context.Context, e *env) string {
 			fmt.Fprintf(&b, "\n  failing: %s = %s (threshold %s %s)", c.MetricKey, c.ActualValue, c.Comparator, c.ErrorThreshold)
 		}
 	}
-	return b.String()
+	return b.String(), r.ProjectStatus.Status
 }
 
 func syncText(ctx context.Context, e *env, args map[string]any) (string, bool) {
@@ -309,14 +320,24 @@ func syncText(ctx context.Context, e *env, args map[string]any) (string, bool) {
 	if err != nil {
 		return err.Error(), true
 	}
+	key, _ := args["key"].(string)
+	rc := sonar.NewToken(r.URL, token)
+	remoteKey, note, err := remoteProject(ctx, e.cfg, r, rc, e.project, key, "pass the right one as key (it is saved for this project)")
+	if err != nil {
+		return err.Error(), true
+	}
 	if err := e.server.Ensure(ctx); err != nil {
 		return "Local SonarQube didn't start: " + err.Error(), true
 	}
-	rep, err := sonar.SyncProject(ctx, sonar.NewToken(r.URL, token), e.server.Admin(), e.project.Key, e.project.Name, r.Name)
+	rep, err := sonar.SyncProject(ctx, rc, e.server.Admin(), remoteKey, e.project.Key, e.project.Name, r.Name)
 	if rep == nil {
 		return fmt.Sprintf("Sync from %s failed: %v", name, err), true
 	}
+	markSynced(e, r.Name, rep, err)
 	var b strings.Builder
+	if note != "" {
+		b.WriteString(note + "\n")
+	}
 	fmt.Fprintf(&b, "Synced %s from %s (%s).\nquality gate: %s\n", e.project.Key, name, r.URL, rep.Gate)
 	for _, s := range rep.GateSkipped {
 		fmt.Fprintf(&b, "  skipped condition: %s\n", s)

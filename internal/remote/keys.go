@@ -285,3 +285,22 @@ func levenshtein(a, b string) int {
 	}
 	return prev[len(b)]
 }
+
+// NotFound says that key isn't on the remote name, with the closest keys
+// there; callers add how to fix it.
+func NotFound(name, key string, res Resolution) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "project %q is not on server %q", key, name)
+	if res.MappedMissing != "" {
+		fmt.Fprintf(&b, " (nor is its saved key %q)", res.MappedMissing)
+	}
+	if len(res.Suggestions) > 0 {
+		fmt.Fprintf(&b, "; closest keys there: %s", strings.Join(res.Suggestions, ", "))
+	} else {
+		b.WriteString("; no similar key there")
+	}
+	if res.Truncated {
+		fmt.Fprintf(&b, " (only its first %d projects were compared)", MaxProjects)
+	}
+	return b.String()
+}
