@@ -5,7 +5,9 @@ name: upstream
 # candidate pins live, then open or update the deps/upstream PR (auto-merged
 # when CI is green) or a break issue, plus review issues for what needs a
 # human. The smoke test runs every day even with nothing to bump, so a break
-# in the :latest MCP image opens an issue too. See docs/automation.md.
+# in the :latest MCP image opens an issue too, and it captures that image's
+# tools/list: a difference from the native engine's tools.json keeps one
+# drift issue open. See docs/automation.md.
 on:
   schedule:
     - cron: "23 5 * * *"
@@ -28,7 +30,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read # pushes and PRs use AUTOMATION_TOKEN
-      issues: write # labels, review and break issues
+      issues: write # labels, review, break and tool drift issues
     env:
       DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '--dry-run=false' }}
       # After check --apply bumps the go line, the build and the later
@@ -82,7 +84,7 @@ jobs:
           SONARLESS_SONARQUBE_VERSION: ${{ steps.check.outputs.sonarqube_version }}
           SONARLESS_SCANNER_IMAGE: ${{ steps.check.outputs.scanner_image }}
           RUNNER_TEMP_DIR: ${{ runner.temp }}
-        run: go run ./scripts/upstream smoke --binary "$RUNNER_TEMP_DIR/sonarless-mcp" --report "$RUNNER_TEMP_DIR/smoke.json"
+        run: go run ./scripts/upstream smoke --binary "$RUNNER_TEMP_DIR/sonarless-mcp" --report "$RUNNER_TEMP_DIR/smoke.json" --drift "$RUNNER_TEMP_DIR/drift.json"
       # Runs after a failed smoke too: that is what opens the break issue.
       - name: publish
         if: ${{ always() && steps.check.outcome == 'success' }}
@@ -90,4 +92,4 @@ jobs:
           GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
           UPSTREAM_ISSUES_TOKEN: ${{ github.token }}
           RUNNER_TEMP_DIR: ${{ runner.temp }}
-        run: go run ./scripts/upstream publish --plan "$RUNNER_TEMP_DIR/plan.json" --smoke "$RUNNER_TEMP_DIR/smoke.json" "$DRY_RUN"
+        run: go run ./scripts/upstream publish --plan "$RUNNER_TEMP_DIR/plan.json" --smoke "$RUNNER_TEMP_DIR/smoke.json" --drift "$RUNNER_TEMP_DIR/drift.json" "$DRY_RUN"

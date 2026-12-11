@@ -325,6 +325,10 @@ type smokeOptions struct {
 	Ports   [3]int
 	Timeout time.Duration
 	Log     io.Writer
+	// Drift, when set, receives the upstream tools/list captured against the
+	// instance's SonarQube once the smoke test passed (captureDrift).
+	Drift     *DriftReport
+	DriftPort int
 }
 
 // runSmoke runs the live smoke test and always cleans up its instance.
@@ -401,6 +405,9 @@ func runSmoke(ctx context.Context, o smokeOptions) SmokeResult {
 	res.Issues = n
 	res.Passed = true
 	fmt.Fprintf(o.Log, "smoke: passed (%d issues)\n", n)
+	if o.Drift != nil {
+		*o.Drift = captureDrift(ctx, driftOptions{Home: home, Port: o.DriftPort, Image: res.MCPImage, Log: o.Log})
+	}
 	return res
 }
 

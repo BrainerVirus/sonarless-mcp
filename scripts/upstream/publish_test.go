@@ -87,6 +87,10 @@ func (f *fakeGH) run(stdin, name string, args ...string) (string, error) {
 		var n int
 		fmt.Sscan(arg(2), &n)
 		f.comments[n] = append(f.comments[n], stdin)
+	case arg(0) == "issue" && arg(1) == "edit":
+		var n int
+		fmt.Sscan(arg(2), &n)
+		f.issue(n)["body"] = stdin
 	case arg(0) == "issue" && (arg(1) == "close" || arg(1) == "reopen"):
 		var n int
 		fmt.Sscan(arg(2), &n)
@@ -135,7 +139,7 @@ func TestPublishPassOpensPRAndReviewOnce(t *testing.T) {
 	f := newFakeGH()
 	g, git := testGitHub(f)
 	pass := SmokeResult{Passed: true, SonarQube: "s", Scanner: "c", MCPImage: "m"}
-	if err := publish(g, git, testPlan, pass, "run1"); err != nil {
+	if err := publish(g, git, testPlan, pass, nil, "run1"); err != nil {
 		t.Fatal(err)
 	}
 	if f.count("gh issue create") != 1 || f.count("git push --force origin HEAD:refs/heads/deps/upstream") != 1 ||
@@ -149,7 +153,7 @@ func TestPublishPassOpensPRAndReviewOnce(t *testing.T) {
 	// holds the same tree, the PR exists. Nothing is duplicated or re-pushed.
 	f.tree = "newtree"
 	f.writes = nil
-	if err := publish(g, git, testPlan, pass, "run2"); err != nil {
+	if err := publish(g, git, testPlan, pass, nil, "run2"); err != nil {
 		t.Fatal(err)
 	}
 	if f.count("gh issue create") != 0 || f.count("git push") != 0 || f.count("gh pr create") != 0 || f.count("gh pr edit 7") != 1 {
@@ -161,7 +165,7 @@ func TestPublishClosedReviewIsNeverReopened(t *testing.T) {
 	f := newFakeGH()
 	f.addIssue("closed", key{"review", itemMCPServer, "1.34"}, "MCP 1.34")
 	g, git := testGitHub(f)
-	if err := publish(g, git, Plan{Reviews: testPlan.Reviews}, SmokeResult{Passed: true}, "run"); err != nil {
+	if err := publish(g, git, Plan{Reviews: testPlan.Reviews}, SmokeResult{Passed: true}, nil, "run"); err != nil {
 		t.Fatal(err)
 	}
 	if f.count("gh issue create") != 0 || f.count("gh issue reopen") != 0 {
@@ -174,7 +178,7 @@ func TestPublishSmokeFailureAndRecovery(t *testing.T) {
 	f.prs = []int{7}
 	g, git := testGitHub(f)
 	fail := SmokeResult{Error: "boom", SonarQube: "26.12", Scanner: "12.5", MCPImage: "latest"}
-	if err := publish(g, git, testPlan, fail, "run1"); err != nil {
+	if err := publish(g, git, testPlan, fail, nil, "run1"); err != nil {
 		t.Fatal(err)
 	}
 	if f.count("gh issue create --title Upstream smoke test fails") != 1 || f.count("gh pr close 7") != 1 ||
@@ -185,7 +189,7 @@ func TestPublishSmokeFailureAndRecovery(t *testing.T) {
 
 	// The same failure again, and a rerun of that run: one comment, no new issue.
 	for _, run := range []string{"run2", "run2"} {
-		if err := publish(g, git, testPlan, fail, run); err != nil {
+		if err := publish(g, git, testPlan, fail, nil, run); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -197,7 +201,7 @@ func TestPublishSmokeFailureAndRecovery(t *testing.T) {
 	f.writes = nil
 	pass := fail
 	pass.Passed, pass.Error = true, ""
-	if err := publish(g, git, testPlan, pass, "run3"); err != nil {
+	if err := publish(g, git, testPlan, pass, nil, "run3"); err != nil {
 		t.Fatal(err)
 	}
 	if f.issue(breakNo)["state"] != "closed" || len(f.comments[breakNo]) != 2 || f.count("gh pr create") != 1 {
@@ -205,7 +209,7 @@ func TestPublishSmokeFailureAndRecovery(t *testing.T) {
 	}
 
 	// The same pins break again later: the closed issue is reopened, not duplicated.
-	if err := publish(g, git, testPlan, fail, "run4"); err != nil {
+	if err := publish(g, git, testPlan, fail, nil, "run4"); err != nil {
 		t.Fatal(err)
 	}
 	if f.issue(breakNo)["state"] != "open" || f.count("gh issue create --title Upstream smoke") != 0 {
@@ -217,7 +221,7 @@ func TestPublishNoBumpsClosesStalePR(t *testing.T) {
 	f := newFakeGH()
 	f.prs = []int{7}
 	g, git := testGitHub(f)
-	if err := publish(g, git, Plan{}, SmokeResult{Passed: true}, "run"); err != nil {
+	if err := publish(g, git, Plan{}, SmokeResult{Passed: true}, nil, "run"); err != nil {
 		t.Fatal(err)
 	}
 	if f.count("gh pr close 7") != 1 || f.count("git") != 0 {
@@ -234,7 +238,7 @@ func TestPublishDryRunWritesNothing(t *testing.T) {
 	g.log = func(format string, a ...any) { logged = append(logged, fmt.Sprintf(format, a...)) }
 	git.log = g.log
 	for _, s := range []SmokeResult{{Passed: true}, {Error: "x"}} {
-		if err := publish(g, git, testPlan, s, "run"); err != nil {
+		if err := publish(g, git, testPlan, s, nil, "run"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -287,7 +291,7 @@ func TestListIssuesError(t *testing.T) {
 	f := newFakeGH()
 	f.failCmd = "gh api"
 	g, git := testGitHub(f)
-	if err := publish(g, git, testPlan, SmokeResult{Passed: true}, "run"); err == nil || len(f.writes) != 0 {
+	if err := publish(g, git, testPlan, SmokeResult{Passed: true}, nil, "run"); err == nil || len(f.writes) != 0 {
 		t.Errorf("a failed issue listing must stop before any write: %v %q", err, f.writes)
 	}
 }

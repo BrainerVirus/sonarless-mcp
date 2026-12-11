@@ -73,9 +73,10 @@ func prBody(p Plan) string {
 	return b.String()
 }
 
-// publish acts on a plan and a smoke result: review notices, the break issue
-// of a failed smoke, and the deps/upstream PR of a passed one.
-func publish(g *github, git gitOps, p Plan, s SmokeResult, runURL string) error {
+// publish acts on a plan, a smoke result and the tool drift capture (nil
+// when none was asked for): review notices, the tool drift issue, the break
+// issue of a failed smoke, and the deps/upstream PR of a passed one.
+func publish(g *github, git gitOps, p Plan, s SmokeResult, drift *DriftReport, runURL string) error {
 	all, err := g.listIssues()
 	if err != nil {
 		return err
@@ -84,6 +85,7 @@ func publish(g *github, git gitOps, p Plan, s SmokeResult, runURL string) error 
 	for _, r := range p.Reviews {
 		errs = append(errs, g.noticeReview(all, r))
 	}
+	errs = append(errs, g.reportDrift(all, drift, runURL))
 
 	if !s.Passed {
 		k := smokeKey(s)

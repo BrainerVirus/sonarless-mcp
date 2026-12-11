@@ -13,7 +13,7 @@ The pieces:
 |---|---|
 | `.github/dependabot.yml` | weekly Go module, npm and GitHub Actions updates: one grouped PR per ecosystem for minor and patch updates, one PR per major |
 | `.github/workflows/dependabot-automerge.yml` | turns on auto-merge (squash) for Dependabot's minor and patch PRs; labels the rest `needs-review` |
-| `.github/workflows/upstream.yml` + `scripts/upstream/` | daily: checks SonarQube, the scanner image, Go, the SonarQube MCP server, GoReleaser and cosign; smoke-tests the result live; opens the `deps/upstream` PR or issues |
+| `.github/workflows/upstream.yml` + `scripts/upstream/` | daily: checks SonarQube, the scanner image, Go, the SonarQube MCP server, GoReleaser and cosign; smoke-tests the result live; compares the latest MCP image's tools with the native engine's; opens the `deps/upstream` PR or issues |
 | `.github/workflows/ci-failure-issue.yml` | when `ci` fails on a `dependabot/*` or `deps/upstream` branch, opens one issue for that branch; closes it when CI passes there again |
 
 ## Decision table
@@ -46,6 +46,8 @@ depends on it.
 
 - Majors of anything, minor Go releases, and every GoReleaser or cosign
   release: read the review issue, bump by hand in a normal PR.
+- The tool drift issue ([below](#tool-drift)): the latest sonarqube-mcp
+  lists tools the native engine does not serve as they are.
 - A `upstream-break` issue: the smoke test or CI fails with an update. A
   failed smoke test closes the `deps/upstream` PR and opens no new one; a red
   CI run keeps that Dependabot or `deps/upstream` PR from auto-merging (the
@@ -71,8 +73,9 @@ depends on it.
    `tools/list` must list `search_sonar_issues_in_projects` (it waits through a
    cold start) and that tool must return the fixture's issues. The instance's
    containers, volumes and network are removed afterwards. The smoke test runs
-   even when nothing is bumped, on the current pins and the latest MCP image,
-   so an upstream MCP image break is caught too.
+   even when nothing is bumped, on the current pins. With `--drift drift.json`
+   it then captures the latest MCP image's tools while the instance's
+   SonarQube is still up ([Tool drift](#tool-drift)).
 3. `go run ./scripts/upstream publish --plan plan.json --smoke smoke.json`
    opens the review issues, then:
    - smoke passed: closes open smoke break issues with a comment; with bumps,
@@ -80,6 +83,51 @@ depends on it.
      and enables auto-merge (squash); with no bumps, closes a leftover PR.
    - smoke failed: opens (or comments on, or reopens) one break issue for the
      pins it tried and closes the `deps/upstream` PR if one is open.
+   - with `--drift drift.json`: opens, updates or closes the tool drift issue.
+
+## Tool drift
+
+The native MCP engine (the default) serves the tools of
+`internal/mcp/native/tools.json`, captured from one sonarqube-mcp release
+(`native.UpstreamVersion`). When upstream adds, removes or changes a tool,
+users of the default engine do not see it, so the daily run checks:
+
+- **Capture.** After the smoke test passed, `smoke --drift` pulls
+  `sonarsource/sonarqube-mcp:latest` (or `SONARLESS_MCP_IMAGE`) and starts it
+  as the java engine does (HTTP transport, the smoke instance's network,
+  `SONARQUBE_TOOLSETS` set to sonarless-mcp's default toolsets, host port
+  19236, container `upstream-smoke-drift`), and lists its tools with the
+  instance's token. sonarqube-mcp checks the SonarQube server at startup and
+  lists tools by its edition, so it needs that live server. If tools.json
+  lacks a listed tool, the capture starts the image once more per default
+  toolset (`projects` first, which is always on) to find the tool's toolset.
+  The report (`drift.json`) holds the image, its digest, the server version
+  and the tools verbatim.
+- **Compare.** `publish --drift` compares the list with tools.json by name,
+  ignoring order: added tools (with their toolsets), removed tools, changed
+  tools (input schema, annotations or any other field, with the parameters,
+  `required` entries or hints that differ) and, separately as low priority,
+  text-only changes (only titles or descriptions, including parameter
+  descriptions).
+- **Issue.** A difference keeps exactly one `upstream-review` issue,
+  "sonarqube-mcp tools differ from the native engine's tools.json", in step:
+  created on the first difference, its body edited in place when the
+  difference or the image changes, nothing written when it is unchanged.
+  When tools.json matches again, the issue gets a comment and closes itself.
+  A closed issue stays closed while the difference is the one it holds (a
+  maintainer may close it as "not now"); a new difference reopens it. A
+  capture that fails (pull, start, token) fails the run; a skipped one (the
+  smoke test failed first) does nothing.
+
+A new tool in a toolset the native engine already serves is not served by the
+default engine until it is implemented in `internal/mcp/native`;
+`SONARLESS_MCP_ENGINE=java` serves it now. A tool in a toolset with no native
+tools is served by java as soon as that toolset is listed in
+`SONARLESS_MCP_TOOLSETS` (the default engine turns into java then). Toolsets
+outside sonarless-mcp's default (`dependency-risks`, `sources`, …) are not
+compared, since neither engine serves them by default. To resolve the issue,
+implement or adjust the tools, re-capture tools.json from upstream's
+`tools/list` and bump `native.UpstreamVersion`.
 
 ## Idempotency
 
@@ -95,6 +143,11 @@ Every run can be repeated without duplicating anything:
 - Break issues: one per item and version. A smoke break is keyed by the pins
   it tried (SonarQube, scanner, MCP image); a CI break by its branch. A repeat
   failure comments once per run; a failure after it was closed reopens it.
+- The tool drift issue: one, keyed
+  `<!-- upstream:kind=drift;item=sonarqube-mcp-tools;version=default-toolsets -->`,
+  with a fingerprint of the difference
+  (`<!-- upstream-tool-drift fingerprint=… -->`). Its body holds nothing
+  run-specific, so a rerun on the same image writes nothing.
 - `deps/upstream` is one fixed branch. It is pushed only when its tree
   changes, so a rerun neither restarts CI nor resets auto-merge, and the PR is
   updated, never created twice.
@@ -121,7 +174,15 @@ settings; it uses only the isolated `upstream-smoke` instance:
 ```sh
 go build -o /tmp/sonarless-mcp ./cmd/sonarless-mcp
 SONARLESS_SONARQUBE_VERSION=26.12.0.136340-community \
-  go run ./scripts/upstream smoke --binary /tmp/sonarless-mcp
+  go run ./scripts/upstream smoke --binary /tmp/sonarless-mcp --drift /tmp/drift.json
+```
+
+The drift capture is optional. To see what publish would do with the drift
+issue, dry-run it with the report:
+
+```sh
+go run ./scripts/upstream publish --plan /tmp/plan.json --smoke /tmp/smoke.json \
+  --drift /tmp/drift.json --dry-run
 ```
 
 ## Setup (maintainer)

@@ -5,8 +5,8 @@
 // docs/automation.md describes the decision table and the workflows.
 //
 //	go run ./scripts/upstream check [--dry-run] [--apply] [--plan FILE]
-//	go run ./scripts/upstream smoke --binary PATH [--report FILE]
-//	go run ./scripts/upstream publish --plan FILE --smoke FILE [--dry-run]
+//	go run ./scripts/upstream smoke --binary PATH [--report FILE] [--drift FILE]
+//	go run ./scripts/upstream publish --plan FILE --smoke FILE [--drift FILE] [--dry-run]
 //	go run ./scripts/upstream ci-result --branch B --conclusion C --run-url U
 package main
 
@@ -168,18 +168,30 @@ func run(args []string, stdout, stderr io.Writer) error {
 		serverPort := fs.Int("server-port", 19234, "SONARLESS_SERVER_PORT of the smoke instance")
 		mcpPort := fs.Int("mcp-port", 19235, "SONARLESS_MCP_PORT of the smoke instance")
 		gatewayPort := fs.Int("gateway-port", 19233, "SONARLESS_GATEWAY_PORT of the smoke instance")
+		driftFile := fs.String("drift", "", "also capture the upstream MCP image's tools/list and write it as JSON to this file")
+		driftPort := fs.Int("drift-port", 19236, "host port of the tools/list capture container")
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
 		if *binary == "" {
 			return errors.New("smoke: --binary is required")
 		}
-		res := runSmoke(context.Background(), smokeOptions{
+		o := smokeOptions{
 			Binary: *binary, Ports: [3]int{*serverPort, *mcpPort, *gatewayPort},
-			Timeout: *timeout, Log: stderr,
-		})
+			Timeout: *timeout, Log: stderr, DriftPort: *driftPort,
+		}
+		drift := DriftReport{Skipped: "the smoke test did not pass, so no SonarQube to list tools against"}
+		if *driftFile != "" {
+			o.Drift = &drift
+		}
+		res := runSmoke(context.Background(), o)
 		if *report != "" {
 			if err := writeJSON(*report, res); err != nil {
+				return err
+			}
+		}
+		if *driftFile != "" {
+			if err := writeJSON(*driftFile, drift); err != nil {
 				return err
 			}
 		}
@@ -191,6 +203,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	case "publish":
 		planFile := fs.String("plan", "", "the plan check wrote (required)")
 		smokeFile := fs.String("smoke", "", "the report smoke wrote; missing means the smoke did not run")
+		driftFile := fs.String("drift", "", "the tools/list capture smoke --drift wrote; missing skips the drift issue")
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
@@ -202,9 +215,17 @@ func run(args []string, stdout, stderr io.Writer) error {
 		if err := readJSON(*smokeFile, &s); err != nil {
 			s = SmokeResult{Error: "the smoke test did not report: " + err.Error()}
 		}
+		var drift *DriftReport
+		if *driftFile != "" {
+			var d DriftReport
+			if err := readJSON(*driftFile, &d); err != nil {
+				d = DriftReport{Skipped: "no drift report: " + err.Error()}
+			}
+			drift = &d
+		}
 		g := gh()
 		git := gitOps{r: execRunner{dir: *root}, dryRun: *dryRun, log: logf}
-		return publish(g, git, p, s, runURL())
+		return publish(g, git, p, s, drift, runURL())
 
 	case "ci-result":
 		branch := fs.String("branch", "", "head branch of the ci run")
