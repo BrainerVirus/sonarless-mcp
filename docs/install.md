@@ -74,7 +74,8 @@ sonarless-mcp setup
 This is a development build: it carries no
 [release signature verifier](upgrading.md#the-verifier-helper), so it never
 upgrades itself. `sonarless-mcp upgrade` prints the `go install` command for
-the latest release (or the one named by `--version`) and changes nothing; the
+the latest release (or the one named by `--version`), changes nothing and
+exits 1; the
 Go module proxy and checksum database vouch for the source instead. To switch
 to a self-upgrading release binary, run the installer above.
 

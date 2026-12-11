@@ -471,16 +471,17 @@ func TestUpgradeWithoutVerifierHelper(t *testing.T) {
 		{"upgrade", "go install github.com/BrainerVirus/sonarless-mcp/cmd/sonarless-mcp@latest\n"},
 		{"upgrade --version v1.1.0", "go install github.com/BrainerVirus/sonarless-mcp/cmd/sonarless-mcp@v1.1.0\n"},
 	} {
-		t.Run("given `"+tc.args+"`, it prints the go install command and changes nothing", func(t *testing.T) {
+		t.Run("given `"+tc.args+"`, it prints the go install command, changes nothing and exits 1", func(t *testing.T) {
 			fx := noHelper(t, &updatetest.Release{Version: "1.1.0"})
-			if err := fx.run(strings.Fields(tc.args)...); err != nil {
-				t.Fatal(err)
+			err := fx.run(strings.Fields(tc.args)...)
+			if err == nil || !strings.Contains(err.Error(), "carries no release signature verifier") {
+				t.Fatalf("err = %v, want the missing verifier refusal", err)
 			}
-			if got := fx.stdout.String(); !strings.HasPrefix(got, tc.want) {
-				t.Errorf("stdout = %q, want it to start with %q", got, tc.want)
+			if !errors.Is(err, update.ErrNoVerifier) || exitCode(err) != exitError {
+				t.Errorf("err = %v (exit %d), want ErrNoVerifier and exit %d", err, exitCode(err), exitError)
 			}
-			if got := fx.stderr.String(); !strings.Contains(got, "built without the release signature verifier") {
-				t.Errorf("stderr = %q", got)
+			if got := fx.stdout.String(); got != tc.want {
+				t.Errorf("stdout = %q, want %q", got, tc.want)
 			}
 			if got := fx.installed(t); got != "installed 1.0.0" {
 				t.Errorf("binary changed: %q", got)

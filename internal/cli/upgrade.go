@@ -117,7 +117,8 @@ must match its SHA-256 in that file. The new binary must then run
 ` + "`sonarless-mcp version`" + `; only then is the running binary replaced, atomically.
 Any failed check refuses the upgrade and changes nothing; the next start runs
 the new binary. A binary built from source (` + "`go install`" + `, ` + "`go build`" + `)
-carries no signature verifier; upgrade prints the ` + "`go install`" + ` command instead.
+carries no signature verifier; upgrade prints the ` + "`go install`" + ` command instead
+and exits 1.
 
 Releases published before signing existed (v0.8.1 and older) carry no
 signature. To go back to one of them, name it and pass --allow-unsigned: it is
@@ -212,10 +213,11 @@ func runUpgrade(ctx context.Context, u *update.Upgrader, out, errOut io.Writer, 
 		return nil, nil
 	}
 	if !canVerify(u) && !allowUnsigned {
-		fmt.Fprintln(errOut, "this sonarless-mcp was built without the release signature verifier and cannot install a signed release; "+
-			"reinstall it with the installer (docs/install.md), or build it from source with:")
+		// The command alone goes to stdout, for a script to run; the refusal
+		// is the error (stderr, exit 1), so nobody mistakes it for an upgrade.
 		fmt.Fprintln(out, goInstallCommand(tag))
-		return nil, nil
+		return nil, fmt.Errorf("%w, so it cannot install a signed release: "+
+			"reinstall it with the installer (docs/install.md), or build it from source with the `go install` command above", update.ErrNoVerifier)
 	}
 	res, err := u.Upgrade(ctx, tag, allowUnsigned)
 	if err != nil {

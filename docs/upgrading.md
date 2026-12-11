@@ -36,7 +36,7 @@ itself when its binary changes.
 
 A development build (`go install`, `go build`) never upgrades itself: it
 carries no [verifier helper](#the-verifier-helper), so `upgrade` prints the
-`go install` command instead and changes nothing.
+`go install` command on stdout instead, changes nothing and exits 1.
 
 ## Background upgrades
 
