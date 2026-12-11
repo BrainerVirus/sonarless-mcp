@@ -73,6 +73,43 @@ records the check as the day's and hands it to a detached
 command. Until then the last known release is used. The background upgrade
 does its own release check and is not affected.
 
+## GitHub rate limits
+
+Release checks and `upgrade` read releases from GitHub's REST API. Without a
+token it allows 60 requests an hour per IP address, shared by every tool on
+the machine (and every machine behind the same NAT). sonarless-mcp sends a
+token when it finds one, which raises the limit to 5,000 an hour:
+
+1. `GH_TOKEN`, else `GITHUB_TOKEN`;
+2. else the GitHub CLI's login (`gh auth token --hostname github.com`, given
+   a second to answer, asked once per run);
+3. else none.
+
+Any token works, with no scopes: the releases are public. The token is sent
+only to `api.github.com`: never to the release download hosts, and a redirect
+to another host drops it. sonarless-mcp never prints or logs it.
+
+When the API still answers that its limit is spent (HTTP 403 or 429 with no
+requests left, or a secondary rate limit), sonarless-mcp falls back to
+github.com itself: it reads the latest release's tag from where
+`https://github.com/BrainerVirus/sonarless-mcp/releases/latest` redirects
+(without downloading the page), or checks that the tag named by `--version`
+exists, and downloads the files from
+`https://github.com/BrainerVirus/sonarless-mcp/releases/download/<tag>/`. The
+checks are the same: the signed `checksums.txt`, the archive's SHA-256 and the
+`version` smoke test.
+
+That page does not say when the release was published, so a background
+upgrade that had to fall back waits for the next day's check instead of
+installing a release that may not have soaked yet. Either way the check counts
+as the day's, so a rate-limited machine does not ask again on every command.
+
+If both paths fail, `upgrade` says when the limit resets:
+
+```text
+GitHub's API is rate-limited until 14:32; set GH_TOKEN (or log in with gh) and retry
+```
+
 ## Release signing
 
 Every release's `checksums.txt` carries a [Sigstore](https://www.sigstore.dev/)

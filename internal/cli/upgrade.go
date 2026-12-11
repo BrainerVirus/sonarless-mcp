@@ -55,6 +55,7 @@ func defaultUpgrader(cfg *config.Config, log io.Writer) *update.Upgrader {
 	return &update.Upgrader{
 		Current:    version,
 		HTTP:       &http.Client{Timeout: 5 * time.Minute},
+		Token:      releaseToken,
 		TUFCache:   cfg.CacheDir,
 		Executable: os.Executable,
 		GOOS:       runtime.GOOS,
@@ -128,7 +129,11 @@ any release whose signature fails, is always refused.
 sonarless-mcp also upgrades itself in the background, once a newer release is
 a day old (checked daily); SONARLESS_AUTO_UPDATE=false turns that off. In a
 terminal, a one-line notice on stderr names a newer release at most once a day;
-SONARLESS_UPDATE_NOTICE=false turns it off.`,
+SONARLESS_UPDATE_NOTICE=false turns it off.
+
+GitHub's API allows 60 requests an hour per IP address without a token: set
+GH_TOKEN (or GITHUB_TOKEN), or log in with gh, to raise that. When the API is
+rate-limited anyway, releases are read from the github.com releases page.`,
 		Example: `  sonarless-mcp upgrade
   sonarless-mcp upgrade --check
   sonarless-mcp upgrade --version v0.9.0
@@ -181,8 +186,7 @@ SONARLESS_UPDATE_NOTICE=false turns it off.`,
 func runRefresh(ctx context.Context, cfg *config.Config) error {
 	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
 	defer cancel()
-	client := &update.Client{HTTP: noticeHTTP, APIURL: noticeAPIURL, UserAgent: "sonarless-mcp/" + version}
-	if err := update.Refresh(ctx, client, update.StatePath(cfg.CacheDir), noticeNow()); err != nil {
+	if err := update.Refresh(ctx, releaseClient(noticeHTTP), update.StatePath(cfg.CacheDir), noticeNow()); err != nil {
 		return fmt.Errorf("release check: %w", err)
 	}
 	return nil
