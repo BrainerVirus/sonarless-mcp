@@ -1,0 +1,12 @@
+# Every action is pinned to a full commit SHA with a `# vX.Y.Z` comment, and
+# Dependabot (.github/dependabot.yml) keeps the pins current. Enforce it.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": hash-pin
+  # release.yml calls ci.yml as `./.github/workflows/ci.yml`. GitHub's newer
+  # `$/...` form is stricter, but actionlint (workflows.yml) rejects it as of
+  # v1.7.12; switch once actionlint accepts it.
+  self-repository:
+    disable: true

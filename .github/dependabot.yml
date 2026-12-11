@@ -1,4 +1,6 @@
 # Weekly dependency updates; docs/automation.md describes the whole pipeline.
+# A release must be a week old first (cooldown): compromised releases are
+# usually caught and pulled within days. Security updates skip the cooldown.
 # Each ecosystem gives one grouped PR for its minor and patch updates, which
 # dependabot-automerge.yml merges once CI is green. Majors come one PR each
 # and wait for a human (label needs-review).
@@ -13,6 +15,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: fix
       include: scope
@@ -24,6 +28,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore
       include: scope
@@ -41,6 +47,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: ci
       include: scope
