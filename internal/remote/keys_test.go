@@ -251,9 +251,9 @@ func TestProjectListIsCachedPerRemoteAndSingleFlight(t *testing.T) {
 // characters, so a longer one is never a close match and costs no
 // allocation or quadratic work.
 func TestSimilarityIgnoresKeysLongerThanSonarQubeAllows(t *testing.T) {
-	long := strings.Repeat("billing", 1<<20) // 7 MiB
+	long := "billing" + strings.Repeat("x", maxKeyLen) // just over the limit: fails fast without the guard
 	if s := similarity("billing", long); s != 0 {
-		t.Errorf("similarity with a 7 MiB key = %v, want 0", s)
+		t.Errorf("similarity with a %d-character key = %v, want 0", len(long), s)
 	}
 	if got := levenshtein(long, long+"x"); got != len(long)+1 {
 		t.Errorf("levenshtein over the bound = %d, want the longer length %d", got, len(long)+1)

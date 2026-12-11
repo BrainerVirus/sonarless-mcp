@@ -270,7 +270,8 @@ func similarity(a, b string) float64 {
 	return s
 }
 
-// maxKeyLen is SonarQube's limit on a project key. A remote's answer can
+// maxKeyLen is SonarQube's limit on a project key
+// (ComponentKeys.MAX_COMPONENT_KEY_LENGTH). A remote's answer can
 // hold longer strings; they are never a close match, and comparing one
 // would cost memory and quadratic time for nothing.
 const maxKeyLen = 400
