@@ -136,7 +136,8 @@ features as tools, so any client can use them without knowing the CLI:
 | `sonarless_doctor` | the `sonarless-mcp doctor` checks as JSON, each with its fix command (read-only: it repairs nothing) |
 | `sonarless_feedback_draft` | a scrubbed GitHub issue draft with the doctor report, and the `sonarless-mcp feedback` command you run to send it (it never posts) |
 | `sonarless_project` | detected project key and name, their source, which servers have the project |
-| `sonarless_scan` | scan the workspace locally and report the quality gate |
+| `sonarless_scan` | scan the workspace locally and report the quality gate and where new code starts |
+| `sonarless_new_code` | the new code definition on a server (local or a remote), the date new-code measures count from and the latest analyses with their versions; warns when no scan sets `sonar.projectVersion`, so new code never moves |
 | `sonarless_remote_sync` | align local rules with a remote (CI); only when remotes exist |
 
 Anything that needs a token (adding a remote, changing its token) stays a

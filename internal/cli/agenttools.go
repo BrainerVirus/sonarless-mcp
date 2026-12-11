@@ -90,6 +90,20 @@ func agentTools(e *env) []mcp.LocalTool {
 			}},
 			Run: func(ctx context.Context, args map[string]any) (string, bool) { return scanText(ctx, e, args) },
 		},
+		{
+			Name: "sonarless_new_code",
+			Description: "What \"new code\" means for a project on a server (read-only): the new code definition in force " +
+				"(type, value, inherited or not), the date the new-code measures and the quality gate's new-code " +
+				"conditions count from, and the latest analyses with their projectVersion. Use it before planning " +
+				"against new_coverage or another new_* measure, or when new-code and overall measures disagree.",
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{
+				"server": map[string]any{"type": "string", "enum": append([]any{"local"}, remoteNames...),
+					"description": "Default local."},
+				"projectKey": map[string]any{"type": "string", "description": "Default: this workspace's project."},
+				"branch":     map[string]any{"type": "string", "description": "Default: the main branch (a remote's default branch)."},
+			}},
+			Run: func(ctx context.Context, args map[string]any) (string, bool) { return newCodeText(ctx, e, args) },
+		},
 	}
 	if len(rs) > 0 {
 		tools = append(tools, mcp.LocalTool{
@@ -280,6 +294,9 @@ func scanText(ctx context.Context, e *env, args map[string]any) (string, bool) {
 		return fmt.Sprintf("Scan of %s failed: %v\n\nLast output:\n%s", e.project.Key, err, tail(log.String(), 40)), true
 	}
 	summary, status := gateSummary(ctx, e)
+	if nc := scanNewCodeLine(ctx, e.server.Admin(), e.project.Key); nc != "" {
+		summary += "\n" + nc
+	}
 	if status == scan.GateFailed {
 		if us := unsyncedRemotes(e.cfg, e.project.Key, time.Now()); len(us) > 0 {
 			summary += fmt.Sprintf("\nCI may judge this project with another gate or rule sets: sonarless_remote_sync "+
