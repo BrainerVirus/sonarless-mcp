@@ -370,8 +370,8 @@
 <section class="scene" id="engine">
   <div class="copy">
     <h2>Two ways to answer a tool call</h2>
-    <p>By default the SonarQube tools come from SonarSource's MCP server, a Java program in its own container. After the idle stop, that container has to boot before it can answer.</p>
-    <p>The native engine answers the same 17 tools inside sonarless-mcp itself, with no extra container. It is opt-in today (<code>SONARLESS_MCP_ENGINE=native</code>) and planned to become the default.</p>
+    <p>SonarSource's MCP server is a Java program in its own container. After the idle stop, that container has to boot before it can answer.</p>
+    <p>The native engine, the default, answers the same 17 tools inside sonarless-mcp itself, with no extra container. The Java container stays one setting away (<code>SONARLESS_MCP_ENGINE=java</code>).</p>
     <ul class="facts">
       <li><b>5.5 s</b><span>first call with the Java container</span></li>
       <li><b>0.035 s</b><span>first call with the native engine</span></li>

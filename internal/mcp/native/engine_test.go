@@ -9,10 +9,13 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/BrainerVirus/sonarless-mcp/internal/config"
 )
 
 // fakeSonar answers each Web API path with a canned body and records the
@@ -144,6 +147,28 @@ func TestToolsListIsTheUpstreamFixtureVerbatim(t *testing.T) {
 		if !names[n] {
 			t.Errorf("handler %s is not in tools.json", n)
 		}
+	}
+}
+
+// The default engine is native only for the toolsets config.NativeToolsets
+// lists, so that list must be exactly the toolsets this engine serves.
+func TestConfigNativeToolsetsMatchTheEngine(t *testing.T) {
+	served := map[string]bool{}
+	for _, ts := range toolsets {
+		served[ts] = true
+	}
+	var got []string
+	for ts := range served {
+		got = append(got, ts)
+	}
+	sort.Strings(got)
+	want := slices.Clone(config.NativeToolsets)
+	sort.Strings(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("the engine serves %v; config.NativeToolsets is %v", got, want)
+	}
+	if un := Unsupported(strings.Join(config.NativeToolsets, ",")); len(un) != 0 {
+		t.Errorf("Unsupported(NativeToolsets) = %v", un)
 	}
 }
 

@@ -2,8 +2,10 @@
 
 sonarless-mcp registers one `sonarqube` MCP server in Claude Code, Grok Build
 (formerly Cursor: its desktop app and its `grok` terminal UI), opencode, VS
-Code and Codex. Every client shares one SonarQube server and one
-SonarQube MCP container on the machine.
+Code and Codex. Every client shares one SonarQube server on the machine,
+and sonarless-mcp answers the SonarQube MCP tools itself (the
+[native engine](configuration.md#mcp-engine)); with
+`SONARLESS_MCP_ENGINE=java` they share one SonarQube MCP container instead.
 
 ## Setup
 
@@ -40,13 +42,18 @@ images (a few GB); `sonarless-mcp start` gets that out of the way.
 ## How clients connect
 
 ```text
-Claude Code ─┐  direct HTTP        ┌───────────────────────┐   ┌──────────────────────────┐   ┌──────────────┐
-Cursor ──────┼────────────────────▶│ sonarless-mcp gateway │──▶│ sonarless-mcp container  ├──▶│ SonarQube    │
-opencode ────┤                     │ (one per machine,     │   │ (SonarQube MCP, HTTP,    │   │ (one server) │
-Codex ───────┤                     │  127.0.0.1:9233)      │   │  127.0.0.1:9235)         │   └──────────────┘
-VS Code ─────┘                     └───────────────────────┘   │                          │
-(--stdio or unmet needs: sonarless-mcp mcp, one per session) ─▶└──────────────────────────┘
+Claude Code ─┐  direct HTTP        ┌───────────────────────┐  Web API   ┌──────────────┐
+Cursor ──────┼────────────────────▶│ sonarless-mcp gateway ├───────────▶│ SonarQube    │
+opencode ────┤                     │ (one per machine,     │            │ (one server) │
+Codex ───────┤                     │  127.0.0.1:9233)      │            └──────────────┘
+VS Code ─────┘                     └───────────────────────┘                   ▲
+(--stdio or unmet needs: sonarless-mcp mcp, one per session) ──────────────────┘
 ```
+
+The gateway and the bridge answer the SonarQube tools from SonarQube's Web
+API. With `SONARLESS_MCP_ENGINE=java` they relay each call to the shared
+sonarqube-mcp container (`127.0.0.1:9235`, `SONARLESS_MCP_PORT`) instead,
+which queries SonarQube.
 
 - **The gateway** (`sonarless-mcp serve`) is one Streamable HTTP endpoint,
   `http://127.0.0.1:9233/sonarless-mcp` (`SONARLESS_GATEWAY_PORT`), for every
@@ -61,7 +68,8 @@ VS Code ─────┘                     └──────────
   client session over stdin/stdout. Setup uses it for a client whose
   requirements for the gateway (below) are not met, and everywhere with
   `--stdio`.
-- Both start (or resume) the containers on the first request, so nothing needs
+- Both start (or resume) the SonarQube container (with `java`, the MCP
+  container too) on the first request, so nothing needs
   to run when a client connects. If Docker itself is down, the agent sees
   `sonarless_status` and a "not available" note instead of the SonarQube tools.
 - Tokens are kept valid (regenerated under a lock, so clients never revoke each

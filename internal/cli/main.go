@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/BrainerVirus/sonarless-mcp/internal/clients"
@@ -66,7 +68,18 @@ func loadForRepair(dir string, withProject bool) (e *env, problems []error, err 
 		return nil, nil, err
 	}
 	for _, w := range warnings {
-		fmt.Fprintln(os.Stderr, "warning:", w)
+		warn(w)
+	}
+	if !withProject {
+		// A machine-wide command never applies a project file, but a port
+		// set there must not go unnoticed: say where it belongs.
+		wd, _ := os.Getwd()
+		if root := project.FindRoot(wd); root != "" {
+			mw, _ := config.ProjectMachineWide(root)
+			for _, m := range mw {
+				warn(m.Warning())
+			}
+		}
 	}
 	e.cfg = cfg
 	e.server = &sonar.Server{Cfg: cfg, Log: os.Stderr}
@@ -83,6 +96,22 @@ func loadForRepair(dir string, withProject bool) (e *env, problems []error, err 
 	}
 	return e, problems, nil
 }
+
+// warnOut takes the config warnings (tests swap it); warned holds those
+// already printed, so a command that loads the config more than once (the
+// gateway per request) says each one once.
+var (
+	warnOut io.Writer = os.Stderr
+	warned  sync.Map
+)
+
+func warn(w string) {
+	if _, dup := warned.LoadOrStore(w, true); !dup {
+		fmt.Fprintln(warnOut, "warning:", w)
+	}
+}
+
+func resetWarnings() { warned.Clear() }
 
 func dirArg(args []string) string {
 	if len(args) > 0 {
@@ -272,8 +301,8 @@ Change one with ` + "`sonarless-mcp config set <KEY> <VALUE>`" + ` and remove it
 		Short: "MCP stdio server for AI clients (shares one SonarQube MCP for all of them)",
 		Long: `Speak MCP on stdin/stdout, proxying to the shared SonarQube MCP server.
 
-Starts the shared SonarQube server and MCP container on demand (resuming the
-existing ones), keeps the token valid, and defaults every tool's projectKey to
+Starts the shared SonarQube server on demand (and, with the java engine, the
+MCP container), resuming the existing ones, keeps the token valid, and defaults every tool's projectKey to
 the workspace's project. Clients that speak Streamable HTTP can skip this
 process and connect to the gateway ("sonarless-mcp serve") instead; setup
 picks per client. See "sonarless-mcp mcp-config <client>" for both snippets.`,

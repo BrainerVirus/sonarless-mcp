@@ -108,8 +108,8 @@ func upgradeCommand() *cobra.Command {
 		Aliases: []string{"update"},
 		Short:   "Upgrade sonarless-mcp to the latest release and refresh the MCP image",
 		Long: `Upgrade sonarless-mcp to the latest release, or to the release named by --version,
-then pull the latest SonarQube MCP image (the shared container picks it up the
-next time it starts from stopped).
+then, with the java engine, pull the latest SonarQube MCP image (the shared
+container picks it up the next time it starts from stopped).
 
 The release's checksums file must carry a Sigstore (cosign keyless) signature
 made by this repository's release workflow on GitHub Actions, and the archive
@@ -117,7 +117,8 @@ must match its SHA-256 in that file. The new binary must then run
 ` + "`sonarless-mcp version`" + `; only then is the running binary replaced, atomically.
 Any failed check refuses the upgrade and changes nothing; the next start runs
 the new binary. A binary built from source (` + "`go install`" + `, ` + "`go build`" + `)
-carries no signature verifier; upgrade prints the ` + "`go install`" + ` command instead.
+carries no signature verifier; upgrade prints the ` + "`go install`" + ` command instead
+and exits 1.
 
 Releases published before signing existed (v0.8.1 and older) carry no
 signature. To go back to one of them, name it and pass --allow-unsigned: it is
@@ -207,14 +208,15 @@ func runCheck(ctx context.Context, u *update.Upgrader, out io.Writer, tag string
 }
 
 func runUpgrade(ctx context.Context, u *update.Upgrader, out, errOut io.Writer, tag string, allowUnsigned bool) (*update.Result, error) {
+	if !canVerify(u) && !allowUnsigned {
+		// The command alone goes to stdout, for a script to run; the refusal
+		// is the error (stderr, exit 1), so nobody mistakes it for an upgrade.
+		fmt.Fprintln(out, goInstallCommand(tag))
+		return nil, fmt.Errorf("%w, so it cannot install a signed release: "+
+			"reinstall it with the installer (docs/install.md), or build it from source with the `go install` command above", update.ErrNoVerifier)
+	}
 	if !update.IsRelease(u.Current) && tag == "" {
 		fmt.Fprintln(out, "development build; not self-updating (install a release, or name one with --version)")
-		return nil, nil
-	}
-	if !canVerify(u) && !allowUnsigned {
-		fmt.Fprintln(errOut, "this sonarless-mcp was built without the release signature verifier and cannot install a signed release; "+
-			"reinstall it with the installer (docs/install.md), or build it from source with:")
-		fmt.Fprintln(out, goInstallCommand(tag))
 		return nil, nil
 	}
 	res, err := u.Upgrade(ctx, tag, allowUnsigned)

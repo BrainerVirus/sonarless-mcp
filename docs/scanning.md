@@ -143,7 +143,8 @@ sonarless-mcp status          # containers, gateway, bridges, scans, idle stop
 sonarless-mcp status --json
 ```
 
-`status` lists the server, local MCP and remote MCP containers (state, image,
+`status` shows the MCP engine and lists the server container, plus with the
+`java` engine the local and remote MCP containers (state, image,
 memory in use), the gateway (pid, port, uptime, and each workspace session with
 its last request), the stdio bridges (`sonarless-mcp mcp`) still running, the
 scans in progress, CLI or agent-started (`waiting` for the server, or

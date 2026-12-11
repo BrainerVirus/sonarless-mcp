@@ -301,7 +301,9 @@ func collectDoctor(ctx context.Context, d *doctorEnv) doctorReport {
 		func(ctx context.Context) []doctorCheck { return []doctorCheck{checkEngine(ctx, d, dockerOK)} },
 		func(context.Context) []doctorCheck { return []doctorCheck{checkSkill(d)} },
 		func(context.Context) []doctorCheck { return checkClients(d) },
-		func(context.Context) []doctorCheck { return []doctorCheck{checkProject(d)} },
+		func(context.Context) []doctorCheck {
+			return append([]doctorCheck{checkProject(d)}, checkProjectConfig(d)...)
+		},
 	}
 	results := make([][]doctorCheck, len(groups))
 	var wg sync.WaitGroup
@@ -813,17 +815,21 @@ func checkRemotes(ctx context.Context, d *doctorEnv) []doctorCheck {
 func checkEngine(ctx context.Context, d *doctorEnv, dockerOK bool) doctorCheck {
 	cfg := d.e.cfg
 	if cfg.Native() {
-		return pass("engine", "native (experimental): sonarless-mcp answers the SonarQube tools, no MCP container")
+		return pass("engine", "native: sonarless-mcp answers the SonarQube tools, no MCP container")
+	}
+	java := "java (the sonarqube-mcp container)"
+	if why := cfg.EngineReason(); why != "" {
+		java = "java (" + why + "; the sonarqube-mcp container)"
 	}
 	if !dockerOK {
-		return pass("engine", "java (the sonarqube-mcp container)")
+		return pass("engine", java)
 	}
 	cds := mcp.ArchiveStatus(ctx, cfg)
 	if cds.State == mcp.CDSFailed {
 		return problem("engine", checkWarn, "java; the MCP class-data archive failed: "+cds.Detail+" (the MCP server starts slower)",
 			"sonarless-mcp appcds rebuild")
 	}
-	return pass("engine", "java (the sonarqube-mcp container); class-data archive "+cdsLine(&cds))
+	return pass("engine", java+"; class-data archive "+cdsLine(&cds))
 }
 
 func checkSkill(d *doctorEnv) doctorCheck {
@@ -998,6 +1004,28 @@ func checkClients(d *doctorEnv) []doctorCheck {
 		out = append(out, pass(id, fmt.Sprintf("%s: registered (%s) in %s", c.Label, how, c.Where(d.ce))))
 	}
 	return out
+}
+
+// checkProjectConfig warns about machine-wide settings (ports above all) in
+// the project's .sonarless.env, which every command ignores; nothing when
+// there are none.
+func checkProjectConfig(d *doctorEnv) []doctorCheck {
+	if d.project == nil {
+		return nil
+	}
+	mw, err := config.ProjectMachineWide(d.project.Root)
+	if err != nil {
+		return []doctorCheck{problem("config.project", checkWarn, err.Error(), "")}
+	}
+	if len(mw) == 0 {
+		return nil
+	}
+	var summary, fix []string
+	for _, m := range mw {
+		summary = append(summary, m.Warning())
+		fix = append(fix, "remove "+m.Name+" from "+m.File+", then "+m.SetCommand())
+	}
+	return []doctorCheck{problem("config.project", checkWarn, strings.Join(summary, "; "), strings.Join(fix, "; "))}
 }
 
 func checkProject(d *doctorEnv) doctorCheck {

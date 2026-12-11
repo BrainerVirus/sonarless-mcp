@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -59,7 +60,7 @@ func TestLayering(t *testing.T) {
 		t.Errorf("names: %s %s %s", c.ServerContainer(), c.MCPContainer(), c.Network())
 	}
 	joined := strings.Join(warnings, "\n")
-	if !strings.Contains(joined, "unknown key DOCKER_SONAR_SERVER") || !strings.Contains(joined, "SONARLESS_SERVER_PORT is machine-wide") {
+	if !strings.Contains(joined, "unknown key DOCKER_SONAR_SERVER") || !strings.Contains(joined, "SONARLESS_SERVER_PORT=1111 is ignored: ports are machine-wide") {
 		t.Errorf("warnings = %v", warnings)
 	}
 }
@@ -193,6 +194,54 @@ func TestBadPortIsAnErrorNeverTheDefault(t *testing.T) {
 	})
 }
 
+// A valid port in a project's .sonarless.env is ignored (one server serves
+// every project); the warning names the file and the setting and says how to
+// set it machine-wide.
+func TestProjectMachineWide(t *testing.T) {
+	root := setup(t, "", "SONARLESS_PROJECT_KEY=acme\n"+MCPPort+"=9400\n"+ServerPort+"=9300\n"+GatewayPort+"=nope\n"+WebHeap+"=1g\n")
+	pf := filepath.Join(root, ".sonarless.env")
+
+	got, err := ProjectMachineWide(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, m := range got {
+		names = append(names, m.Name)
+		if m.File != pf {
+			t.Errorf("%s: File = %q, want %q", m.Name, m.File, pf)
+		}
+	}
+	if want := []string{GatewayPort, MCPPort, ServerPort, WebHeap}; !slices.Equal(names, want) {
+		t.Fatalf("names = %v, want %v", names, want)
+	}
+	if !got[1].Port() || !got[1].ValidPort() || got[0].ValidPort() || got[3].Port() {
+		t.Errorf("port flags wrong: %+v", got)
+	}
+	w := got[2].Warning()
+	for _, want := range []string{pf, ServerPort + "=9300", "ignored", "ports are machine-wide", "sonarless-mcp config set " + ServerPort + " 9300"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("warning %q lacks %q", w, want)
+		}
+	}
+
+	if _, _, err := Load(root); err == nil {
+		t.Fatal("an invalid port in the project file must still stop the load")
+	}
+	_, warnings, problems, err := LoadForRepair(root)
+	if err != nil || len(problems) != 1 {
+		t.Fatalf("problems %v, err %v", problems, err)
+	}
+	if joined := strings.Join(warnings, "\n"); !strings.Contains(joined, "config set "+MCPPort+" 9400") || !strings.Contains(joined, "config set "+ServerPort+" 9300") {
+		t.Errorf("warnings = %q", warnings)
+	}
+
+	none, err := ProjectMachineWide(t.TempDir())
+	if err != nil || len(none) != 0 {
+		t.Errorf("no project file: %v, %v", none, err)
+	}
+}
+
 func TestEnvFileQuirks(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "config.env")
 	_ = os.WriteFile(f, []byte("\ufeffSONARLESS_ADMIN_USER=bob\r\nSONARLESS_ADMIN_PASS=\"s3c#ret\" # local only\nSONARLESS_INSTANCE='x y' \nSONARLESS_SOURCES=src # main code\n"), 0o644)
@@ -281,16 +330,54 @@ func TestToolsetsHelpOmitsTheList(t *testing.T) {
 func TestMCPEngine(t *testing.T) {
 	setup(t, "", "")
 	c, _, err := Load("")
-	if err != nil || c.Get(MCPEngine) != EngineJava || c.Native() {
-		t.Fatalf("default engine = %q native=%v (%v), want java", c.Get(MCPEngine), c.Native(), err)
+	if err != nil || c.Get(MCPEngine) != EngineNative || c.Engine() != EngineNative || !c.Native() || c.EngineReason() != "" {
+		t.Fatalf("default engine = %q effective %q native=%v (%v), want native", c.Get(MCPEngine), c.Engine(), c.Native(), err)
 	}
-	t.Setenv(MCPEngine, "native")
-	if c, _, err = Load(""); err != nil || !c.Native() {
-		t.Errorf("native not selected: %v", err)
+	t.Setenv(MCPEngine, "java")
+	if c, _, err = Load(""); err != nil || c.Native() || c.Engine() != EngineJava {
+		t.Errorf("java not selected: %v", err)
 	}
 	t.Setenv(MCPEngine, "graal")
-	if c, warnings, err := Load(""); err != nil || c.Native() || !strings.Contains(strings.Join(warnings, "\n"), "is not java or native") {
+	if c, warnings, err := Load(""); err != nil || !c.Native() || !strings.Contains(strings.Join(warnings, "\n"), "is not java or native; using the default native") {
 		t.Errorf("unknown engine accepted: %v %q", err, warnings)
+	}
+}
+
+// The default engine is native only while it can serve every toolset asked
+// for; a toolset with no native tools (or `default`, which brings back
+// dependency-risks) keeps the java container. A chosen engine is kept.
+func TestDefaultEngineFallsBackToJavaForToolsetsNativeLacks(t *testing.T) {
+	for _, tc := range []struct {
+		engine, toolsets, want, reason string
+	}{
+		{"", "", EngineJava, "dependency-risks"},
+		{"", "default", EngineJava, "dependency-risks"},
+		{"", "issues,sources", EngineJava, "sources"},
+		{"", "issues, rules", EngineNative, ""},
+		{"", DefaultMCPToolsets, EngineNative, ""},
+		{EngineNative, "issues,sources", EngineNative, ""},
+		{EngineJava, "issues", EngineJava, ""},
+	} {
+		setup(t, "", "")
+		t.Setenv(MCPEngine, tc.engine)
+		if tc.toolsets != "" {
+			t.Setenv(MCPToolsets, tc.toolsets)
+		} else {
+			// empty in config.env hands the choice to the MCP server
+			if err := os.WriteFile(filepath.Join(os.Getenv("SONARLESS_HOME"), "config.env"), []byte(MCPToolsets+"=\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c, _, err := Load("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.Engine(); got != tc.want || c.Native() != (tc.want == EngineNative) {
+			t.Errorf("engine %q toolsets %q: engine %s native=%v, want %s", tc.engine, tc.toolsets, got, c.Native(), tc.want)
+		}
+		if r := c.EngineReason(); (tc.reason == "") != (r == "") || !strings.Contains(r, tc.reason) {
+			t.Errorf("engine %q toolsets %q: reason %q, want one naming %q", tc.engine, tc.toolsets, r, tc.reason)
+		}
 	}
 }
 

@@ -37,6 +37,7 @@ prints each as `PASS`, `WARN` or `FAIL` with the exact command that fixes it:
 | `skill` | stale or missing agent skill copies |
 | `client.<id>` | each detected AI client is registered and runs this binary |
 | `project` | the project detected in the current directory |
+| `config.project` | only when the project's `.sonarless.env` sets a machine-wide setting such as a port: a warning, since it is ignored there |
 | `config.<SETTING>` | only when a port setting is invalid: then it is the only check doctor runs ([configuration](configuration.md)) |
 
 It reaches only localhost and your remotes. `--json` prints
@@ -129,7 +130,7 @@ link to report it privately ([SECURITY.md](../SECURITY.md)).
   set `SONARLESS_PROJECT_KEY` in the project's `.sonarless.env` to override it.
 - **No coverage in build-based scans.** Pass `--tests` or set
   `SONARLESS_SCAN_TESTS=true`.
-- **The MCP server starts slower than usual.** `sonarless-mcp appcds` shows its
+- **The MCP server starts slower than usual** (`java` engine). `sonarless-mcp appcds` shows its
   class-data archive: `failed` says why (and when it is tried again),
   `sonarless-mcp appcds rebuild` builds it again now
   ([Configuration](configuration.md#mcp-class-data-archive-appcds)).
@@ -144,7 +145,7 @@ link to report it privately ([SECURITY.md](../SECURITY.md)).
   keeps working.
 - **Token rejected.** `sonarless-mcp remote update <name> --token`. Use a User
   token (`squ_…`), not an analysis token.
-- **"the … MCP bridge dropped the connection".** The MCP container in front
+- **"the … MCP bridge dropped the connection".** With the `java` engine, the MCP container in front
   of the server crashed or restarted mid-call. The bridge restarts it and
   sends a read-only call (searches, measures, gate status) once more; a call
   that changes data (an issue or hotspot status) is not sent again, because

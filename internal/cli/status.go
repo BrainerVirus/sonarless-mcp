@@ -24,9 +24,11 @@ import (
 type statusReport struct {
 	// Engine answers the SonarQube MCP tools: java (the MCP container) or
 	// native (sonarless-mcp itself, no MCP container).
-	Engine     string            `json:"engine"`
-	Docker     string            `json:"docker,omitempty"` // why containers are missing: docker unavailable
-	Containers []containerStatus `json:"containers"`
+	Engine string `json:"engine"`
+	// EngineReason says why the default engine is java ("" otherwise).
+	EngineReason string            `json:"engine_reason,omitempty"`
+	Docker       string            `json:"docker,omitempty"` // why containers are missing: docker unavailable
+	Containers   []containerStatus `json:"containers"`
 	// AppCDS is the local MCP server's class-data archive (absent without docker).
 	AppCDS *mcp.CDSStatus `json:"appcds,omitempty"`
 	// ServerAOT is the SonarQube server's JDK AOT caches (absent without docker).
@@ -84,11 +86,12 @@ func statusCommand() *cobra.Command {
 // says why; the gateway, bridges and scans are still reported.
 func collectStatus(ctx context.Context, e *env, dockerErr error) statusReport {
 	r := statusReport{
-		Engine:     e.cfg.Get(config.MCPEngine),
-		Containers: []containerStatus{},
-		Gateway:    mcp.GatewayStatus(ctx, e.cfg),
-		Shims:      []idle.Proc{},
-		Scans:      []idle.Proc{},
+		Engine:       e.cfg.Engine(),
+		EngineReason: e.cfg.EngineReason(),
+		Containers:   []containerStatus{},
+		Gateway:      mcp.GatewayStatus(ctx, e.cfg),
+		Shims:        []idle.Proc{},
+		Scans:        []idle.Proc{},
 	}
 	for _, p := range idle.Running(e.cfg, idle.KindShim, idle.KindScan) { // one process query for both
 		if p.Kind == idle.KindShim {
@@ -161,7 +164,11 @@ func printStatus(w io.Writer, r statusReport) {
 	if r.Engine == config.EngineNative {
 		fmt.Fprintln(w, "engine  native: sonarless-mcp answers the SonarQube MCP tools (no MCP container)")
 	} else {
-		fmt.Fprintln(w, "engine  java: the SonarQube MCP container answers the tools")
+		line := "engine  java: the SonarQube MCP container answers the tools"
+		if r.EngineReason != "" {
+			line += " (" + r.EngineReason + ")"
+		}
+		fmt.Fprintln(w, line)
 	}
 	for _, c := range r.Containers {
 		state := c.State
