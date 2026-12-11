@@ -111,6 +111,16 @@ var (
 	}
 )
 
+// notSecret are values after "token:", "password=" and the like that are
+// prose or settings, never a credential: HTTP verbs, auth schemes, empty
+// markers. Any other value is replaced, even a plain word.
+var notSecret = map[string]bool{
+	"get": true, "post": true, "put": true, "patch": true, "delete": true, "head": true, "options": true,
+	"bearer": true, "basic": true,
+	"true": true, "false": true, "null": true, "nil": true, "none": true, "empty": true, "unset": true,
+	"missing": true, "invalid": true, "expired": true, "required": true,
+}
+
 // githubPath keeps a path on a public host, unless it names a GitHub
 // repository other than sonarless-mcp's (a company's organization).
 func githubPath(host, path, lead string) string {
@@ -168,8 +178,8 @@ func (s *scrubber) Scrub(text string) string {
 	text = bearer.ReplaceAllString(text, "$1 <token>")
 	text = secretAssign.ReplaceAllStringFunc(text, func(m string) string {
 		sub := secretAssign.FindStringSubmatch(m)
-		if strings.HasPrefix(sub[3], "<") || strings.HasPrefix(sub[3], "$") { // a placeholder or a variable reference
-			return m
+		if strings.HasPrefix(sub[3], "<") || strings.HasPrefix(sub[3], "$") || notSecret[strings.ToLower(sub[3])] {
+			return m // a placeholder, a variable reference or a plain word ("the token: GET api/…")
 		}
 		return sub[1] + sub[2] + "<secret>"
 	})
