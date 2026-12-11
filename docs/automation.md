@@ -11,7 +11,8 @@ The pieces:
 
 | Piece | What it does |
 |---|---|
-| `.github/dependabot.yml` | weekly Go module, npm and GitHub Actions updates: one grouped PR per ecosystem for minor and patch updates, one PR per major |
+| `.github/dependabot.yml` | weekly Go module, npm and GitHub Actions updates, each at least a week old (cooldown; security updates skip it): one grouped PR per ecosystem for minor and patch updates, one PR per major |
+| `.github/workflows/workflows.yml` | when `.github/` changes: actionlint, and zizmor's security audit with `.github/zizmor.yml` (every action pinned to a commit) |
 | `.github/workflows/dependabot-automerge.yml` | turns on auto-merge (squash) for Dependabot's minor and patch PRs; labels the rest `needs-review` |
 | `.github/workflows/upstream.yml` + `scripts/upstream/` | daily: checks SonarQube, the scanner image, Go, the SonarQube MCP server, GoReleaser and cosign; smoke-tests the result live; compares the latest MCP image's tools with the native engine's; opens the `deps/upstream` PR or issues |
 | `.github/workflows/ci-failure-issue.yml` | when `ci` fails on a `dependabot/*` or `deps/upstream` branch, opens one issue for that branch; closes it when CI passes there again |

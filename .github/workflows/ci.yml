@@ -8,10 +8,18 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels its older run. Called from release.yml (a push to
+# main) the group is per commit and nothing is cancelled; release.yml's own
+# group ("release") is a different one, so the two never wait on each other.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Conventional Commits drive the version bump and release notes.
   commits:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,9 +55,11 @@ jobs:
 
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,22 +77,26 @@ jobs:
         run: go test -race ./...
       - run: go build ./cmd/sonarless-mcp
 
-  # Builds a snapshot release and installs it with the real install scripts,
-  # so install.sh and install.ps1 are exercised on every OS they target.
-  installers:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  # Builds a snapshot release once, for every OS/CPU, the way release.yml
+  # builds the real one (on Linux, CGO off, so each archive is the same
+  # whichever runner builds it); the installers jobs below install it.
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # The Go cache stays: this job publishes nothing (--skip=publish), and the
-      # release job, which does, restores no cache.
+      # release job, which does, restores no cache. .goreleaser.yaml in the key
+      # gives this job its own cache: with the test job's key it would restore
+      # a cache without the cross-compiled packages and never save one.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod # zizmor: ignore[cache-poisoning]
+          cache-dependency-path: |
+            go.sum
+            .goreleaser.yaml
       # The verifier helpers the release build embeds, as release.yml builds them.
       - name: Build the upgrade verifier helpers
         run: go run ./scripts/verifierblobs
@@ -91,6 +105,34 @@ jobs:
           version: v2.20.6 # the same GoReleaser as release.yml
           # No cosign here: signing runs only in release.yml, with its OIDC identity.
           args: release --snapshot --clean --skip=publish,sign
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snapshot
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  # Installs the snapshot with the real install scripts, so install.sh and
+  # install.ps1 are exercised on every OS they target.
+  installers:
+    needs: snapshot
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: snapshot
+          path: dist
       # The single entry point (`install`) is valid sh and PowerShell; run it
       # the way users do, against the snapshot built above.
       - name: install (sh, piped like curl | sh)
