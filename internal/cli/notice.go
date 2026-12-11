@@ -37,7 +37,11 @@ var (
 	stderrIsTTY  = func() bool { return term.IsTerminal(int(os.Stderr.Fd())) }
 	noticeHTTP   = &http.Client{}
 	noticeAPIURL = "" // update.DefaultAPIURL
+	noticeWebURL = "" // update.DefaultWebURL, the rate-limit fallback
 	noticeNow    = time.Now
+	// releaseToken gives the GitHub token every release check and upgrade
+	// sends to the REST API ($GH_TOKEN, $GITHUB_TOKEN or gh's login).
+	releaseToken = update.DefaultToken
 	// spawnRefresh starts the detached `upgrade --refresh` that finishes a
 	// release check the command did not wait for.
 	spawnRefresh = func(cfg *config.Config) error {
@@ -104,7 +108,7 @@ func startNotice(cmd *cobra.Command, w io.Writer) *updateNotice {
 		w: w, now: noticeNow(),
 	}
 	if s := update.ReadState(n.statePath); s.CheckDue(n.now) {
-		client := &update.Client{HTTP: noticeHTTP, APIURL: noticeAPIURL, UserAgent: "sonarless-mcp/" + version}
+		client := releaseClient(noticeHTTP)
 		ctx, cancel := context.WithTimeout(context.Background(), noticeTimeout)
 		n.done, n.cancel = make(chan struct{}), cancel
 		go func() {
@@ -113,6 +117,13 @@ func startNotice(cmd *cobra.Command, w io.Writer) *updateNotice {
 		}()
 	}
 	return n
+}
+
+// releaseClient is the release check every command shares (the notice, its
+// handed-off refresh, doctor): with the GitHub token, and the releases page
+// fallback when the REST API is rate-limited.
+func releaseClient(hc *http.Client) *update.Client {
+	return &update.Client{HTTP: hc, APIURL: noticeAPIURL, WebURL: noticeWebURL, UserAgent: "sonarless-mcp/" + version, Token: releaseToken}
 }
 
 // handOff records the unfinished release check as the day's attempt and

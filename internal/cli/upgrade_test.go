@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,12 +57,13 @@ func newUpgradeFixture(t *testing.T, current string, releases ...*updatetest.Rel
 		t.Fatal(err)
 	}
 
-	oldVersion, oldNew, oldSkills, oldImage, oldSpawn, oldSync := version, newUpgrader, refreshSkills, refreshImage, spawnBackground, newSkillSync
+	oldVersion, oldNew, oldSkills, oldImage, oldSpawn, oldSync, oldToken := version, newUpgrader, refreshSkills, refreshImage, spawnBackground, newSkillSync, releaseToken
 	t.Cleanup(func() {
-		version, newUpgrader, refreshSkills, refreshImage, spawnBackground, newSkillSync = oldVersion, oldNew, oldSkills, oldImage, oldSpawn, oldSync
+		version, newUpgrader, refreshSkills, refreshImage, spawnBackground, newSkillSync, releaseToken = oldVersion, oldNew, oldSkills, oldImage, oldSpawn, oldSync, oldToken
 	})
 	version = current
-	updatetest.PretendHelper(t, true) // a release build
+	releaseToken = func(context.Context) string { return "" } // never the gh trap
+	updatetest.PretendHelper(t, true)                         // a release build
 	fx.verifier = s.Verifier()
 	newUpgrader = func(cfg *config.Config, log io.Writer) *update.Upgrader {
 		return &update.Upgrader{
@@ -336,6 +338,38 @@ func TestUpgradeRefresh(t *testing.T) {
 		}
 		if fx.skills+fx.images+fx.spawns != 0 || fx.stdout.Len() != 0 {
 			t.Errorf("side effects: skills %d, images %d, spawns %d, stdout %q", fx.skills, fx.images, fx.spawns, fx.stdout.String())
+		}
+	})
+
+	t.Run("given the GitHub API rate-limited, `upgrade --refresh` sends the token and caches the release from github.com", func(t *testing.T) {
+		fx := newUpgradeFixture(t, "1.0.0", &updatetest.Release{Version: "1.1.0"})
+		oldHTTP, oldAPI, oldWeb, oldNow, oldToken := noticeHTTP, noticeAPIURL, noticeWebURL, noticeNow, releaseToken
+		t.Cleanup(func() {
+			noticeHTTP, noticeAPIURL, noticeWebURL, noticeNow, releaseToken = oldHTTP, oldAPI, oldWeb, oldNow, oldToken
+		})
+		noticeHTTP, noticeAPIURL, noticeWebURL = fx.srv.Client(), fx.srv.URL, fx.srv.URL
+		noticeNow = func() time.Time { return testNow }
+		const token = "gho_FAKEtokenFORtests0000000000000000" // invented
+		releaseToken = func(context.Context) string { return token }
+		limited := updatetest.RateLimited(testNow.Add(30 * time.Minute))
+		var auth []string
+		fx.srv.Handle(func(w http.ResponseWriter, r *http.Request) bool {
+			if strings.HasPrefix(r.URL.Path, "/repos/") {
+				auth = append(auth, r.Header.Get("Authorization"))
+			} else if r.Header.Get("Authorization") != "" {
+				t.Errorf("%s carried the token", r.URL.Path)
+			}
+			return limited(w, r)
+		})
+
+		if err := fx.run("upgrade", "--refresh"); err != nil {
+			t.Fatal(err)
+		}
+		if len(auth) != 1 || auth[0] != "Bearer "+token {
+			t.Errorf("API requests' Authorization = %q", auth)
+		}
+		if s := update.ReadState(update.StatePath(fx.cacheDir)); s.LatestVersion != "1.1.0" || !s.CheckedAt.Equal(testNow) {
+			t.Errorf("state = latest %q checked %v", s.LatestVersion, s.CheckedAt)
 		}
 	})
 

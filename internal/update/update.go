@@ -75,6 +75,12 @@ type Upgrader struct {
 	Current string // the running version
 	HTTP    *http.Client
 	APIURL  string // DefaultAPIURL when empty
+	// WebURL is the GitHub web root the rate-limit fallback reads;
+	// DefaultWebURL when empty.
+	WebURL string
+	// Token returns the token for APIURL (DefaultToken in the CLI); nil asks
+	// unauthenticated.
+	Token func(ctx context.Context) string
 	// Verifier checks release signatures; nil runs the verifier helper this
 	// build embeds (Embedded, written next to the binary), and a build
 	// without one refuses every signed release.
@@ -113,7 +119,7 @@ type Result struct {
 }
 
 func (u *Upgrader) client() *Client {
-	return &Client{HTTP: u.HTTP, APIURL: u.APIURL, UserAgent: "sonarless-mcp/" + u.Current}
+	return &Client{HTTP: u.HTTP, APIURL: u.APIURL, WebURL: u.WebURL, UserAgent: "sonarless-mcp/" + u.Current, Token: u.Token}
 }
 
 func (u *Upgrader) log() io.Writer {
@@ -258,6 +264,7 @@ func (u *Upgrader) install(ctx context.Context, rel *Release, res *Result, allow
 		GOARCH:    u.GOARCH,
 		UserAgent: "sonarless-mcp/" + u.Current,
 		APIURL:    u.APIURL,
+		Token:     u.Token,
 		Sleep:     u.Sleep,
 		Notice:    func(msg string) { fmt.Fprintln(u.log(), msg) },
 	}

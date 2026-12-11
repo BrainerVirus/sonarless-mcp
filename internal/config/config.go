@@ -161,16 +161,18 @@ var Keys = []Key{
 // HomeEnv moves the config and cache dirs under one directory.
 const HomeEnv = "SONARLESS_HOME"
 
-// OtherEnv lists the SONARLESS_* variables sonarless-mcp reads that are not
-// settings: they come from the environment only, never from a config file.
+// OtherEnv lists the variables sonarless-mcp reads that are not settings:
+// they come from the environment only, never from a config file.
 var OtherEnv = []Key{
 	{Name: HomeEnv, Help: "keep the config in this dir and the cache in its cache/ subdir instead of the OS dirs (tests, a second install)"},
 	{Name: GatewayTokenEnv, Help: "the gateway token, for clients that read it from the environment (Cursor, VS Code, Codex); setup connects them directly once it is set"},
 	{Name: "SONARLESS_REMOTE_TOKEN", Help: "token for `remote add` / `remote update`, instead of the hidden prompt"},
 	{Name: "SONARLESS_GATEWAY_SUPERVISED", Help: "set by the login service: on a self-update the gateway exits and the service restarts it (internal)"},
+	{Name: "GH_TOKEN", Help: "GitHub token for release checks and `upgrade` (5,000 API requests an hour instead of 60 per IP); without it, GITHUB_TOKEN, then the gh CLI's login"},
+	{Name: "GITHUB_TOKEN", Help: "GitHub token used when GH_TOKEN is unset"},
 }
 
-// EnvHelp describes every SONARLESS_* variable sonarless-mcp reads, for the
+// EnvHelp describes every variable sonarless-mcp reads, for the
 // root command's help.
 func EnvHelp() string {
 	var b strings.Builder

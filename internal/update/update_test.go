@@ -65,6 +65,7 @@ func newFixture(t *testing.T, current string, releases ...*updatetest.Release) *
 		Current:    current,
 		HTTP:       fx.srv.Client(),
 		APIURL:     fx.srv.URL,
+		WebURL:     fx.srv.URL,
 		Verifier:   s.Verifier(),
 		Executable: func() (string, error) { return fx.exe, nil },
 		GOOS:       "linux",

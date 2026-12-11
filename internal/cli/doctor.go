@@ -107,8 +107,7 @@ var newDoctorEnv = func(e *env, checkLatest bool) *doctorEnv {
 		project: e.project, now: time.Now(), listening: portListening}
 	if checkLatest {
 		d.latest = func(ctx context.Context) (*update.Release, error) {
-			c := &update.Client{HTTP: &http.Client{Timeout: probeTimeout}, APIURL: noticeAPIURL}
-			return c.Latest(ctx)
+			return releaseClient(&http.Client{Timeout: probeTimeout}).Latest(ctx)
 		}
 	}
 	return d

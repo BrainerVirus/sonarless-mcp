@@ -118,6 +118,7 @@ Read from the environment only:
 | `SONARLESS_MCP_TOKEN` | the gateway token, for Grok Build (Cursor), VS Code and Codex ([AI clients](clients.md#gateway-token-and-autostart)) |
 | `SONARLESS_REMOTE_TOKEN` | token for `remote add` / `remote update` instead of the prompt |
 | `SONARLESS_GATEWAY_SUPERVISED` | set by the login service; not for you to set |
+| `GH_TOKEN`, `GITHUB_TOKEN` | GitHub token for release checks and `upgrade`, so GitHub's API rate limit doesn't block them ([Upgrading](upgrading.md#github-rate-limits)) |
 
 The installer has its own variables; see [Install](install.md#installer-options).
 

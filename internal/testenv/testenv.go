@@ -122,7 +122,8 @@ func isolate(dir string) error {
 	blockRealPorts(realPorts())
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(k, "SONARLESS_") || strings.HasPrefix(k, "SL_TEST_") {
+		// GH_TOKEN and GITHUB_TOKEN: no real GitHub token reaches a test.
+		if strings.HasPrefix(k, "SONARLESS_") || strings.HasPrefix(k, "SL_TEST_") || k == "GH_TOKEN" || k == "GITHUB_TOKEN" {
 			_ = os.Unsetenv(k)
 		}
 	}

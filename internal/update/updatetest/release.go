@@ -164,7 +164,12 @@ func archive(t *testing.T, name string, bin []byte) []byte {
 // Paths: release download URLs are /download/<tag>/<name>; asset API URLs
 // are /repos/BrainerVirus/sonarless-mcp/releases/assets/<id>, which with
 // Accept: application/octet-stream redirect to /objects/<tag>/<name> (as
-// GitHub redirects to its object storage).
+// GitHub redirects to its object storage), on ObjectsURL when set.
+//
+// It also serves the github.com pages the rate-limit fallback reads (use
+// Server.URL as the web root too): /<repo>/releases/latest redirects to
+// /<repo>/releases/tag/<tag> of the latest release (to /<repo>/releases when
+// there is none), and /<repo>/releases/download/<tag>/<name> serves a file.
 type Server struct {
 	*httptest.Server
 	mu       sync.Mutex
@@ -173,6 +178,7 @@ type Server struct {
 	assets   map[string]map[string][]byte // tag → name → data
 	ids      []assetKey                   // asset id - 1 → asset
 	handle   func(w http.ResponseWriter, r *http.Request) bool
+	objects  string
 }
 
 type assetKey struct{ tag, name string }
@@ -183,7 +189,44 @@ func DownloadPath(tag, name string) string { return "/download/" + tag + "/" + n
 // ObjectPath is where the asset API URL of name redirects.
 func ObjectPath(tag, name string) string { return "/objects/" + tag + "/" + name }
 
-const releasesAPI = "/repos/" + update.Repo + "/releases/"
+// WebDownloadPath is the path of name on the github.com releases page, which
+// the rate-limit fallback downloads from.
+func WebDownloadPath(tag, name string) string { return releasesWeb + "download/" + tag + "/" + name }
+
+// LatestPagePath is the github.com page that redirects to the latest release.
+const LatestPagePath = "/" + update.Repo + "/releases/latest"
+
+const (
+	releasesAPI = "/repos/" + update.Repo + "/releases/"
+	releasesWeb = "/" + update.Repo + "/releases/"
+)
+
+// SetObjectsURL makes the asset API URLs redirect to another server (root
+// URL u), as GitHub's redirect to its object storage leaves api.github.com.
+func (s *Server) SetObjectsURL(u string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.objects = u
+}
+
+// RateLimited is a Handle hook that answers every REST API request as GitHub
+// does once the unauthenticated budget is spent: HTTP 403 with
+// X-RateLimit-Remaining 0 and the reset time.
+func RateLimited(reset time.Time) func(w http.ResponseWriter, r *http.Request) bool {
+	return func(w http.ResponseWriter, r *http.Request) bool {
+		if !strings.HasPrefix(r.URL.Path, "/repos/") {
+			return false
+		}
+		w.Header().Set("X-RateLimit-Limit", "60")
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(reset.Unix(), 10))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"API rate limit exceeded for 192.0.2.1. (But here's the good news: ` +
+			`Authenticated requests get a higher rate limit.)","documentation_url":"https://docs.github.com/rest"}`))
+		return true
+	}
+}
 
 // Handle installs h to see every request first; it answers the request by
 // returning true (fault injection), or leaves it to the fake by returning
@@ -221,7 +264,7 @@ func (s *Server) Requests() []string {
 func (s *Server) Downloads() []string {
 	var out []string
 	for _, p := range s.Requests() {
-		if strings.HasPrefix(p, "/download/") || strings.HasPrefix(p, "/objects/") {
+		if strings.HasPrefix(p, "/download/") || strings.HasPrefix(p, "/objects/") || strings.HasPrefix(p, releasesWeb+"download/") {
 			out = append(out, p)
 		}
 	}
@@ -231,19 +274,17 @@ func (s *Server) Downloads() []string {
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.requests = append(s.requests, r.URL.Path)
-	h := s.handle
+	h, objects := s.handle, s.objects
 	s.mu.Unlock()
+	if objects == "" {
+		objects = s.URL
+	}
 	if h != nil && h(w, r) {
 		return
 	}
 	switch {
 	case r.URL.Path == releasesAPI+"latest":
-		var latest *Release
-		for _, rel := range s.releases {
-			if !rel.Prerelease {
-				latest = rel
-			}
-		}
+		latest := s.latest()
 		if latest == nil {
 			http.NotFound(w, r)
 			return
@@ -270,9 +311,26 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "name": a.name})
 			return
 		}
-		http.Redirect(w, r, s.URL+ObjectPath(a.tag, a.name), http.StatusFound)
-	case strings.HasPrefix(r.URL.Path, "/download/"), strings.HasPrefix(r.URL.Path, "/objects/"):
-		_, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+		http.Redirect(w, r, objects+ObjectPath(a.tag, a.name), http.StatusFound)
+	case r.URL.Path == LatestPagePath:
+		if latest := s.latest(); latest != nil {
+			http.Redirect(w, r, s.URL+releasesWeb+"tag/"+latest.Tag(), http.StatusFound)
+		} else {
+			http.Redirect(w, r, s.URL+"/"+update.Repo+"/releases", http.StatusFound)
+		}
+	case strings.HasPrefix(r.URL.Path, releasesWeb+"tag/"):
+		if _, ok := s.assets[strings.TrimPrefix(r.URL.Path, releasesWeb+"tag/")]; !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<html>release page</html>"))
+	case strings.HasPrefix(r.URL.Path, "/download/"), strings.HasPrefix(r.URL.Path, "/objects/"),
+		strings.HasPrefix(r.URL.Path, releasesWeb+"download/"):
+		rest := strings.TrimPrefix(r.URL.Path, releasesWeb+"download/")
+		if rest == r.URL.Path {
+			_, rest, _ = strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+		}
 		tag, name, _ := strings.Cut(rest, "/")
 		data, ok := s.assets[tag][name]
 		if !ok {
@@ -283,6 +341,17 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// latest is the last release that is not a prerelease, or nil.
+func (s *Server) latest() *Release {
+	var latest *Release
+	for _, rel := range s.releases {
+		if !rel.Prerelease {
+			latest = rel
+		}
+	}
+	return latest
 }
 
 func (s *Server) writeRelease(w http.ResponseWriter, rel *Release) {
