@@ -7,6 +7,7 @@
 <meta name="description" content="An illustrated tour of sonarless-mcp: one local SonarQube server and one gateway shared by every AI agent on your machine.">
 <meta name="theme-color" content="#EAF3F4">
 <link rel="icon" href="data:,">
+<script>document.documentElement.classList.add("js")</script>
 <link rel="preload" href="assets/recursive-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   /* Recursive (SIL OFL 1.1), self-hosted: Google Fonts' latin subset with
@@ -67,9 +68,21 @@
     background: rgba(234,243,244,.92); backdrop-filter: blur(6px);
     border-bottom: 1px solid var(--paper-deep);
   }
+  /* the strip scrolls sideways on a phone; the script keeps the current stop
+     centred and fades whichever edge has more stops behind it */
+  nav.route .track {
+    position: relative; max-width: 1180px; margin: 0 auto;
+    overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    scroll-padding-inline: 56px;
+    --fl: 0px; --fr: 0px;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent);
+  }
+  nav.route .track::-webkit-scrollbar { display: none; }
   nav.route ol {
-    list-style: none; margin: 0 auto; padding: 12px 28px; max-width: 1180px;
-    display: flex; gap: 6px; overflow-x: auto; align-items: center;
+    position: relative; z-index: 1; list-style: none; margin: 0; padding: 12px 28px;
+    width: max-content; min-width: 100%;
+    display: flex; gap: 6px; align-items: center;
   }
   nav.route li { display: flex; align-items: center; gap: 6px; flex: none; }
   nav.route li + li::before {
@@ -79,13 +92,25 @@
     display: inline-flex; align-items: center; gap: 8px;
     color: var(--ink); text-decoration: none; padding: 6px 12px; border-radius: 999px;
     font-variation-settings: "CASL" 1; font-weight: 600; font-size: .95rem;
+    transition: color .25s .2s;
   }
   nav.route a .stop {
     width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
     background: var(--paper); border: 2px solid var(--sea); font-size: .75rem; font-weight: 800;
+    transition: background-color .25s .2s, border-color .25s .2s;
   }
   nav.route a[aria-current="true"] { background: var(--ink); color: var(--paper); }
+  /* in step with the glide: the new stop lights as the pill reaches it,
+     the old one darkens as the pill lets go of it */
+  nav.route a[aria-current="true"], nav.route a[aria-current="true"] .stop { transition-delay: .1s; }
   nav.route a[aria-current="true"] .stop { background: var(--signal); border-color: var(--signal); color: var(--ink); }
+  /* with the script, one pill glides between the stops instead */
+  nav.route .pill {
+    position: absolute; left: 0; top: 0; z-index: 0; border-radius: 999px;
+    background: var(--ink); pointer-events: none; opacity: 0; transition: opacity .25s;
+  }
+  nav.route.glide a[aria-current="true"] { background: transparent; }
+  nav.route.glide .pill.on { opacity: 1; }
   a:focus-visible, button:focus-visible { outline: 3px solid var(--signal); outline-offset: 3px; }
 
   section.scene {
@@ -147,22 +172,42 @@
     section.scene:nth-of-type(even) { grid-template-columns: 1fr; }
     section.scene:nth-of-type(even) .copy { order: 0; }
   }
-  /* SVG text scales with the drawing: on a phone, keep each scene readable
-     at 600px wide and let it scroll sideways */
+  /* SVG text scales with the drawing. On a phone the script redraws each
+     scene in a narrow, taller layout that fits the screen; without the
+     script, a scene keeps 600px and scrolls sideways inside its frame. */
   .scroller { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   @media (max-width: 640px) {
-    .scroller svg { min-width: 600px; }
-    header.hero .stage svg { min-width: 0; }
+    html:not(.js) .scroller svg { min-width: 600px; }
+    header.hero { padding: 40px 20px 8px; }
+    section.scene { padding: 56px 20px; }
+    nav.route ol { padding: 12px 20px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .swell, .bob, .beam { animation: none; }
   }
 
+  /* each scene's words arrive once, in reading order, the first time the
+     scene scrolls in; text above the fold at load is never hidden. Opacity
+     finishes well before the slide so text is never half-faded for long. */
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+    .copy > * {
+      transition: opacity .32s ease-out, transform .75s cubic-bezier(.2, .8, .2, 1);
+      transition-delay: calc(var(--i, 0) * 70ms);
+    }
+    .copy > :nth-child(2) { --i: 1; } .copy > :nth-child(3) { --i: 2; }
+    .copy > :nth-child(4) { --i: 3; } .copy > :nth-child(5) { --i: 4; }
+    .copy.pending > * { opacity: 0; transform: translateY(18px); transition: none; }
+  }
+
   /* Scroll-driven: each stage surfaces as it scrolls into view, and a line
      under the route fills as you read. Native in browsers with CSS
      scroll-driven animations; the polyfill below covers the rest. */
+  /* the fade ends early so a stage's captions are fully opaque, and
+     AA-contrast, while the stage is still rising */
   @keyframes surface {
     from { opacity: 0; transform: translateY(48px) rotate(-1.2deg); }
+    40% { opacity: 1; }
     to { opacity: 1; transform: none; }
   }
   @keyframes fill-route { from { transform: scaleX(0); } to { transform: scaleX(1); } }
@@ -216,6 +261,8 @@
 </header>
 
 <nav class="route" aria-label="Scenes">
+  <div class="track">
+  <span class="pill" aria-hidden="true"></span>
   <ol>
     <li><a href="#gateway" data-scene="gateway"><span class="stop">1</span>Agents connect</a></li>
     <li><a href="#scan" data-scene="scan"><span class="stop">2</span>A scan</a></li>
@@ -223,6 +270,7 @@
     <li><a href="#engine" data-scene="engine"><span class="stop">4</span>Answering tools</a></li>
     <li><a href="#updates" data-scene="updates"><span class="stop">5</span>Staying current</a></li>
   </ol>
+  </div>
 </nav>
 
 <main>
@@ -239,13 +287,15 @@
     <div class="scroller">
     <svg viewBox="0 0 700 380" id="svg-gateway" aria-labelledby="g-title">
       <title id="g-title">Five AI clients send requests to one gateway, which forwards them to one SonarQube server</title>
-      <rect width="700" height="380" fill="#CFE6E8"/>
-      <g class="swell"><path d="M-40 300 Q 40 286 120 300 T 280 300 T 440 300 T 600 300 T 760 300 V 380 H -40 Z" fill="#8CC5C9"/></g>
-      <path d="M-10 330 H 710 V 380 H -10 Z" fill="#1F6F78" opacity=".9"/>
+      <rect width="700" height="380" fill="#CFE6E8" id="gw-bg"/>
+      <g id="gw-sea">
+        <g class="swell"><path d="M-40 300 Q 40 286 120 300 T 280 300 T 440 300 T 600 300 T 760 300 V 380 H -40 Z" fill="#8CC5C9"/></g>
+        <path d="M-10 330 H 710 V 380 H -10 Z" fill="#1F6F78" opacity=".9"/>
+      </g>
       <!-- clients as boats along the left -->
       <g id="boats"></g>
       <!-- lighthouse -->
-      <g transform="translate(360 120)">
+      <g transform="translate(360 120)" id="gw-light">
         <path d="M-26 190 L -16 20 L 16 20 L 26 190 Z" fill="#fff" stroke="#0E2A3B" stroke-width="3"/>
         <path d="M-21 80 H 21 M-24 140 H 24" stroke="#FF6F59" stroke-width="12"/>
         <rect x="-18" y="-6" width="36" height="28" rx="4" fill="#FFC93C" stroke="#0E2A3B" stroke-width="3"/>
@@ -254,7 +304,7 @@
         <text x="0" y="-36" text-anchor="middle" class="small">one per machine</text>
       </g>
       <!-- sonar station -->
-      <g transform="translate(590 230)">
+      <g transform="translate(590 230)" id="gw-station">
         <ellipse cx="0" cy="40" rx="78" ry="18" fill="#0E2A3B" opacity=".15"/>
         <rect x="-62" y="-30" width="124" height="66" rx="16" fill="#fff" stroke="#0E2A3B" stroke-width="3"/>
         <circle cx="-30" cy="2" r="14" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.5"/>
@@ -289,7 +339,7 @@
     <div class="scroller">
     <svg viewBox="0 0 700 380" id="svg-scan" aria-labelledby="s-title">
       <title id="s-title">Sonar rings sweep a seabed of code files and mark the issues they find, ending in a quality gate</title>
-      <rect width="700" height="380" fill="#0E2A3B"/>
+      <rect width="700" height="380" fill="#0E2A3B" id="s-bg"/>
       <g id="seabed"></g>
       <g id="rings"></g>
       <g transform="translate(70 70)">
@@ -334,7 +384,7 @@
         <circle cx="40" cy="150" r="1.4" fill="#EAF3F4"/><circle cx="300" cy="150" r="1.8" fill="#EAF3F4"/>
         <path d="M110 56 a16 16 0 1 0 14 24 a12 12 0 1 1 -14 -24 z" fill="#FFC93C"/>
       </g>
-      <path d="M-10 250 H 710 V 380 H -10 Z" fill="#1F6F78"/>
+      <path d="M-10 250 H 710 V 380 H -10 Z" fill="#1F6F78" id="z-sea"/>
       <g transform="translate(200 200)" id="station">
         <rect x="-80" y="-44" width="160" height="88" rx="20" fill="#fff" stroke="#0E2A3B" stroke-width="3"/>
         <circle cx="-38" cy="0" r="18" fill="#8CC5C9" stroke="#0E2A3B" stroke-width="2.5" class="porthole"/>
@@ -344,7 +394,7 @@
       </g>
       <text x="200" y="300" text-anchor="middle" class="lbl" style="fill:#EAF3F4" id="sleep-state">awake</text>
       <!-- race bars -->
-      <g transform="translate(380 56)">
+      <g transform="translate(380 56)" id="z-race">
         <rect x="-20" y="-30" width="320" height="196" rx="14" fill="#F6FBFB" stroke="#0E2A3B" stroke-width="2.5"/>
         <text x="0" y="0" class="lbl">Restart to ready</text>
         <text x="0" y="36" class="small">plain start</text>
@@ -382,10 +432,10 @@
     <div class="scroller">
     <svg viewBox="0 0 700 380" id="svg-engine" aria-labelledby="e-title">
       <title id="e-title">A race: the Java engine has to start a container before answering, the native engine answers at once</title>
-      <rect width="700" height="380" fill="#CFE6E8"/>
-      <text x="40" y="52" class="lbl">java</text>
-      <text x="40" y="72" class="small">via the sonarqube-mcp container</text>
-      <path d="M40 120 H 660" stroke="#0E2A3B" stroke-width="2" stroke-dasharray="4 6"/>
+      <rect width="700" height="380" fill="#CFE6E8" id="e-bg"/>
+      <text x="40" y="52" class="lbl e-x0">java</text>
+      <text x="40" y="72" class="small e-x0">via the sonarqube-mcp container</text>
+      <path d="M40 120 H 660" class="e-lane" stroke="#0E2A3B" stroke-width="2" stroke-dasharray="4 6"/>
       <g transform="translate(330 120)" id="relay">
         <rect x="-34" y="-26" width="68" height="44" rx="8" fill="#fff" stroke="#0E2A3B" stroke-width="2.5"/>
         <text x="0" y="2" text-anchor="middle" class="small" style="fill:#0E2A3B">container</text>
@@ -394,12 +444,12 @@
       <circle cx="40" cy="120" r="10" fill="#FF6F59" stroke="#0E2A3B" stroke-width="2" id="dot-java"/>
       <text x="660" y="100" text-anchor="end" class="small mono" id="t-java">0.000 s</text>
 
-      <text x="40" y="232" class="lbl">native</text>
-      <text x="40" y="252" class="small">inside sonarless-mcp</text>
-      <path d="M40 300 H 660" stroke="#0E2A3B" stroke-width="2" stroke-dasharray="4 6"/>
+      <text x="40" y="232" class="lbl e-x0">native</text>
+      <text x="40" y="252" class="small e-x0">inside sonarless-mcp</text>
+      <path d="M40 300 H 660" class="e-lane" stroke="#0E2A3B" stroke-width="2" stroke-dasharray="4 6"/>
       <circle cx="40" cy="300" r="10" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2" id="dot-native"/>
       <text x="660" y="280" text-anchor="end" class="small mono" id="t-native">0.000 s</text>
-      <g transform="translate(672 210)"><path d="M0 -118 V 118" stroke="#0E2A3B" stroke-width="3"/><text x="-10" y="134" text-anchor="end" class="small">answered</text></g>
+      <g transform="translate(672 210)" id="e-finish"><path d="M0 -118 V 118" stroke="#0E2A3B" stroke-width="3"/><text x="-10" y="134" text-anchor="end" class="small">answered</text></g>
       <g id="native-badge" opacity="0" transform="translate(470 340)">
         <rect x="-96" y="-17" width="192" height="30" rx="15" fill="#3BAA7A" stroke="#0E2A3B" stroke-width="2"/>
         <text x="0" y="3" text-anchor="middle" class="small" style="fill:#fff">answered in 0.035 s</text>
@@ -428,10 +478,10 @@
     <div class="scroller">
     <svg viewBox="0 0 700 380" id="svg-updates" aria-labelledby="u-title">
       <title id="u-title">Skill copies flip to the new version, then an upstream release goes through smoke test to a release or an issue</title>
-      <rect width="700" height="380" fill="#CFE6E8"/>
-      <text x="40" y="44" class="lbl">sonarless-mcp upgrade</text>
+      <rect width="700" height="380" fill="#CFE6E8" id="u-bg"/>
+      <text x="40" y="44" class="lbl" id="u-title1">sonarless-mcp upgrade</text>
       <g id="cards"></g>
-      <text x="40" y="214" class="lbl">A new upstream version</text>
+      <text x="40" y="214" class="lbl" id="u-title2">A new upstream version</text>
       <g id="pipeline"></g>
     </svg>
     </div>
@@ -478,6 +528,12 @@
   const ease = p => 1 - Math.pow(1 - p, 3);
   const busy = new Set();
   const guard = (name, fn) => async () => { if (busy.has(name)) return; busy.add(name); try { await fn(); } finally { busy.delete(name); } };
+  const $ = id => document.getElementById(id);
+  const attrs = (n, a) => { for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); };
+  // phones get a narrow, taller drawing of each scene instead of a 700-wide
+  // one shrunk until its labels are unreadable
+  const narrowMQ = matchMedia("(max-width: 640px)");
+  let narrow = narrowMQ.matches;
 
   /* 1. gateway: boats on the left, dots travel boat -> lighthouse -> station */
   const clients = [["Claude Code", "#FF6F59"], ["Grok Build", "#0E2A3B"], ["opencode", "#3BAA7A"], ["VS Code", "#1F6F78"], ["Codex", "#FFC93C"]];
@@ -504,22 +560,28 @@
   const playGateway = guard("gateway", async () => {
     const cap = document.getElementById("cap-gateway");
     cap.textContent = "Five clients, one gateway, one server.";
-    await Promise.all(clients.map(async ([, color], i) => { await sleep(i * 260); await travel([90, 78 + i * 52], [360, 128], [590, 220], color); }));
+    const [lamp, port] = narrow ? [[272, 118], [190, 370]] : [[360, 128], [590, 220]];
+    await Promise.all(clients.map(async ([, color], i) => { await sleep(i * 260); await travel([90, 78 + i * 52], lamp, port, color); }));
     cap.textContent = "Each dot is one tool call.";
   });
 
   /* 2. scan: a seabed of file blocks, rings sweep, issues light up */
   const seabed = document.getElementById("seabed");
-  const files = [];
-  const rand = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
-  for (let i = 0; i < 26; i++) {
-    const x = 40 + (i % 13) * 49, y = 220 + Math.floor(i / 13) * 62 + rand() * 12, h = 22 + rand() * 26;
-    const g = el("g", {}, seabed);
-    el("rect", { x, y: y - h, width: 36, height: h, rx: 5, fill: "#1F6F78", stroke: "#8CC5C9", "stroke-width": 1.5 }, g);
-    for (let l = 0; l < 3; l++) el("rect", { x: x + 6, y: y - h + 6 + l * 7, width: 12 + rand() * 16, height: 3, rx: 1.5, fill: "#8CC5C9", opacity: .7 }, g);
-    const kind = rand() < .23 ? "issue" : rand() < .1 ? "hotspot" : null;
-    files.push({ x: x + 18, y: y - h, kind, mark: null });
-  }
+  let files = [];
+  // the same seeded files either way: 13 columns by 2 rows, or 7 by 4
+  const buildSeabed = () => {
+    seabed.replaceChildren(); files = [];
+    const rand = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+    const [cols, x0, dx, y0] = narrow ? [7, 28, 46, 208] : [13, 40, 49, 220];
+    for (let i = 0; i < 26; i++) {
+      const x = x0 + (i % cols) * dx, y = y0 + Math.floor(i / cols) * 62 + rand() * 12, h = 22 + rand() * 26;
+      const g = el("g", {}, seabed);
+      el("rect", { x, y: y - h, width: 36, height: h, rx: 5, fill: "#1F6F78", stroke: "#8CC5C9", "stroke-width": 1.5 }, g);
+      for (let l = 0; l < 3; l++) el("rect", { x: x + 6, y: y - h + 6 + l * 7, width: 12 + rand() * 16, height: 3, rx: 1.5, fill: "#8CC5C9", opacity: .7 }, g);
+      const kind = rand() < .23 ? "issue" : rand() < .1 ? "hotspot" : null;
+      files.push({ x: x + 18, y: y - h, kind, mark: null });
+    }
+  };
   const playScan = guard("scan", async () => {
     const rings = document.getElementById("rings"), gate = document.getElementById("gate"), count = document.getElementById("scan-count");
     gate.setAttribute("opacity", 0); files.forEach(f => { if (f.mark) { f.mark.remove(); f.mark = null; } });
@@ -577,8 +639,8 @@
   const playEngine = guard("engine", async () => {
     const dj = document.getElementById("dot-java"), dn = document.getElementById("dot-native"), tj = document.getElementById("t-java"), tn = document.getElementById("t-native"),
       gear = document.getElementById("relay-gear"), bn = document.getElementById("native-badge"), bj = document.getElementById("java-badge");
-    for (const b of [bn, bj]) { b.dataset.pos ??= b.getAttribute("transform"); b.setAttribute("opacity", 0); }
-    const x0 = 40, x1 = 660;
+    for (const b of [bn, bj]) b.setAttribute("opacity", 0);
+    const [x0, x1, mid] = narrow ? [28, 332, 230] : [40, 660, 330];
     dj.setAttribute("cx", x0); dn.setAttribute("cx", x0); tj.textContent = tn.textContent = "0.000 s";
     await sleep(250);
     const t0 = performance.now();
@@ -589,14 +651,14 @@
       await pop(bn);
     })();
     const java = (async () => {
-      await tween(600, p => { dj.setAttribute("cx", x0 + (318 - x0) * easeInOut(p)); tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s"; });
+      await tween(600, p => { dj.setAttribute("cx", x0 + (mid - 12 - x0) * easeInOut(p)); tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s"; });
       // the container boots: the gear turns while the clock runs
       while (performance.now() - t0 < 5100 && !reduce) {
         gear.setAttribute("transform", `rotate(${(performance.now() / 4) % 360} 0 -40)`);
         tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s";
         await new Promise(r => requestAnimationFrame(r));
       }
-      await tween(400, p => { dj.setAttribute("cx", 342 + (x1 - 342) * easeInOut(p)); tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s"; });
+      await tween(400, p => { dj.setAttribute("cx", mid + 12 + (x1 - mid - 12) * easeInOut(p)); tj.textContent = ((performance.now() - t0) / 1000).toFixed(3) + " s"; });
       tj.textContent = "5.500 s";
       await pop(bj);
     })();
@@ -633,7 +695,55 @@
     const t = el("text", { y: 48, "text-anchor": "middle", class: "small" }, g); t.textContent = label;
     return { g, c, t, x };
   });
-  for (let i = 0; i < steps.length - 1; i++) el("path", { d: `M${steps[i][1] + 26} 290 H ${steps[i + 1][1] - 26}`, stroke: "#0E2A3B", "stroke-width": 2, "stroke-dasharray": "4 6" }, pipe);
+  const pipeLinks = steps.slice(1).map(() => el("path", { stroke: "#0E2A3B", "stroke-width": 2, "stroke-dasharray": "4 6" }, pipe));
+  const cardGs = [...cardsG.children];
+
+  /* lay every scene out for the current width */
+  const layout = () => {
+    const n = narrow;
+    $("svg-gateway").setAttribute("viewBox", n ? "0 0 360 560" : "0 0 700 380");
+    attrs($("gw-bg"), { width: n ? 360 : 700, height: n ? 560 : 380 });
+    $("gw-sea").setAttribute("transform", n ? "translate(0 190)" : "");
+    $("gw-light").setAttribute("transform", n ? "translate(272 110)" : "translate(360 120)");
+    $("gw-station").setAttribute("transform", n ? "translate(190 380)" : "translate(590 230)");
+
+    $("svg-scan").setAttribute("viewBox", n ? "0 0 360 462" : "0 0 700 380");
+    attrs($("s-bg"), { width: n ? 360 : 700, height: n ? 462 : 380 });
+    $("gate").setAttribute("transform", n ? "translate(290 70)" : "translate(600 70)");
+    attrs($("scan-count"), n ? { x: 180, y: 442 } : { x: 350, y: 360 });
+    if (!busy.has("scan")) buildSeabed();
+
+    $("svg-sleep").setAttribute("viewBox", n ? "0 0 360 530" : "0 0 700 380");
+    attrs($("sky"), { width: n ? 360 : 700, height: n ? 530 : 380 });
+    $("z-sea").setAttribute("d", n ? "M-10 250 H 370 V 530 H -10 Z" : "M-10 250 H 710 V 380 H -10 Z");
+    $("station").setAttribute("transform", n ? "translate(180 170)" : "translate(200 200)");
+    attrs($("sleep-state"), n ? { x: 180, y: 290 } : { x: 200, y: 300 });
+    $("z-race").setAttribute("transform", n ? "translate(40 336)" : "translate(380 56)");
+
+    const [x0, x1, mid] = n ? [28, 332, 230] : [40, 660, 330];
+    $("svg-engine").setAttribute("viewBox", n ? "0 0 360 380" : "0 0 700 380");
+    attrs($("e-bg"), { width: n ? 360 : 700 });
+    // on a phone the java labels sit a little higher, clear of the container's gear
+    const ey = n ? [44, 64, 232, 252] : [52, 72, 232, 252];
+    document.querySelectorAll("#svg-engine .e-x0").forEach((t, i) => attrs(t, { x: x0, y: ey[i] }));
+    document.querySelectorAll("#svg-engine .e-lane").forEach((l, i) => l.setAttribute("d", `M${x0} ${i ? 300 : 120} H ${x1}`));
+    $("relay").setAttribute("transform", `translate(${mid} 120)`);
+    for (const id of ["t-java", "t-native"]) $(id).setAttribute("x", x1);
+    $("e-finish").setAttribute("transform", `translate(${x1 + 12} 210)`);
+    for (const [id, y] of [["native-badge", 340], ["java-badge", 166]]) { const b = $(id); b.dataset.pos = `translate(${n ? 150 : 470} ${y})`; b.setAttribute("transform", b.dataset.pos); }
+    if (!busy.has("engine")) for (const id of ["dot-java", "dot-native"]) $(id).setAttribute("cx", x0);
+
+    $("svg-updates").setAttribute("viewBox", n ? "0 0 360 450" : "0 0 700 380");
+    attrs($("u-bg"), { width: n ? 360 : 700, height: n ? 450 : 380 });
+    $("u-title1").setAttribute("x", n ? 30 : 40);
+    attrs($("u-title2"), n ? { x: 30, y: 300 } : { x: 40, y: 214 });
+    cardGs.forEach((g, i) => g.setAttribute("transform", n ? `translate(35 ${62 + i * 106})` : `translate(${40 + i * 320} 70)`));
+    const sx = n ? [50, 137, 224, 311] : steps.map(s => s[1]), sy = n ? 370 : 290;
+    stepEls.forEach((s, i) => s.g.setAttribute("transform", `translate(${sx[i]} ${sy})`));
+    pipeLinks.forEach((l, i) => l.setAttribute("d", `M${sx[i] + 26} ${sy} H ${sx[i + 1] - 26}`));
+  };
+  layout();
+  narrowMQ.addEventListener("change", () => { narrow = narrowMQ.matches; layout(); });
   const runUpdates = async fail => {
     const cap = document.getElementById("cap-updates");
     cardEls.forEach(c => { c.vOld.setAttribute("y", 66); c.vNew.setAttribute("y", 96); c.fill.setAttribute("width", 0); c.label.textContent = "stale"; });
@@ -683,12 +793,77 @@
   }), { threshold: 0.55 });
   document.querySelectorAll("section.scene .stage").forEach(st => auto.observe(st));
 
-  /* route: highlight the scene in view */
-  const links = [...document.querySelectorAll("nav.route a")];
-  const io = new IntersectionObserver(entries => entries.forEach(e => {
-    if (e.isIntersecting) links.forEach(a => a.setAttribute("aria-current", String(a.dataset.scene === e.target.id)));
-  }), { rootMargin: "-45% 0px -50% 0px" });
-  document.querySelectorAll("section.scene").forEach(s => io.observe(s));
+  /* route: the current scene is the last one whose top has passed the middle
+     of the space under the route (the last one at the very bottom).
+     One pill glides to it, stretching toward the new stop and then letting
+     go of the old one, and the strip scrolls to keep it centred. */
+  const nav = document.querySelector("nav.route"), track = nav.querySelector(".track"), pill = nav.querySelector(".pill");
+  const links = [...nav.querySelectorAll("a")];
+  const scenes = links.map(a => $(a.dataset.scene));
+  let current = null, at = null; // at: the pill's resting {x, w}
+  const box = a => ({ x: a.offsetLeft, y: a.offsetTop, w: a.offsetWidth, h: a.offsetHeight });
+  const rest = b => { pill.style.transform = `translateX(${b.x}px)`; pill.style.width = b.w + "px"; pill.style.top = b.y + "px"; pill.style.height = b.h + "px"; at = b; };
+  const movePill = (a, glide) => {
+    const to = box(a);
+    if (!glide || reduce || !at || !pill.classList.contains("on")) { pill.getAnimations().forEach(x => x.cancel()); return rest(to); }
+    // start from wherever the pill is now, even mid-glide
+    const cs = getComputedStyle(pill), from = { x: new DOMMatrixReadOnly(cs.transform).m41, w: parseFloat(cs.width) };
+    pill.getAnimations().forEach(x => x.cancel());
+    rest(to);
+    const right = to.x > from.x, reach = right ? { x: from.x, w: to.x + to.w - from.x } : { x: to.x, w: from.x + from.w - to.x };
+    const k = ({ x, w }) => ({ transform: `translateX(${x}px)`, width: w + "px" });
+    pill.animate([
+      { ...k(from), easing: "cubic-bezier(.55, 0, .35, 1)" },
+      { ...k(reach), offset: .42, easing: "cubic-bezier(.25, 1.35, .45, 1)" },
+      k(to),
+    ], { duration: 560 });
+  };
+  const centre = (a, smooth) => {
+    if (track.scrollWidth <= track.clientWidth) return;
+    track.scrollTo({ left: a.offsetLeft + a.offsetWidth / 2 - track.clientWidth / 2, behavior: smooth && !reduce ? "smooth" : "auto" });
+  };
+  const edges = () => {
+    const max = track.scrollWidth - track.clientWidth;
+    track.style.setProperty("--fl", track.scrollLeft > 2 ? "36px" : "0px");
+    track.style.setProperty("--fr", track.scrollLeft < max - 2 ? "36px" : "0px");
+  };
+  const pick = () => {
+    const navB = nav.getBoundingClientRect().bottom, line = navB + (innerHeight - navB) * .5;
+    let i = -1;
+    scenes.forEach((s, j) => { if (s.getBoundingClientRect().top <= line) i = j; });
+    if (innerHeight + scrollY >= document.scrollingElement.scrollHeight - 2) i = scenes.length - 1;
+    const a = links[i] ?? null;
+    if (a === current) return;
+    const first = !current;
+    links.forEach(l => l.setAttribute("aria-current", String(l === a)));
+    current = a;
+    if (!a) { pill.classList.remove("on"); return; }
+    movePill(a, !first);
+    pill.classList.add("on");
+    centre(a, !first);
+  };
+  nav.classList.add("glide");
+  let queued = false;
+  addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; pick(); }); } }, { passive: true });
+  track.addEventListener("scroll", edges, { passive: true });
+  // a keyboard user tabbing along the strip sees each stop in the middle
+  track.addEventListener("focusin", e => { if (e.target.matches("a")) centre(e.target, true); });
+  const remeasure = () => { if (current) movePill(current, false); edges(); };
+  new ResizeObserver(remeasure).observe(track.querySelector("ol"));
+  addEventListener("resize", remeasure);
+  document.fonts?.ready.then(remeasure);
+  pick(); edges();
+
+  /* words: each scene's copy rises in once; copy already on screen stays put */
+  if (!reduce) {
+    const reveal = new IntersectionObserver(entries => entries.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.remove("pending"); reveal.unobserve(e.target); }
+    }), { rootMargin: "0px 0px -12% 0px" });
+    document.querySelectorAll(".copy").forEach(c => {
+      if (c.getBoundingClientRect().top < innerHeight) return;
+      c.classList.add("pending"); reveal.observe(c);
+    });
+  }
 })();
 </script>
 </body>
