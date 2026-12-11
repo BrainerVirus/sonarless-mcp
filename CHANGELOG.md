@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.23.2](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.23.1...v0.23.2) (2026-12-11)
+
+### Bug Fixes
+
+* **scan:** give the cli scanner a work dir any host uid can create ([#59](https://github.com/BrainerVirus/sonarless-mcp/issues/59)) ([4ba2a8b](https://github.com/BrainerVirus/sonarless-mcp/commit/4ba2a8bec217cc9a1d413253e40dcfbb1cd931e5))
+
 ## [0.23.1](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.23.0...v0.23.1) (2026-12-11)
 
 ### Bug Fixes
