@@ -433,3 +433,77 @@ func TestRateLimitedChecks(t *testing.T) {
 		fx.assertUnchanged(t, "1.0.0")
 	})
 }
+
+// roundTripFunc is an http.RoundTripper made of a function.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestReleaseCheckRefusesARedirectOffHTTPS(t *testing.T) {
+	// api.github.com redirecting to http://api.github.com keeps the host, so
+	// only refusing the hop keeps the token out of the clear.
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://"+r.Host+r.URL.Path, http.StatusFound)
+	}))
+	t.Cleanup(api.Close)
+	var plain headerLog
+	tls := api.Client().Transport
+	hc := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Scheme == "http" {
+			plain.record(r)
+			return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody, Request: r}, nil
+		}
+		return tls.RoundTrip(r)
+	})}
+	c := &update.Client{HTTP: hc, APIURL: api.URL, Token: func(context.Context) string { return fakeToken }}
+	if _, err := c.Tag(context.Background(), "v1.1.0"); !errors.Is(err, update.ErrRefused) {
+		t.Errorf("err = %v, want a refusal of the redirect off https", err)
+	}
+	for path, auths := range plain.get() {
+		for _, a := range auths {
+			if a != "" {
+				t.Errorf("plain http %s got the token", path)
+			}
+		}
+	}
+}
+
+func TestAssetAPIURLOnAnotherHostGetsNoToken(t *testing.T) {
+	var other headerLog
+	elsewhere := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		other.record(r)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(elsewhere.Close)
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway) // every download URL fails
+	}))
+	t.Cleanup(api.Close)
+	pool := api.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+	pool.AddCert(elsewhere.Certificate())
+	asset := func(name string) update.Asset {
+		return update.Asset{Name: name, URL: api.URL + "/download/" + name, APIURL: elsewhere.URL + "/repos/x/releases/assets/1"}
+	}
+	rel := &update.Release{Tag: "v1.1.0", Assets: []update.Asset{
+		asset(update.ArchiveName("linux", "amd64")), asset(update.ChecksumsName), asset(update.BundleName),
+	}}
+	d := &update.Downloader{
+		HTTP: api.Client(), GOOS: "linux", GOARCH: "amd64", APIURL: api.URL,
+		Token: func(context.Context) string { return fakeToken },
+		Sleep: func(context.Context, time.Duration) error { return nil },
+	}
+	if _, _, err := d.Binary(context.Background(), rel, false); err == nil {
+		t.Fatal("Binary succeeded")
+	}
+	got := other.get()
+	if len(got) == 0 {
+		t.Fatal("the asset API URL was not requested")
+	}
+	for path, auths := range got {
+		for _, a := range auths {
+			if a != "" {
+				t.Errorf("another host got the token on %s", path)
+			}
+		}
+	}
+}

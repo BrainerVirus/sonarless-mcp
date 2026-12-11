@@ -193,8 +193,11 @@ func (c *Client) get(ctx context.Context, path string) (*Release, error) {
 		req.Header.Set("User-Agent", c.UserAgent)
 	}
 	authorize(ctx, req, c.Token, c.apiURL())
-	resp, err := dropAuthOffHost(c.httpClient()).Do(req)
+	resp, err := httpsOnly(dropAuthOffHost(c.httpClient())).Do(req)
 	if err != nil {
+		if errors.Is(err, errOffHTTPS) {
+			return nil, fmt.Errorf("%w: checking releases: the API redirected off https", ErrRefused)
+		}
 		return nil, fmt.Errorf("checking releases: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
