@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -243,5 +244,22 @@ func TestProjectListIsCachedPerRemoteAndSingleFlight(t *testing.T) {
 	_, _ = Suggest(ctx, sonar.NewToken(srv.URL, "t"), "x-unknown", "")
 	if n := searches.Load(); n != 3 {
 		t.Errorf("not listed again after ForgetProjects: %d", n)
+	}
+}
+
+// A remote can answer keys of any length; SonarQube's own keys stop at 400
+// characters, so a longer one is never a close match and costs no
+// allocation or quadratic work.
+func TestSimilarityIgnoresKeysLongerThanSonarQubeAllows(t *testing.T) {
+	long := strings.Repeat("billing", 1<<20) // 7 MiB
+	if s := similarity("billing", long); s != 0 {
+		t.Errorf("similarity with a 7 MiB key = %v, want 0", s)
+	}
+	if got := levenshtein(long, long+"x"); got != len(long)+1 {
+		t.Errorf("levenshtein over the bound = %d, want the longer length %d", got, len(long)+1)
+	}
+	edge := strings.Repeat("a", maxKeyLen)
+	if s := similarity(edge, edge[:maxKeyLen-1]+"b"); s < 0.99 {
+		t.Errorf("a %d-character key no longer compares: %v", maxKeyLen, s)
 	}
 }

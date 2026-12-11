@@ -255,6 +255,9 @@ func similarity(a, b string) float64 {
 	if a == b {
 		return 1
 	}
+	if len(a) > maxKeyLen || len(b) > maxKeyLen {
+		return 0
+	}
 	longer := max(len(a), len(b))
 	s := 1 - float64(levenshtein(a, b))/float64(longer)
 	short, long := a, b
@@ -267,7 +270,17 @@ func similarity(a, b string) float64 {
 	return s
 }
 
+// maxKeyLen is SonarQube's limit on a project key. A remote's answer can
+// hold longer strings; they are never a close match, and comparing one
+// would cost memory and quadratic time for nothing.
+const maxKeyLen = 400
+
+// levenshtein is the edit distance of a and b, or the longer length (no
+// similarity) when either is longer than maxKeyLen.
 func levenshtein(a, b string) int {
+	if len(a) > maxKeyLen || len(b) > maxKeyLen {
+		return max(len(a), len(b))
+	}
 	prev := make([]int, len(b)+1)
 	cur := make([]int, len(b)+1)
 	for j := range prev {
