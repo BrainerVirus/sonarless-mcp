@@ -300,3 +300,20 @@ func TestScannerCacheIsMounted(t *testing.T) {
 		}
 	}
 }
+
+// The scanner image's own work dir (/tmp/.scannerwork) is writable only by
+// uid 1000, so a scan run as any other host user must get its own.
+func TestScannerWorkDirWorksForAnyUID(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the container runs as the host user only on Linux")
+	}
+	cfg, p := scanEnv(t)
+	args, err := cliArgs(cfg, p, "tok", map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(args, "\n")
+	if !strings.Contains(joined, "-e\nSCANNER_WORKDIR_PATH="+scannerWorkDir+"\n") {
+		t.Errorf("args do not override the image's work dir:\n%s", joined)
+	}
+}

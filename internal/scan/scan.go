@@ -242,6 +242,10 @@ func runCLI(ctx context.Context, cfg *config.Config, p *project.Project, token s
 // one fetched (about 300 MB) instead of downloading it again.
 const scannerHome = "/opt/sonar-cache"
 
+// scannerWorkDir is the scanner's sonar.working.directory inside the
+// container when it runs as the host user (Linux).
+const scannerWorkDir = "/tmp/sonarless-scannerwork"
+
 // cliArgs builds the `docker run` of the sonar-scanner CLI container.
 func cliArgs(cfg *config.Config, p *project.Project, token string, props map[string]string) ([]string, error) {
 	if p.PropsFile == "" {
@@ -262,8 +266,13 @@ func cliArgs(cfg *config.Config, p *project.Project, token string, props map[str
 		"-v", p.Root + ":/usr/src",
 		"-v", cache + ":" + scannerHome,
 	}
-	if runtime.GOOS == "linux" { // keep files written into the repo (.scannerwork) owned by the user
-		args = append(args, "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()), "-e", "HOME=/tmp")
+	if runtime.GOOS == "linux" { // keep files the scanner writes (cache, repo) owned by the user
+		// The image points sonar.working.directory at /tmp/.scannerwork, which
+		// it ships owned by uid 1000 and mode 0754: any other uid fails with
+		// "Unable to create root temp directory". A fresh dir in /tmp works
+		// for every uid.
+		args = append(args, "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()), "-e", "HOME=/tmp",
+			"-e", "SCANNER_WORKDIR_PATH="+scannerWorkDir)
 	}
 	if d := cfg.PluginsDir(); d != "" {
 		if sc := filepath.Join(d, "shellcheck"); fileExists(sc) { // sonar-shellcheck-plugin runs it scanner-side
