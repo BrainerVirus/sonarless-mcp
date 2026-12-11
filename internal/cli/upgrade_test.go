@@ -492,6 +492,23 @@ func TestUpgradeWithoutVerifierHelper(t *testing.T) {
 		})
 	}
 
+	// `go install` and plain `go build` stamp no version: the binary is "dev".
+	t.Run("given a dev build and `upgrade`, it prints the go install command and exits 1", func(t *testing.T) {
+		fx := newUpgradeFixture(t, "dev", &updatetest.Release{Version: "1.1.0"})
+		updatetest.PretendHelper(t, false)
+		fx.verifier = nil
+		err := fx.run("upgrade")
+		if !errors.Is(err, update.ErrNoVerifier) || exitCode(err) != exitError {
+			t.Fatalf("err = %v (exit %d), want ErrNoVerifier and exit %d", err, exitCode(err), exitError)
+		}
+		if got, want := fx.stdout.String(), "go install github.com/BrainerVirus/sonarless-mcp/cmd/sonarless-mcp@latest\n"; got != want {
+			t.Errorf("stdout = %q, want %q", got, want)
+		}
+		if d := fx.srv.Downloads(); len(d) != 0 {
+			t.Errorf("downloaded %v", d)
+		}
+	})
+
 	t.Run("given a due background run, autoUpdate starts nothing", func(t *testing.T) {
 		fx := noHelper(t)
 		cfg, _, err := config.Load("")

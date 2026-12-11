@@ -208,16 +208,16 @@ func runCheck(ctx context.Context, u *update.Upgrader, out io.Writer, tag string
 }
 
 func runUpgrade(ctx context.Context, u *update.Upgrader, out, errOut io.Writer, tag string, allowUnsigned bool) (*update.Result, error) {
-	if !update.IsRelease(u.Current) && tag == "" {
-		fmt.Fprintln(out, "development build; not self-updating (install a release, or name one with --version)")
-		return nil, nil
-	}
 	if !canVerify(u) && !allowUnsigned {
 		// The command alone goes to stdout, for a script to run; the refusal
 		// is the error (stderr, exit 1), so nobody mistakes it for an upgrade.
 		fmt.Fprintln(out, goInstallCommand(tag))
 		return nil, fmt.Errorf("%w, so it cannot install a signed release: "+
 			"reinstall it with the installer (docs/install.md), or build it from source with the `go install` command above", update.ErrNoVerifier)
+	}
+	if !update.IsRelease(u.Current) && tag == "" {
+		fmt.Fprintln(out, "development build; not self-updating (install a release, or name one with --version)")
+		return nil, nil
 	}
 	res, err := u.Upgrade(ctx, tag, allowUnsigned)
 	if err != nil {
