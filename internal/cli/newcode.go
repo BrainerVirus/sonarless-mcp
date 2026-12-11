@@ -132,11 +132,15 @@ func (n *newCode) warning() string {
 	if n.BaselineDate != "" {
 		since += " (" + n.BaselineDate + ")"
 	}
-	return fmt.Sprintf("No analysis sets sonar.projectVersion (all %q), so under PREVIOUS_VERSION new code is "+
+	which := "No analysis sets"
+	if n.Total > len(n.Analyses) {
+		which = fmt.Sprintf("None of the latest %d analyses sets", len(n.Analyses))
+	}
+	return fmt.Sprintf("%s sonar.projectVersion (all %q), so under PREVIOUS_VERSION new code is "+
 		"everything since %s. New-code measures (new_coverage, new_duplicated_lines_density, the gate's "+
 		"conditions on new code) then cover only the work since then; check the overall ones (coverage, "+
 		"duplicated_lines_density) before planning against them. To move the baseline, set "+
-		"sonar.projectVersion when scanning, or copy CI's definition with sonarless_remote_sync.", noVersion, since)
+		"sonar.projectVersion when scanning, or copy CI's definition with sonarless_remote_sync.", which, noVersion, since)
 }
 
 func (n *newCode) text(server, key, branch string) string {

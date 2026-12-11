@@ -84,6 +84,13 @@ func TestNewCode(t *testing.T) {
 		}
 	})
 
+	t.Run("Given more analyses than listed, then the warning speaks only of the listed ones", func(t *testing.T) {
+		n := &newCode{Type: "PREVIOUS_VERSION", Total: 25, Analyses: []analysis{{Version: noVersion}, {Version: noVersion}}}
+		if w := n.warning(); !strings.HasPrefix(w, "None of the latest 2 analyses sets sonar.projectVersion") {
+			t.Errorf("got %q", w)
+		}
+	})
+
 	t.Run("Given analyses with versions, then there is no warning", func(t *testing.T) {
 		srv, _ := fakeNewCodeServer(t, inherited, "1.2.0", "1.1.0")
 		n, err := readNewCode(ctx, sonar.NewToken(srv.URL, "t"), "billing", "")
