@@ -62,6 +62,20 @@ A value you set always wins: `-D sonar.scm.disabled=false` (or `=true`), or
 `sonar.scm.disabled` in the project's own settings (`sonar-project.properties`,
 `pom.xml` `<properties>`, Gradle `sonar { properties { ... } }`).
 
+### New code
+
+The quality gate's conditions on new code (`new_coverage`, new duplication,
+new issues) count from a baseline set by the project's new code definition. The
+local server's default is `PREVIOUS_VERSION`: new code starts at the last
+analysis with a different `sonar.projectVersion`. A project that never sets
+that property keeps the version `not provided`, so its new code is everything
+since its first local scan, however old, and new-code measures can look much
+better (or worse) than the overall ones. Set `sonar.projectVersion` when
+scanning to move the baseline, or copy CI's definition with
+`sonarless-mcp remote sync <name>`. Agents read the definition, the baseline
+date and the analysis history with the `sonarless_new_code` tool, and
+`sonarless_scan` names the baseline and warns about this case.
+
 The scanner container keeps the analyzers and JRE it fetches from
 the server in `<cache dir>/scanner`, so only the first scan after a new
 SonarQube version downloads them (about 300 MB); a later scan of a small

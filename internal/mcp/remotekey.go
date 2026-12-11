@@ -73,7 +73,8 @@ func (s *Shim) remoteNotes(ctx context.Context, b *Backend, req message, replies
 				fmt.Fprintf(s.Log, "sonarless-mcp: %s\n", n)
 			}
 		}
-		if failed(*r) {
+		fail := failed(*r)
+		if fail {
 			n, refound := s.recheckKey(ctx, b, req.Params)
 			if n != "" {
 				texts = append(texts, n)
@@ -81,6 +82,14 @@ func (s *Shim) remoteNotes(ctx context.Context, b *Backend, req message, replies
 			if h := s.projectHint(ctx, b, req.Params); h != "" && !refound {
 				texts = append(texts, h)
 			}
+		}
+		if fail {
+			// Before the raw "Error 404 on <url>": a client or an agent that
+			// shortens a long error still reads why it failed.
+			for i := len(texts) - 1; i >= 0; i-- {
+				prependText(r, "sonarless-mcp: "+texts[i])
+			}
+			continue
 		}
 		for _, t := range texts {
 			appendText(r, "sonarless-mcp: "+t)
@@ -166,6 +175,24 @@ func appendText(m *message, text string) {
 	}
 	content, _ := r["content"].([]any)
 	r["content"] = append(content, map[string]any{"type": "text", "text": text})
+	if b, err := json.Marshal(r); err == nil {
+		m.Result = b
+	}
+}
+
+// prependText puts text first in a reply: before the error message, or as
+// the first content item of the tool result.
+func prependText(m *message, text string) {
+	if m.Error != nil {
+		m.Error.Message = text + "\n\n" + m.Error.Message
+		return
+	}
+	var r map[string]any
+	if json.Unmarshal(m.Result, &r) != nil {
+		return
+	}
+	content, _ := r["content"].([]any)
+	r["content"] = append([]any{map[string]any{"type": "text", "text": text}}, content...)
 	if b, err := json.Marshal(r); err == nil {
 		m.Result = b
 	}

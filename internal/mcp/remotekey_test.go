@@ -205,6 +205,19 @@ func TestRemoteProjectKeyInTheShim(t *testing.T) {
 	})
 }
 
+func TestRemoteProjectHintComesBeforeTheRawError(t *testing.T) {
+	for _, nativeEngine := range []bool{false, true} {
+		t.Run(map[bool]string{false: "proxied engine", true: "native engine"}[nativeEngine], func(t *testing.T) {
+			f := &fakeRemoteSonar{keys: []string{"com.acme:ledger"}}
+			call, _ := remoteKeyShim(t, f, "com.acme:ledger", nil, nativeEngine)
+			text, isErr := replyText(call(1, `{"server":"work","projectKey":"nope","metricKeys":["ncloc"]}`))
+			if !isErr || !strings.HasPrefix(text, `sonarless-mcp: project "nope" is not on server "work"`) || !strings.Contains(text, "404") {
+				t.Errorf("err=%v %q", isErr, text)
+			}
+		})
+	}
+}
+
 func TestRemoteNotesNeverReachTheLocalServer(t *testing.T) {
 	f := &fakeRemoteSonar{keys: []string{"acme_web"}}
 	s := newTestShim(t)
