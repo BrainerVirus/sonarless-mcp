@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.23.1](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.23.0...v0.23.1) (2026-12-11)
+
+### Bug Fixes
+
+* **update:** send a GitHub token and fall back to github.com when rate-limited ([#53](https://github.com/BrainerVirus/sonarless-mcp/issues/53)) ([77df6c8](https://github.com/BrainerVirus/sonarless-mcp/commit/77df6c859ee7b7fba9cf78ef926129c3ffb3b697))
+
 ## [0.23.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.22.0...v0.23.0) (2026-12-11)
 
 ### Features
