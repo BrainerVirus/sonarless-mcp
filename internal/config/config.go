@@ -242,15 +242,16 @@ func LoadForRepair(projectRoot string) (c *Config, warnings []string, problems [
 		if vals, err := ReadEnvFile(pf); err == nil {
 			for _, name := range SortedKeys(vals) {
 				key, ok := lookup(name)
+				m := MachineWide{File: pf, Name: name, Value: vals[name]}
 				switch {
 				case !ok:
 					warnings = append(warnings, fmt.Sprintf("%s: unknown key %s ignored", pf, name))
-				case !key.Project && slices.Contains(portKeys, name) && !validPort(vals[name]):
+				case !key.Project && m.Port() && !m.ValidPort():
 					// Ignored either way, but a typo meant to isolate an
 					// install must not leave it on the default port.
 					problems = append(problems, &PortError{Name: name, Value: vals[name], Source: pf})
 				case !key.Project:
-					warnings = append(warnings, fmt.Sprintf("%s: %s is machine-wide (shared server); set it in %s instead", pf, name, userFile))
+					warnings = append(warnings, m.Warning())
 				default:
 					c.set(name, vals[name], pf)
 				}
@@ -290,6 +291,63 @@ func LoadForRepair(projectRoot string) (c *Config, warnings []string, problems [
 		}
 	}
 	return c, warnings, problems, nil
+}
+
+// MachineWide is a machine-wide setting found in a project's .sonarless.env,
+// where it is ignored: one SonarQube server serves every project.
+type MachineWide struct{ File, Name, Value string }
+
+// Port reports whether m is a port setting.
+func (m MachineWide) Port() bool { return slices.Contains(portKeys, m.Name) }
+
+// ValidPort reports whether m is a port setting with a valid port.
+func (m MachineWide) ValidPort() bool { return m.Port() && validPort(m.Value) }
+
+// Warning says m is ignored and how to set it machine-wide. Only a port's
+// value is repeated; another setting may hold a secret.
+func (m MachineWide) Warning() string {
+	switch {
+	case m.Port() && !m.ValidPort():
+		return fmt.Sprintf("%s: %s=%q is ignored: ports are machine-wide (one server for every project), and it is not a port number; "+
+			"set one with `%s`", m.File, m.Name, m.Value, m.SetCommand())
+	case m.Port():
+		return fmt.Sprintf("%s: %s=%s is ignored: ports are machine-wide (one server for every project); "+
+			"set it with `%s`", m.File, m.Name, m.Value, m.SetCommand())
+	}
+	return fmt.Sprintf("%s: %s is ignored: it is machine-wide (one server for every project); "+
+		"set it with `%s`", m.File, m.Name, m.SetCommand())
+}
+
+// SetCommand sets m machine-wide, in the user config.env.
+func (m MachineWide) SetCommand() string {
+	v := "<value>"
+	switch {
+	case m.ValidPort():
+		v = m.Value
+	case m.Port():
+		v = "<port 1-65535>"
+	}
+	return "sonarless-mcp config set " + m.Name + " " + v
+}
+
+// ProjectMachineWide lists the machine-wide settings in projectRoot's
+// .sonarless.env, sorted by name; none when it has no such file.
+func ProjectMachineWide(projectRoot string) ([]MachineWide, error) {
+	pf := filepath.Join(projectRoot, ".sonarless.env")
+	vals, err := ReadEnvFile(pf)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []MachineWide
+	for _, name := range SortedKeys(vals) {
+		if key, ok := lookup(name); ok && !key.Project {
+			out = append(out, MachineWide{File: pf, Name: name, Value: vals[name]})
+		}
+	}
+	return out, nil
 }
 
 // Typed settings, checked on every load and by `config set`.

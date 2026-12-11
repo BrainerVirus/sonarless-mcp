@@ -11,7 +11,9 @@ Settings are layered, lowest first:
 2. the user file `config.env` in the config dir ([below](#files));
 3. the project file `.sonarless.env` in the project root, for the per-project
    settings only (the server is shared by every project; a machine-wide key
-   there is ignored with a warning);
+   there, such as a port, is ignored with a warning that names the file and
+   the `config set` command that sets it machine-wide, printed once by every
+   command run in the project, and `doctor` reports it as a warning);
 4. environment variables.
 
 Change settings from the command line, or edit the files by hand:

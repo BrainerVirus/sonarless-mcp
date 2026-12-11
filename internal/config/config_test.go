@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -59,7 +60,7 @@ func TestLayering(t *testing.T) {
 		t.Errorf("names: %s %s %s", c.ServerContainer(), c.MCPContainer(), c.Network())
 	}
 	joined := strings.Join(warnings, "\n")
-	if !strings.Contains(joined, "unknown key DOCKER_SONAR_SERVER") || !strings.Contains(joined, "SONARLESS_SERVER_PORT is machine-wide") {
+	if !strings.Contains(joined, "unknown key DOCKER_SONAR_SERVER") || !strings.Contains(joined, "SONARLESS_SERVER_PORT=1111 is ignored: ports are machine-wide") {
 		t.Errorf("warnings = %v", warnings)
 	}
 }
@@ -191,6 +192,54 @@ func TestBadPortIsAnErrorNeverTheDefault(t *testing.T) {
 			t.Errorf("warnings %q, err %v", warnings, err)
 		}
 	})
+}
+
+// A valid port in a project's .sonarless.env is ignored (one server serves
+// every project); the warning names the file and the setting and says how to
+// set it machine-wide.
+func TestProjectMachineWide(t *testing.T) {
+	root := setup(t, "", "SONARLESS_PROJECT_KEY=acme\n"+MCPPort+"=9400\n"+ServerPort+"=9300\n"+GatewayPort+"=nope\n"+WebHeap+"=1g\n")
+	pf := filepath.Join(root, ".sonarless.env")
+
+	got, err := ProjectMachineWide(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, m := range got {
+		names = append(names, m.Name)
+		if m.File != pf {
+			t.Errorf("%s: File = %q, want %q", m.Name, m.File, pf)
+		}
+	}
+	if want := []string{GatewayPort, MCPPort, ServerPort, WebHeap}; !slices.Equal(names, want) {
+		t.Fatalf("names = %v, want %v", names, want)
+	}
+	if !got[1].Port() || !got[1].ValidPort() || got[0].ValidPort() || got[3].Port() {
+		t.Errorf("port flags wrong: %+v", got)
+	}
+	w := got[2].Warning()
+	for _, want := range []string{pf, ServerPort + "=9300", "ignored", "ports are machine-wide", "sonarless-mcp config set " + ServerPort + " 9300"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("warning %q lacks %q", w, want)
+		}
+	}
+
+	if _, _, err := Load(root); err == nil {
+		t.Fatal("an invalid port in the project file must still stop the load")
+	}
+	_, warnings, problems, err := LoadForRepair(root)
+	if err != nil || len(problems) != 1 {
+		t.Fatalf("problems %v, err %v", problems, err)
+	}
+	if joined := strings.Join(warnings, "\n"); !strings.Contains(joined, "config set "+MCPPort+" 9400") || !strings.Contains(joined, "config set "+ServerPort+" 9300") {
+		t.Errorf("warnings = %q", warnings)
+	}
+
+	none, err := ProjectMachineWide(t.TempDir())
+	if err != nil || len(none) != 0 {
+		t.Errorf("no project file: %v, %v", none, err)
+	}
 }
 
 func TestEnvFileQuirks(t *testing.T) {
