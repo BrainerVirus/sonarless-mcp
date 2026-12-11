@@ -330,16 +330,54 @@ func TestToolsetsHelpOmitsTheList(t *testing.T) {
 func TestMCPEngine(t *testing.T) {
 	setup(t, "", "")
 	c, _, err := Load("")
-	if err != nil || c.Get(MCPEngine) != EngineJava || c.Native() {
-		t.Fatalf("default engine = %q native=%v (%v), want java", c.Get(MCPEngine), c.Native(), err)
+	if err != nil || c.Get(MCPEngine) != EngineNative || c.Engine() != EngineNative || !c.Native() || c.EngineReason() != "" {
+		t.Fatalf("default engine = %q effective %q native=%v (%v), want native", c.Get(MCPEngine), c.Engine(), c.Native(), err)
 	}
-	t.Setenv(MCPEngine, "native")
-	if c, _, err = Load(""); err != nil || !c.Native() {
-		t.Errorf("native not selected: %v", err)
+	t.Setenv(MCPEngine, "java")
+	if c, _, err = Load(""); err != nil || c.Native() || c.Engine() != EngineJava {
+		t.Errorf("java not selected: %v", err)
 	}
 	t.Setenv(MCPEngine, "graal")
-	if c, warnings, err := Load(""); err != nil || c.Native() || !strings.Contains(strings.Join(warnings, "\n"), "is not java or native") {
+	if c, warnings, err := Load(""); err != nil || !c.Native() || !strings.Contains(strings.Join(warnings, "\n"), "is not java or native; using the default native") {
 		t.Errorf("unknown engine accepted: %v %q", err, warnings)
+	}
+}
+
+// The default engine is native only while it can serve every toolset asked
+// for; a toolset with no native tools (or `default`, which brings back
+// dependency-risks) keeps the java container. A chosen engine is kept.
+func TestDefaultEngineFallsBackToJavaForToolsetsNativeLacks(t *testing.T) {
+	for _, tc := range []struct {
+		engine, toolsets, want, reason string
+	}{
+		{"", "", EngineJava, "dependency-risks"},
+		{"", "default", EngineJava, "dependency-risks"},
+		{"", "issues,sources", EngineJava, "sources"},
+		{"", "issues, rules", EngineNative, ""},
+		{"", DefaultMCPToolsets, EngineNative, ""},
+		{EngineNative, "issues,sources", EngineNative, ""},
+		{EngineJava, "issues", EngineJava, ""},
+	} {
+		setup(t, "", "")
+		t.Setenv(MCPEngine, tc.engine)
+		if tc.toolsets != "" {
+			t.Setenv(MCPToolsets, tc.toolsets)
+		} else {
+			// empty in config.env hands the choice to the MCP server
+			if err := os.WriteFile(filepath.Join(os.Getenv("SONARLESS_HOME"), "config.env"), []byte(MCPToolsets+"=\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c, _, err := Load("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.Engine(); got != tc.want || c.Native() != (tc.want == EngineNative) {
+			t.Errorf("engine %q toolsets %q: engine %s native=%v, want %s", tc.engine, tc.toolsets, got, c.Native(), tc.want)
+		}
+		if r := c.EngineReason(); (tc.reason == "") != (r == "") || !strings.Contains(r, tc.reason) {
+			t.Errorf("engine %q toolsets %q: reason %q, want one naming %q", tc.engine, tc.toolsets, r, tc.reason)
+		}
 	}
 }
 

@@ -81,8 +81,8 @@ Every other command stops before it starts or reaches anything.
 | `SONARLESS_SONARQUBE_VERSION` | `26.12.0.136340-community` | `sonarqube` image tag |
 | `SONARLESS_SERVER_PORT` | `9234` | web UI and API port (127.0.0.1) |
 | `SONARLESS_ADMIN_USER` / `SONARLESS_ADMIN_PASS` | `admin` / `admin` | local admin |
-| `SONARLESS_MCP_PORT` | `9235` | shared MCP container port (127.0.0.1) |
-| `SONARLESS_MCP_ENGINE` | `java` | what answers the SonarQube MCP tools: `java` runs the sonarqube-mcp container; `native` (experimental) answers the same tools inside sonarless-mcp from the SonarQube Web API, with no MCP container ([below](#mcp-engine)) |
+| `SONARLESS_MCP_PORT` | `9235` | shared MCP container port (127.0.0.1), `java` engine only |
+| `SONARLESS_MCP_ENGINE` | `native` | what answers the SonarQube MCP tools: `native` answers them inside sonarless-mcp from the SonarQube Web API, with no MCP container; `java` runs the sonarqube-mcp container, and is what the default turns into when `SONARLESS_MCP_TOOLSETS` asks for a toolset native lacks ([below](#mcp-engine)) |
 | `SONARLESS_MCP_IMAGE` | `sonarsource/sonarqube-mcp:latest` | SonarQube MCP server image |
 | `SONARLESS_GATEWAY_PORT` | `9233` | gateway that HTTP clients connect to (127.0.0.1); re-run `setup` after changing it |
 | `SONARLESS_MCP_TOOLSETS` | `coverage,duplications,issues,measures,projects,quality-gates,rules,security-hotspots` | comma-separated MCP toolsets to enable; see [MCP toolsets](#mcp-toolsets) |
@@ -131,28 +131,31 @@ drops about 7% of the tool list (1.4 of 21.7 KB with one remote, MCP server
 1.33); every tool the skill and these docs name stays.
 
 - `SONARLESS_MCP_TOOLSETS=default` leaves the choice to the MCP server again
-  (`dependency-risks` comes back), for a remote with Advanced Security.
+  (`dependency-risks` comes back), for a remote with Advanced Security. Only
+  the `java` engine has that tool, so with the engine left at its default
+  this setting uses `java`.
 - To add other toolsets, list them: for example
   `coverage,duplications,issues,measures,projects,quality-gates,rules,security-hotspots,dependency-risks,sources,languages,system,webhooks,portfolios`
   also enables the server's opt-in Server toolsets. The names are the
   server's `SONARQUBE_TOOLSETS`; an unknown name is ignored and `projects` is
-  always on.
+  always on. A toolset outside the default ones has no native tools, so with
+  the engine left at its default, listing one uses `java`
+  ([MCP engine](#mcp-engine)).
 
-The setting applies to the local and every remote MCP container; changing it
-recreates them on next use.
+The setting applies to the local and every remote server, with either engine;
+with `java`, changing it recreates the MCP containers on next use.
 
 ### MCP engine
 
-By default (`SONARLESS_MCP_ENGINE=java`) the SonarQube MCP tools come from
-SonarSource's sonarqube-mcp server, a Java program in the shared MCP container.
-`SONARLESS_MCP_ENGINE=native` is the new, faster alternative, **opt-in for
-now and planned to become the default** (see [Roadmap](#native-engine-roadmap)): sonarless-mcp
-answers the same tools itself, in the stdio bridge and the gateway, by calling
-the SonarQube Web API with the shared token. No MCP container is created,
-started or pulled (locally or for remotes), and there is no class-data archive:
-the first tool call is answered in about 35 ms from process start instead of
-3 to 8 s, and the ~180 MiB of the MCP container are gone
+By default (`SONARLESS_MCP_ENGINE=native`) sonarless-mcp answers the SonarQube
+MCP tools itself, in the stdio bridge and the gateway, by calling the
+SonarQube Web API with the shared token. No MCP container is created, started
+or pulled (locally or for remotes), and there is no class-data archive: the
+first tool call is answered in about 35 ms from process start instead of 3 to
+8 s, and the ~180 MiB of the MCP container are gone
 ([measured](performance.md#native-mcp-engine)).
+`SONARLESS_MCP_ENGINE=java` runs SonarSource's sonarqube-mcp server instead, a
+Java program in the shared MCP container.
 
 - **The same tools.** It serves the 17 tools of the default toolsets of
   sonarqube-mcp 1.34 with their exact names, descriptions and input schemas,
@@ -164,11 +167,14 @@ the first tool call is answered in about 35 ms from process start instead of
 - **Only those tools.** `SONARLESS_MCP_TOOLSETS` and `SONARLESS_MCP_READ_ONLY`
   filter them as they do the Java server (`projects` is always on); a toolset
   outside the default ones (`dependency-risks`, `sources`, `languages`,
-  `system`, `webhooks`, `portfolios`) has no native tools, and sonarless-mcp
-  says so on stderr. Use the `java` engine for those.
+  `system`, `webhooks`, `portfolios`) has no native tools. With the engine
+  left at its default, asking for one (or for `default`, which brings
+  `dependency-risks` back) uses `java`, and `status` and `doctor` say why;
+  with `SONARLESS_MCP_ENGINE=native` set, those toolsets are left out and
+  sonarless-mcp says so on stderr.
 - **Remotes too.** With `native`, remote servers are queried directly from
   sonarless-mcp as well; they need no MCP container or port.
-- `sonarless-mcp status` shows which engine is in use. Switching takes effect
+- `sonarless-mcp status` shows which engine is in use (`doctor` too). Switching takes effect
   for new bridge sessions and after a gateway restart (`sonarless-mcp stop --all`,
   then the next client starts it); a leftover MCP container is stopped by
   `stop` or the idle stop.
@@ -178,7 +184,7 @@ the first tool call is answered in about 35 ms from process start instead of
 Measured on the same machine and project; method in
 [Performance](performance.md#native-mcp-engine).
 
-| | `java` (default today) | `native` (opt-in) | Difference |
+| | `java` | `native` (default) | Difference |
 |---|---|---|---|
 | First tool call, MCP container stopped (the usual state after the idle stop) | 5.5 s median (2.9 to 8.4 s) | 0.035 s median (0.031 to 0.042 s) | about 157x faster |
 | `initialize` answered | 3.0 s | 0.022 s | about 136x faster |
@@ -190,18 +196,16 @@ Measured on the same machine and project; method in
 | Tools | every toolset of sonarqube-mcp | the 17 tools of the default toolsets | non-default toolsets need `java` |
 | Output | sonarqube-mcp itself | the same: `tools/list` identical, 30 of 36 results byte-identical in a live comparison (the rest: the SonarQube URL in error texts, and data that changed between runs) | |
 
-#### Native engine roadmap
+#### Choosing the engine
 
-1. **Now: opt-in.** Run `sonarless-mcp config set SONARLESS_MCP_ENGINE native`
-   (or export the variable) to use it; `java` stays the default.
-2. **Next: the default.** `native` becomes the default once it has run on
-   real installs for a while (remotes included), a daily automated check
-   compares it against the latest sonarqube-mcp image, so a change upstream
-   is noticed, and the agent-skill bench passes with it. The change will be
-   called out in the release notes.
-3. **Always available: `java`.** `SONARLESS_MCP_ENGINE=java` keeps the
-   sonarqube-mcp container for the toolsets the native engine doesn't cover,
-   or to rule the engine out when something looks wrong.
+- **`native` is the default**, unless `SONARLESS_MCP_TOOLSETS` asks for a
+  toolset only `java` serves (above).
+- **`java` stays available.** `sonarless-mcp config set SONARLESS_MCP_ENGINE java`
+  keeps the sonarqube-mcp container: for the toolsets the native engine
+  doesn't cover, for tools a newer sonarqube-mcp image adds before the native
+  engine has them (it mirrors sonarqube-mcp 1.34), or to rule the engine out
+  when something looks wrong. The class-data archive and the MCP image pull
+  only happen with `java`.
 
 ### MCP class-data archive (AppCDS)
 
@@ -250,8 +254,8 @@ sonarless-mcp appcds rebuild --no-wait # start the build and return
 build, a rejected archive). The MCP server uses the new archive from its next
 start: `sonarless-mcp stop` or the idle stop.
 
-The native engine (`SONARLESS_MCP_ENGINE=native`) runs no JVM and uses no
-archive. `SONARLESS_MCP_APPCDS=false` recreates the MCP containers without the archive
+The archive is for the `java` engine only: the native engine (the default)
+runs no JVM and uses no archive. `SONARLESS_MCP_APPCDS=false` recreates the MCP containers without the archive
 on next use and builds none; `docker volume rm <instance>-cds` frees its disk
 space.
 

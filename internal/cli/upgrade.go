@@ -108,8 +108,8 @@ func upgradeCommand() *cobra.Command {
 		Aliases: []string{"update"},
 		Short:   "Upgrade sonarless-mcp to the latest release and refresh the MCP image",
 		Long: `Upgrade sonarless-mcp to the latest release, or to the release named by --version,
-then pull the latest SonarQube MCP image (the shared container picks it up the
-next time it starts from stopped).
+then, with the java engine, pull the latest SonarQube MCP image (the shared
+container picks it up the next time it starts from stopped).
 
 The release's checksums file must carry a Sigstore (cosign keyless) signature
 made by this repository's release workflow on GitHub Actions, and the archive

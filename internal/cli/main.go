@@ -301,8 +301,8 @@ Change one with ` + "`sonarless-mcp config set <KEY> <VALUE>`" + ` and remove it
 		Short: "MCP stdio server for AI clients (shares one SonarQube MCP for all of them)",
 		Long: `Speak MCP on stdin/stdout, proxying to the shared SonarQube MCP server.
 
-Starts the shared SonarQube server and MCP container on demand (resuming the
-existing ones), keeps the token valid, and defaults every tool's projectKey to
+Starts the shared SonarQube server on demand (and, with the java engine, the
+MCP container), resuming the existing ones, keeps the token valid, and defaults every tool's projectKey to
 the workspace's project. Clients that speak Streamable HTTP can skip this
 process and connect to the gateway ("sonarless-mcp serve") instead; setup
 picks per client. See "sonarless-mcp mcp-config <client>" for both snippets.`,

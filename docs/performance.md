@@ -227,8 +227,8 @@ built it again in about 10 s, and the next start was `used` again.
 
 ## Native MCP engine
 
-The native engine is opt-in today and planned to become the default
-([roadmap](configuration.md#native-engine-roadmap)). At a glance:
+The native engine is the default; `java` stays selectable
+([choosing the engine](configuration.md#choosing-the-engine)). At a glance:
 
 | Metric | `java` | `native` | Factor |
 |---|---|---|---|

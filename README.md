@@ -3,8 +3,9 @@
 # sonarless-mcp
 
 Local SonarQube for any project, built for AI agents: **one** shared SonarQube
-server and **one** shared [SonarQube MCP server](https://github.com/SonarSource/sonarqube-mcp-server)
-per machine, used by every client (Claude Code, Grok Build (Cursor), opencode,
+server and **one** shared SonarQube MCP server (the tools of SonarSource's
+[sonarqube-mcp](https://github.com/SonarSource/sonarqube-mcp-server), answered
+natively or by its container) per machine, used by every client (Claude Code, Grok Build (Cursor), opencode,
 VS Code, Codex) at once. Single binary for Linux, macOS and Windows.
 
 > **Standing on the shoulders of [gitricko/sonarless](https://github.com/gitricko/sonarless).**
@@ -18,7 +19,7 @@ VS Code, Codex) at once. Single binary for Linux, macOS and Windows.
 | | sonarless | sonarless-mcp |
 |---|---|---|
 | Runs on | bash + jq + curl (Linux/macOS) | single Go binary (Linux/macOS/Windows) |
-| MCP | — | one shared MCP container for all clients, reached directly over HTTP through one gateway (or a stdio bridge), project key filled in per workspace |
+| MCP | — | one shared MCP server for all clients (native, or the sonarqube-mcp container), reached directly over HTTP through one gateway (or a stdio bridge), project key filled in per workspace |
 | Project key | directory name | `sonar-project.properties`, `.sonarcloud.properties`, Maven, Gradle (Groovy/Kotlin), `pyproject.toml`, .NET, CI pipelines, `package.json` (JS/TS projects), `go.mod`, `Cargo.toml`, `setup.cfg`, `composer.json` |
 | Scanner | sonar-scanner CLI | CLI, Maven, Gradle or dotnet-sonarscanner, picked per project |
 | Resources | server runs until stopped | stops itself after 30 min unused, resumes on next use |
@@ -107,18 +108,18 @@ Scanners, project key detection, exit status (`scan --fail-on-gate` for CI),
 Found a bug? `sonarless-mcp feedback` drafts the GitHub issue, scrubbed of
 your paths, names, remote URLs and tokens, and shows it before sending.
 
-### Faster: the native MCP engine (opt-in)
+### Fast: the native MCP engine
 
-By default the SonarQube MCP tools come from SonarSource's sonarqube-mcp, a
-Java server in its own container. sonarless-mcp can answer the same 17 tools
-itself instead, with no MCP container. It is opt-in for now and planned to
-become the default:
+sonarless-mcp answers the 17 SonarQube MCP tools itself, from SonarQube's Web
+API, with no MCP container. SonarSource's sonarqube-mcp, a Java server in its
+own container, stays available for the toolsets the native engine doesn't
+cover:
 
 ```sh
-sonarless-mcp config set SONARLESS_MCP_ENGINE native
+sonarless-mcp config set SONARLESS_MCP_ENGINE java
 ```
 
-| | `java` (default) | `native` |
+| | `java` | `native` (default) |
 |---|---|---|
 | First tool call after the idle stop | 5.5 s | 0.035 s (~157x) |
 | Memory for the MCP tools | 178 MiB | 0 extra |
@@ -126,7 +127,7 @@ sonarless-mcp config set SONARLESS_MCP_ENGINE native
 
 <p align="center"><img src="docs/img/engine-race.svg" alt="After the idle stop the java engine answers its first tool call in 5.5 s, the native engine in 0.035 s" width="100%"></p>
 
-Details, the roadmap and the comparison:
+Details and the comparison:
 [docs/configuration.md](docs/configuration.md#mcp-engine).
 
 To compare with your CI's SonarQube and make local scans judge like it:

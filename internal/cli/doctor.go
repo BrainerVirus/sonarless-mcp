@@ -815,17 +815,21 @@ func checkRemotes(ctx context.Context, d *doctorEnv) []doctorCheck {
 func checkEngine(ctx context.Context, d *doctorEnv, dockerOK bool) doctorCheck {
 	cfg := d.e.cfg
 	if cfg.Native() {
-		return pass("engine", "native (experimental): sonarless-mcp answers the SonarQube tools, no MCP container")
+		return pass("engine", "native: sonarless-mcp answers the SonarQube tools, no MCP container")
+	}
+	java := "java (the sonarqube-mcp container)"
+	if why := cfg.EngineReason(); why != "" {
+		java = "java (" + why + "; the sonarqube-mcp container)"
 	}
 	if !dockerOK {
-		return pass("engine", "java (the sonarqube-mcp container)")
+		return pass("engine", java)
 	}
 	cds := mcp.ArchiveStatus(ctx, cfg)
 	if cds.State == mcp.CDSFailed {
 		return problem("engine", checkWarn, "java; the MCP class-data archive failed: "+cds.Detail+" (the MCP server starts slower)",
 			"sonarless-mcp appcds rebuild")
 	}
-	return pass("engine", "java (the sonarqube-mcp container); class-data archive "+cdsLine(&cds))
+	return pass("engine", java+"; class-data archive "+cdsLine(&cds))
 }
 
 func checkSkill(d *doctorEnv) doctorCheck {

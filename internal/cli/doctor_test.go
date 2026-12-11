@@ -86,7 +86,7 @@ func doctorFixture(t *testing.T, f dockerFake) *doctorEnv {
 	t.Setenv("COPILOT_HOME", "")
 	t.Setenv("SONARLESS_INSTANCE", "doctest")
 	t.Setenv("SONARLESS_AUTO_UPDATE", "")
-	t.Setenv("SONARLESS_MCP_ENGINE", "")
+	t.Setenv("SONARLESS_MCP_ENGINE", "java") // the container checks; native has its own test
 	for _, k := range []string{"SONARLESS_SERVER_PORT", "SONARLESS_MCP_PORT", "SONARLESS_GATEWAY_PORT"} {
 		t.Setenv(k, strconv.Itoa(freePort(t)))
 	}
@@ -435,7 +435,7 @@ func TestGivenTheNativeEngineWhenDoctorRunsThenEngineSaysSoAndNoMCPPortIsChecked
 	e, _ := load("", false)
 	d.e = e
 	r := collectDoctor(context.Background(), d)
-	wantCheck(t, findCheck(t, r, "engine"), checkPass, "native (experimental)", "")
+	wantCheck(t, findCheck(t, r, "engine"), checkPass, "native: sonarless-mcp answers", "")
 	for _, c := range r.Checks {
 		if c.ID == "port.mcp" || c.ID == "container.mcp" {
 			t.Errorf("native engine checked %s", c.ID)

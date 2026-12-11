@@ -70,15 +70,58 @@ const (
 // categories with no HTTP tools (analysis, ide, cag) are left out.
 const DefaultMCPToolsets = "coverage,duplications,issues,measures,projects,quality-gates,rules,security-hotspots"
 
-// SONARLESS_MCP_ENGINE values: the sonarqube-mcp container (default) or the
-// engine built into sonarless-mcp.
+// SONARLESS_MCP_ENGINE values: the sonarqube-mcp container or the engine
+// built into sonarless-mcp (the default).
 const (
 	EngineJava   = "java"
 	EngineNative = "native"
 )
 
+// NativeToolsets are the MCP toolsets the native engine has tools for: every
+// tool of DefaultMCPToolsets. internal/mcp/native's tests keep it in step.
+var NativeToolsets = strings.Split(DefaultMCPToolsets, ",")
+
+// Engine is the engine that answers the SonarQube MCP tools. A chosen
+// SONARLESS_MCP_ENGINE is kept; the default is native unless
+// SONARLESS_MCP_TOOLSETS asks for a toolset it has no tools for (`default`
+// or empty brings back dependency-risks), which keeps the java container.
+func (c *Config) Engine() string {
+	if c.sources[MCPEngine] == "default" && len(c.nativeLacks()) > 0 {
+		return EngineJava
+	}
+	return c.values[MCPEngine]
+}
+
 // Native reports whether the SonarQube MCP tools are answered in-process.
-func (c *Config) Native() bool { return c.values[MCPEngine] == EngineNative }
+func (c *Config) Native() bool { return c.Engine() == EngineNative }
+
+// EngineReason says why the default engine is java, or "".
+func (c *Config) EngineReason() string {
+	if c.sources[MCPEngine] != "default" {
+		return ""
+	}
+	lacks := c.nativeLacks()
+	if len(lacks) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s asks for %s, which only the java engine serves", MCPToolsets, strings.Join(lacks, ", "))
+}
+
+// nativeLacks lists the toolsets SONARLESS_MCP_TOOLSETS asks for that the
+// native engine has no tools for.
+func (c *Config) nativeLacks() []string {
+	spec := strings.TrimSpace(c.values[MCPToolsets])
+	if spec == "" || strings.EqualFold(spec, "default") {
+		return []string{"dependency-risks"} // the MCP server's own default has it
+	}
+	var out []string
+	for _, t := range strings.Split(spec, ",") {
+		if t = strings.TrimSpace(t); t != "" && !slices.Contains(NativeToolsets, t) && !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
 
 // Keys is the full list of supported settings.
 var Keys = []Key{
@@ -87,14 +130,14 @@ var Keys = []Key{
 	{Name: AdminUser, Default: "admin", Help: "local admin user"},
 	{Name: AdminPass, Default: "admin", Help: "local admin password"},
 	{Name: PluginsDirKey, Help: "dir of extra plugin jars (default: <config dir>/plugins)"},
-	{Name: MCPPort, Default: "9235", Help: "host port for the shared MCP server (127.0.0.1)"},
+	{Name: MCPPort, Default: "9235", Help: "host port for the shared MCP container (127.0.0.1), java engine only"},
 	{Name: GatewayPort, Default: "9233", Help: "host port of the gateway AI clients connect to directly over HTTP (127.0.0.1)"},
 	{Name: MCPImage, Default: "sonarsource/sonarqube-mcp:latest", Help: "SonarQube MCP server image"},
 	{Name: MCPToolsets, Default: DefaultMCPToolsets, HelpDefault: "the MCP server's own minus dependency-risks; see docs/configuration.md",
 		Help: "comma-separated toolset names the MCP server enables; the value `default` (or empty) hands the choice to the MCP server"},
 	{Name: MCPReadOnly, Default: "false", Help: "disable MCP write tools"},
 	{Name: MCPJavaOpts, Default: "-Xmx64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=32m -XX:MaxMetaspaceSize=128m -Xss512k", Help: "JVM options of the shared MCP server (JAVA_TOOL_OPTIONS); a small heap and C1-only JIT keep it near 200 MiB; none leaves the JVM defaults"},
-	{Name: MCPEngine, Default: EngineJava, Help: "what answers the SonarQube MCP tools: java runs the sonarqube-mcp container; native (experimental) answers the same tools inside sonarless-mcp from the SonarQube Web API, with no MCP container"},
+	{Name: MCPEngine, Default: EngineNative, Help: "what answers the SonarQube MCP tools: native answers them inside sonarless-mcp from the SonarQube Web API, with no MCP container; java runs the sonarqube-mcp container (by default only when SONARLESS_MCP_TOOLSETS asks for a toolset native lacks)"},
 	{Name: MCPAppCDS, Default: "true", Help: "start the shared MCP server from a class-data archive (AppCDS) built in the background for its image and JVM options: ready in about half the time with ~30 MiB less memory; false neither builds nor uses one"},
 	{Name: IdleTimeoutKey, Default: "30m", Help: "stop server+MCP after this long unused; 0 disables"},
 	{Name: WebHeap, Default: "256m", Help: "max Java heap of SonarQube's web server (SonarQube's own default is 512m)"},

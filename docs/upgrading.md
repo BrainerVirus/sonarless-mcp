@@ -14,7 +14,7 @@ runs the new binary's `version` as a smoke test, and only then replaces the
 running binary atomically. Any failed check leaves the installed binary
 untouched and exits 1.
 
-It also pulls the latest SonarQube MCP image (`SONARLESS_MCP_IMAGE`), which the
+With the `java` engine it also pulls the latest SonarQube MCP image (`SONARLESS_MCP_IMAGE`), which the
 shared MCP container picks up the next time it starts from stopped, never in
 the middle of a session. Then it has the new binary run `skill sync`, so the
 [agent skill](clients.md#agent-skill) copies in your home directory take the

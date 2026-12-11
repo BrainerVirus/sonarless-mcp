@@ -135,7 +135,9 @@ the local project to carry CI's key too.
   runs. If the server is down or you are off the VPN, the agent gets a clear
   tool error and keeps using the local server; the next call after you
   reconnect works.
-- A remote's MCP container starts on its first successful use and stops with
-  the rest when idle, so configured but unused remotes cost nothing.
+- With the default native engine a remote needs no container. With
+  `SONARLESS_MCP_ENGINE=java`, a remote's MCP container starts on its first
+  successful use and stops with the rest when idle, so configured but unused
+  remotes cost nothing.
 - Settings live in `remotes.json` in the config dir; each token in its own
   private file, `remotes/<name>.token` (mode 0600), never in `remotes.json`.
