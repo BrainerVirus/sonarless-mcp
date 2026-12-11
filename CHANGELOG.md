@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.24.1](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.24.0...v0.24.1) (2026-12-11)
+
+### Bug Fixes
+
+* **remote:** never compare project keys longer than SonarQube allows ([#64](https://github.com/BrainerVirus/sonarless-mcp/issues/64)) ([bfcae13](https://github.com/BrainerVirus/sonarless-mcp/commit/bfcae13405d6d12370b141f8165a88edb86bb0c9))
+
 ## [0.24.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.23.2...v0.24.0) (2026-12-11)
 
 ### Features
