@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.23.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.22.0...v0.23.0) (2026-12-11)
+
+### Features
+
+* **mcp:** native engine by default; upgrade exit 1 without verifier; project port warning ([#51](https://github.com/BrainerVirus/sonarless-mcp/issues/51)) ([645af4c](https://github.com/BrainerVirus/sonarless-mcp/commit/645af4caffc66942c7a69ff722cb4e0b937e3952))
+
 ## [0.22.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.21.1...v0.22.0) (2026-12-10)
 
 ### Features
