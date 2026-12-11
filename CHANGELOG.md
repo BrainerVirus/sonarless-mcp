@@ -2,6 +2,16 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.24.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.23.2...v0.24.0) (2026-12-11)
+
+### Features
+
+* **agent:** sonarless_new_code tool, and where new code starts in sonarless_scan ([#61](https://github.com/BrainerVirus/sonarless-mcp/issues/61)) ([038e8d5](https://github.com/BrainerVirus/sonarless-mcp/commit/038e8d5426c1d63ce2ed8658a642db421dac5bdc)), closes [#60](https://github.com/BrainerVirus/sonarless-mcp/issues/60)
+
+### Bug Fixes
+
+* **feedback:** keep plain words after token: or password= out of the scrub ([#62](https://github.com/BrainerVirus/sonarless-mcp/issues/62)) ([52d9aa3](https://github.com/BrainerVirus/sonarless-mcp/commit/52d9aa347218895beaa89dd6ee237a48ca8ac45a)), closes [#60](https://github.com/BrainerVirus/sonarless-mcp/issues/60)
+
 ## [0.23.2](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.23.1...v0.23.2) (2026-12-11)
 
 ### Bug Fixes
