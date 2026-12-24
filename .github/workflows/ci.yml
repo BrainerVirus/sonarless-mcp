@@ -69,14 +69,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # aws-lc-sys records the short names of its files (AWS-LC~2.0). Those change
+      # when a cache is restored, and it was rebuilt every time with all that use it.
+      - name: no short file names
+        if: runner.os == 'Windows'
+        run: fsutil 8dot3name set 1
       # rustup is on every runner and installs the toolchain rust-toolchain.toml
       # names on the first cargo call.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v1-rust
       - run: cargo fmt --check
         if: runner.os == 'Linux'
       - run: cargo clippy --locked --all-targets -- -D warnings
         if: runner.os != 'Windows' # the lint-windows job
-      - run: cargo test --locked -v
+      - run: cargo test --locked
         if: ${{ !cancelled() }} # a lint failure must not hide what a platform breaks
 
   # Lints the Windows code on Linux, in a third of the time.
