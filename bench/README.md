@@ -120,8 +120,8 @@ passed at a lower rate (2/3). In those failed runs Haiku called a made-up
 `mcp-client` binary, or did not load the skill, so the new lines played no
 part. This is the same variance described above.
 
-On Claude Code 2.1.357 Haiku no longer loads the skill at all (0 of 71 runs, with
-any description), so what it taught was lost. What every agent needs moved to
+On Claude Code 2.1.357 Haiku no longer loads the skill at all (0 of 101 runs, with
+the old or the new description), so what it taught was lost. What every agent needs moved to
 the server instructions, which are always read: `sonarless-mcp stop`,
 `sonarless-mcp upgrade --check`, `sonarless-mcp skill list`, who adds a remote, and when to scan or
 sync. Those cases pass again without the skill. An unknown command now names
