@@ -7,12 +7,11 @@ import (
 
 // Item names, as they appear in plans, issue markers and commit subjects.
 const (
-	itemSonarQube  = "sonarqube"
-	itemScanner    = "sonar-scanner-cli"
-	itemRust       = "rust"
-	itemMCPServer  = "sonarqube-mcp-server"
-	itemGoReleaser = "goreleaser"
-	itemCosign     = "cosign"
+	itemSonarQube = "sonarqube"
+	itemScanner   = "sonar-scanner-cli"
+	itemRust      = "rust"
+	itemMCPServer = "sonarqube-mcp-server"
+	itemCosign    = "cosign"
 )
 
 // policy is what a newer upstream release may do on its own.
@@ -78,12 +77,11 @@ type Decision struct {
 }
 
 var displayName = map[string]string{
-	itemSonarQube:  "SonarQube Community Build",
-	itemScanner:    "sonar-scanner-cli",
-	itemRust:       "Rust",
-	itemMCPServer:  "SonarQube MCP server",
-	itemGoReleaser: "GoReleaser",
-	itemCosign:     "cosign",
+	itemSonarQube: "SonarQube Community Build",
+	itemScanner:   "sonar-scanner-cli",
+	itemRust:      "Rust",
+	itemMCPServer: "SonarQube MCP server",
+	itemCosign:    "cosign",
 }
 
 // decide applies s's policy. It is pure: no I/O, no clock.
@@ -173,7 +171,7 @@ func decide(s source) Decision {
 		d.Reviews = append(d.Reviews, Review{
 			Item: s.Item, Version: top.raw,
 			Title: fmt.Sprintf("%s %s: release-signing toolchain update needs review", name, top.raw),
-			Body:  reviewBody(s, byRaw[top.raw], "a newer release ("+classify(cur, top).String()+")", "This tool builds or signs the release (`.github/workflows/release.yml`), so it is never bumped automatically. Read the notes, then bump the exact version in release.yml (and ci.yml for GoReleaser) by hand."),
+			Body:  reviewBody(s, byRaw[top.raw], "a newer release ("+classify(cur, top).String()+")", "This tool signs the release (`.github/workflows/release.yml`), so it is never bumped automatically. Read the notes, then bump the exact version in release.yml by hand."),
 		})
 		parts = append(parts, "review "+top.raw+" (signing: human only)")
 	}

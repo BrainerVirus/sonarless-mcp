@@ -20,22 +20,20 @@ const scannerRepo = "sonarsource/sonar-scanner-cli"
 
 // Pins are the upstream versions the repo pins today.
 type Pins struct {
-	SonarQube  string `json:"sonarqube"`  // image tag, 26.6.0.123539-community
-	Scanner    string `json:"scanner"`    // image tag, 12.4
-	Rust       string `json:"rust"`       // rust-toolchain.toml channel, 1.100.1
-	GoReleaser string `json:"goreleaser"` // release.yml, v2.19.0
-	Cosign     string `json:"cosign"`     // release.yml, v3.1.4
+	SonarQube string `json:"sonarqube"` // image tag, 26.6.0.123539-community
+	Scanner   string `json:"scanner"`   // image tag, 12.4
+	Rust      string `json:"rust"`      // rust-toolchain.toml channel, 1.100.1
+	Cosign    string `json:"cosign"`    // release.yml, v3.1.4
 }
 
 // ScannerImage is the full scanner image reference.
 func (p Pins) ScannerImage() string { return scannerRepo + ":" + p.Scanner }
 
 var (
-	reSonarQube  = regexp.MustCompile(`\bkey\(\s*SONARQUBE_VERSION,\s*"([^"]+)"`)
-	reScanner    = regexp.MustCompile(`\bproject_key\(\s*SCANNER_IMAGE,\s*"` + regexp.QuoteMeta(scannerRepo) + `:([^"]+)"`)
-	reChannel    = regexp.MustCompile(`(?m)^channel = "([^"]+)"`)
-	reGoReleaser = regexp.MustCompile(`(?m)^\s+version: (v\S+)`)
-	reCosign     = regexp.MustCompile(`(?m)^\s+cosign-release: (v\S+)`)
+	reSonarQube = regexp.MustCompile(`\bkey\(\s*SONARQUBE_VERSION,\s*"([^"]+)"`)
+	reScanner   = regexp.MustCompile(`\bproject_key\(\s*SCANNER_IMAGE,\s*"` + regexp.QuoteMeta(scannerRepo) + `:([^"]+)"`)
+	reChannel   = regexp.MustCompile(`(?m)^channel = "([^"]+)"`)
+	reCosign    = regexp.MustCompile(`(?m)^\s+cosign-release: (v\S+)`)
 )
 
 func readFile(root, rel string) (string, error) {
@@ -73,9 +71,6 @@ func readPins(root string) (Pins, error) {
 	}
 	rel, err := readFile(root, releaseFile)
 	if err != nil {
-		return p, err
-	}
-	if p.GoReleaser, err = find(reGoReleaser, rel, "GoReleaser version", releaseFile); err != nil {
 		return p, err
 	}
 	if p.Cosign, err = find(reCosign, rel, "cosign-release", releaseFile); err != nil {

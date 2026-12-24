@@ -13,15 +13,20 @@ the next push's run does. Merge nothing else until the release is out.
 
 ## The workflow
 
-`release.yml` has three jobs on purpose: `plan` finds the version, `build`
-compiles without secrets or write access, and `release` signs and publishes
-without running cargo. Compiling runs code of every crate, so it never moves
-next to a token or the signing identity (`upstream.yml` is split the same way).
+`release.yml` runs three things at once: `ci` (the same checks as a PR), and
+`plan`, which finds the version, followed by `build`. When all pass, `release`
+signs and publishes. They are separate jobs on purpose: `build` compiles without
+secrets or write access, and `release` never runs cargo. Compiling runs code of
+every crate, so it never moves next to a token or the signing identity
+(`upstream.yml` is split the same way).
 
-`.goreleaser.yaml` builds all six platforms with cargo-zigbuild on a macOS
-runner (the macOS binaries need Apple's SDK). What builds the signed files is
-pinned: zig and cargo-zigbuild by hash in `.github/release/requirements.txt`,
-crates by `Cargo.lock`, the compiler by `rust-toolchain.toml`.
+`build.yml` builds each platform in a job of its own with cargo-zigbuild, the
+macOS ones on a Mac (they need Apple's SDK), and `.github/scripts/build-archive.sh`
+packs it. CI calls the same workflow for a quick build: less optimized, from a
+cache. A release is fully optimized and restores no cache. What builds the
+signed files is pinned: zig and cargo-zigbuild by hash in
+`.github/release/requirements.txt`, crates by `Cargo.lock`, the compiler by
+`rust-toolchain.toml`.
 
 ## What installed binaries depend on
 
@@ -33,7 +38,7 @@ following breaks them, so it needs a path for the binaries already out there:
   `src/update/signature.rs`, `install.sh` and `install.ps1` pin it. Renaming the
   workflow, releasing from a tag or signing anything else changes it, and every
   installed binary then refuses the new release.
-- **The names** `sonarless-mcp_<os>_<arch>` (the archives in `.goreleaser.yaml`)
+- **The names** `sonarless-mcp_<os>_<arch>` (the archives `.github/scripts/build-archive.sh` packs)
   and `checksums.txt`.
 - **The `version` command**, the upgrade's smoke test, with `--version` as
   fallback.

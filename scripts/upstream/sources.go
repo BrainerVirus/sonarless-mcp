@@ -164,8 +164,6 @@ func (e endpoints) sources(ctx context.Context, p Pins) ([]source, []error) {
 		{source{Item: itemMCPServer, Policy: policyNotice,
 			ChangesURL: "https://github.com/SonarSource/sonarqube-mcp-server/releases"},
 			func() ([]release, error) { return e.githubReleases(ctx, "SonarSource/sonarqube-mcp-server") }},
-		{source{Item: itemGoReleaser, Current: p.GoReleaser, Policy: policySigning},
-			func() ([]release, error) { return e.githubReleases(ctx, "goreleaser/goreleaser") }},
 		{source{Item: itemCosign, Current: p.Cosign, Policy: policySigning},
 			func() ([]release, error) { return e.githubReleases(ctx, "sigstore/cosign") }},
 	}

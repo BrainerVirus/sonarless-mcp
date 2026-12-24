@@ -15,6 +15,11 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Without debug info crates compile and link faster, and their cache is smaller.
+env:
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+
 jobs:
   # Conventional Commits drive the version bump and release notes.
   commits:
@@ -70,9 +75,45 @@ jobs:
       - run: cargo fmt --check
         if: runner.os == 'Linux'
       - run: cargo clippy --locked --all-targets -- -D warnings
+        if: runner.os != 'Windows' # the lint-windows job
       - run: cargo test --locked
         if: ${{ !cancelled() }} # a lint failure must not hide what a platform breaks
-      # The maintainer tools (scripts/, bench/) are Go.
+
+  # Lints the Windows code on Linux, in a third of the time.
+  lint-windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: install cargo-zigbuild and zig
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --require-hashes -r .github/release/requirements.txt
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - run: rustup target add x86_64-pc-windows-gnu
+      - run: cargo-zigbuild clippy --locked --target x86_64-pc-windows-gnu --all-targets -- -D warnings
+
+  # The maintainer tools (scripts/, bench/) are Go. Next to the tests of the app
+  # because Windows needs minutes for each.
+  tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The bench's tests build the app's command line parser.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: tools
+          workspaces: ". -> target/bench"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -85,45 +126,19 @@ jobs:
         if: runner.os == 'Linux'
         run: go test -race ./...
 
-  # Builds a snapshot release once, for every OS/CPU, the way release.yml
-  # builds the real one (on a Mac, whose SDK the macOS binaries need); the
+  # Builds every OS/CPU the way release.yml does, only less optimized; the
   # installers jobs below install it.
   snapshot:
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # This job publishes nothing (--skip=publish), so it may restore a cache;
-      # the release job, which does publish, restores none.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
-        with:
-          key: snapshot
-      - name: install cargo-zigbuild and zig
-        run: |
-          python3 -m venv "$RUNNER_TEMP/zig"
-          "$RUNNER_TEMP/zig/bin/pip" install --require-hashes -r .github/release/requirements.txt
-          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          version: v2.20.6 # the same GoReleaser as release.yml
-          # No cosign here: signing runs only in release.yml, with its OIDC identity.
-          args: release --snapshot --clean --skip=publish,sign
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: snapshot
-          path: |
-            dist/*.tar.gz
-            dist/*.zip
-            dist/checksums.txt
-          if-no-files-found: error
-          retention-days: 1
+    uses: ./.github/workflows/build.yml
+    with:
+      version: 0.0.0-snapshot
 
   # Installs the snapshot with the real install scripts, so install.sh and
   # install.ps1 are exercised on every OS they target.
   installers:
-    needs: snapshot
+    # The required checks are these and test; a failure of a job they need keeps
+    # them from reporting, so it blocks a merge too.
+    needs: [snapshot, tools, lint-windows]
     strategy:
       fail-fast: false
       matrix:
@@ -136,8 +151,12 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: snapshot
+          pattern: snapshot-*
+          merge-multiple: true
           path: dist
+      - name: checksums
+        shell: bash
+        run: .github/scripts/checksums.sh
       # The single entry point (`install`) is valid sh and PowerShell; run it
       # the way users do, against the snapshot built above.
       - name: install (sh, piped like curl | sh)

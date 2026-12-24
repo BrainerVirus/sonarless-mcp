@@ -14,7 +14,7 @@ The pieces:
 | `.github/dependabot.yml` | weekly crate, Go module, npm and GitHub Actions updates, each at least a week old (cooldown; security updates skip it): one grouped PR per ecosystem for minor and patch updates, one PR per major |
 | `.github/workflows/workflows.yml` | when `.github/` changes: actionlint, and zizmor's security audit with `.github/zizmor.yml` (every action pinned to a commit) |
 | `.github/workflows/dependabot-automerge.yml` | turns on auto-merge (squash) for Dependabot's minor and patch PRs; labels the rest `needs-review` |
-| `.github/workflows/upstream.yml` + `scripts/upstream/` | daily: checks SonarQube, the scanner image, Rust, the SonarQube MCP server, GoReleaser and cosign; smoke-tests the result live; compares the latest MCP image's tools with the native engine's; opens the `deps/upstream` PR or issues |
+| `.github/workflows/upstream.yml` + `scripts/upstream/` | daily: checks SonarQube, the scanner image, Rust, the SonarQube MCP server and cosign; smoke-tests the result live; compares the latest MCP image's tools with the native engine's; opens the `deps/upstream` PR or issues |
 | `.github/workflows/ci-failure-issue.yml` | when `ci` fails on a `dependabot/*` or `deps/upstream` branch, opens one issue for that branch; closes it when CI passes there again |
 
 ## Decision table
@@ -22,12 +22,12 @@ The pieces:
 | Source | Patch | Minor | Major |
 |---|---|---|---|
 | Crates, Go modules, npm, GitHub Actions (Dependabot) | auto-merge | auto-merge | `needs-review` label, human merges |
-| `goreleaser/goreleaser-action`, `sigstore/cosign-installer`, `sigstore-*` crates (Dependabot) | `needs-review` | `needs-review` | `needs-review` |
+| `sigstore/cosign-installer`, `sigstore-*` crates (Dependabot) | `needs-review` | `needs-review` | `needs-review` |
 | SonarQube image (`SONARLESS_SONARQUBE_VERSION`) | bump | bump + review issue | review issue only |
 | Scanner image (`SONARLESS_SCANNER_IMAGE`) | bump | bump + review issue | review issue only |
 | Rust toolchain (`channel` in rust-toolchain.toml) | bump | review issue only | review issue only |
 | SonarQube MCP server (`sonarqube-mcp:latest`, no pin) | nothing | review issue | review issue |
-| GoReleaser, cosign (pinned in release.yml) | review issue | review issue | review issue |
+| cosign (pinned in release.yml) | review issue | review issue | review issue |
 
 "Bump" means: the change goes on the `deps/upstream` branch with every other
 compatible bump of the day, committed as `fix(deps): bump …`, and the PR
@@ -45,14 +45,13 @@ A review issue for a minor SonarQube, scanner or MCP server release is an
 "interesting addition": it carries the release link (and, for the MCP server,
 the trimmed release notes) so a human can decide whether sonarless-mcp should
 expose, document or default to something new. The release-signing toolchain
-(GoReleaser, cosign and their actions) is never changed automatically: it
+(cosign and its action) is never changed automatically: it
 decides what signs every release, and `src/update`
 depends on it.
 
 ## What needs a human
 
-- Majors of anything, minor Rust releases, and every GoReleaser or cosign
-  release: read the review issue, bump by hand in a normal PR.
+- Majors of anything, minor Rust releases, and every cosign release: read the review issue, bump by hand in a normal PR.
 - The tool drift issue ([below](#tool-drift)): the latest sonarqube-mcp
   lists tools the native engine does not serve as they are.
 - A `upstream-break` issue: the smoke test or CI fails with an update. A
@@ -145,7 +144,7 @@ Every run can be repeated without duplicating anything:
   tool lists open and closed issues with the `upstream` label through the REST
   API (all pages; not the search index, which lags) and matches the marker.
 - Review issues: one per item and version line (major.minor; the exact version
-  for GoReleaser and cosign). Open or closed, an existing one means "already
+  for cosign). Open or closed, an existing one means "already
   noticed".
 - Break issues: one per item and version. A smoke break is keyed by the pins
   it tried (SonarQube, scanner, MCP image); a CI break by its branch. A repeat

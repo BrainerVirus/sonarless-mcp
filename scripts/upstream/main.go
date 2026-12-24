@@ -1,5 +1,5 @@
 // Command upstream keeps sonarless-mcp's upstream pins current: it checks
-// SonarQube, the scanner image, Rust, the SonarQube MCP server, GoReleaser and
+// SonarQube, the scanner image, Rust, the SonarQube MCP server and
 // cosign, bumps the compatible ones on the deps/upstream branch once a live
 // smoke test passes, and opens issues for everything a human must look at.
 // docs/automation.md describes the decision table and the workflows.

@@ -75,5 +75,4 @@ updates:
         # The release-signing path gets its own PRs, always reviewed by a
         # human (dependabot-automerge.yml never merges them).
         exclude-patterns:
-          - goreleaser/goreleaser-action
           - sigstore/cosign-installer

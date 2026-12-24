@@ -16,7 +16,7 @@ pub(super) const CHECKSUMS: &str = "checksums.txt";
 /// The Sigstore bundle that signs it.
 pub(super) const BUNDLE: &str = "checksums.txt.sigstore.json";
 
-/// The release archive for a platform, as .goreleaser.yaml names it. The names
+/// The release archive for a platform, as .github/scripts/build-archive.sh names it. The names
 /// carry no version, so releases/latest/download works, and every released
 /// updater looks for them: never change them.
 pub(super) fn archive_name(os: &str, arch: &str) -> String {

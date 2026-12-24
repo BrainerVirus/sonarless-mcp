@@ -26,9 +26,9 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   # The version the commits since the last tag ask for, none when they ask for no
-  # release: the binaries carry it, so it has to be known before the build.
+  # release: the binaries carry it, so it has to be known before the build. Both run
+  # next to ci, and nothing is signed or published until all of them pass.
   plan:
-    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -53,40 +53,15 @@ jobs:
   build:
     needs: plan
     if: needs.plan.outputs.version != ''
-    runs-on: macos-latest # the macOS binaries link against Apple's SDK
-    timeout-minutes: 60
     permissions:
       contents: read
-    # No step restores a cache: this job builds what the next one signs.
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # Pinned by hash: they build what is signed.
-      - name: install cargo-zigbuild and zig
-        run: |
-          python3 -m venv "$RUNNER_TEMP/zig"
-          "$RUNNER_TEMP/zig/bin/pip" install --require-hashes -r .github/release/requirements.txt
-          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          distribution: goreleaser
-          version: v2.20.6 # exact, never a range: what builds the release is reviewed
-          args: release --clean --skip=publish,validate
-        env:
-          GORELEASER_CURRENT_TAG: v${{ needs.plan.outputs.version }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release
-          path: |
-            dist/*.tar.gz
-            dist/*.zip
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      release: true
 
   release:
-    needs: [plan, build]
+    needs: [ci, plan, build]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -109,7 +84,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release
+          pattern: release-*
+          merge-multiple: true
           path: dist
       # .github/scripts/sign-release.sh runs cosign on checksums.txt. This runs on
       # the push to main, so the certificate names

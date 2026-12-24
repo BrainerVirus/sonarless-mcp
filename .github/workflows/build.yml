@@ -1,0 +1,73 @@
+name: build
+
+# Builds and packs the binary for every OS/CPU, one job each so that they run at
+# once. ci.yml calls it for a snapshot, release.yml for what it signs.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: what `sonarless-mcp version` prints, without the v
+        type: string
+        required: true
+      release:
+        description: >-
+          Build what is published: fully optimized, and with no cache restored.
+          Otherwise a quick build of the same code that shows it compiles, links
+          and installs everywhere.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.archive }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The macOS binaries link Apple's Security framework, whose SDK only
+        # macOS has. The archive names are a contract with the installers and
+        # installed binaries (docs/releasing.md).
+        include:
+          - { archive: linux_amd64, target: x86_64-unknown-linux-musl, os: ubuntu-latest }
+          - { archive: linux_arm64, target: aarch64-unknown-linux-musl, os: ubuntu-latest }
+          - { archive: darwin_amd64, target: x86_64-apple-darwin, os: macos-latest }
+          - { archive: darwin_arm64, target: aarch64-apple-darwin, os: macos-latest }
+          - { archive: windows_amd64, target: x86_64-pc-windows-gnu, os: ubuntu-latest }
+          - { archive: windows_arm64, target: aarch64-pc-windows-gnullvm, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The last optimization across all crates is most of a build's time.
+      - name: quick build
+        if: ${{ !inputs.release }}
+        run: |
+          echo CARGO_PROFILE_RELEASE_LTO=off >> "$GITHUB_ENV"
+          echo CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 >> "$GITHUB_ENV"
+      # Never for a release: that build is signed.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
+        if: ${{ !inputs.release }}
+        with:
+          key: ${{ matrix.archive }}
+      # Pinned by hash: they build what is signed.
+      - name: install cargo-zigbuild and zig
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --require-hashes -r .github/release/requirements.txt
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - name: build and pack
+        run: .github/scripts/build-archive.sh "$TARGET" "$ARCHIVE"
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCHIVE: ${{ matrix.archive }}
+          SONARLESS_BUILD_VERSION: ${{ inputs.version }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.release && 'release' || 'snapshot' }}-${{ matrix.archive }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: ${{ inputs.release && 7 || 1 }}
