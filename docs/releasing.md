@@ -29,6 +29,11 @@ signed files is pinned: zig and cargo-zigbuild by hash in
 `.github/release/requirements.txt`, crates by `Cargo.lock`, the compiler by
 `rust-toolchain.toml`.
 
+`.github/scripts/release.mjs` runs semantic-release's engine
+(`@semantic-release/core`) with the plugins in `.releaserc.json`, for `plan` with
+`--dry-run`. The usual `semantic-release` command would add its npm plugin and a
+whole npm, which this project never publishes with.
+
 ## What installed binaries depend on
 
 Installed binaries upgrade themselves from these releases ([upgrading](upgrading.md)):
