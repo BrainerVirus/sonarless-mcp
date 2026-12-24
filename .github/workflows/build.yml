@@ -16,6 +16,12 @@ on:
           and installs everywhere.
         type: boolean
         default: false
+    outputs:
+      checksums:
+        description: >-
+          The SHA-256 of each archive as JSON, for checksums.sh: other jobs of a
+          run could upload an artifact under the same name.
+        value: ${{ toJSON(jobs.build.outputs) }}
 
 permissions:
   contents: read
@@ -38,6 +44,13 @@ jobs:
           - { archive: windows_arm64, target: aarch64-pc-windows-gnullvm, os: ubuntu-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    outputs: # each job sets the one of its archive
+      linux_amd64: ${{ steps.pack.outputs.linux_amd64 }}
+      linux_arm64: ${{ steps.pack.outputs.linux_arm64 }}
+      darwin_amd64: ${{ steps.pack.outputs.darwin_amd64 }}
+      darwin_arm64: ${{ steps.pack.outputs.darwin_arm64 }}
+      windows_amd64: ${{ steps.pack.outputs.windows_amd64 }}
+      windows_arm64: ${{ steps.pack.outputs.windows_arm64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,6 +69,7 @@ jobs:
         if: ${{ !inputs.release }}
         with:
           key: ${{ matrix.archive }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # Pinned by hash: they build what is signed.
       - name: install cargo-zigbuild and zig
         run: |
@@ -63,6 +77,7 @@ jobs:
           "$RUNNER_TEMP/zig/bin/pip" install --require-hashes -r .github/release/requirements.txt
           echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
       - name: build and pack
+        id: pack
         run: .github/scripts/build-archive.sh "$TARGET" "$ARCHIVE"
         env:
           TARGET: ${{ matrix.target }}

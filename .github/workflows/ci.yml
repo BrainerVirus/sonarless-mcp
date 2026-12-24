@@ -15,6 +15,7 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Only main saves caches, which PRs read: GitHub keeps 10 GB for a repository.
 # Without debug info crates compile and link faster, and their cache is smaller.
 env:
   CARGO_PROFILE_DEV_DEBUG: 0
@@ -79,6 +80,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: v1-rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --check
         if: runner.os == 'Linux'
       - run: cargo clippy --locked --all-targets -- -D warnings
@@ -95,6 +97,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: install cargo-zigbuild and zig
         run: |
           python3 -m venv "$RUNNER_TEMP/zig"
@@ -116,6 +120,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: tools
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: ". -> target/bench"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -158,6 +163,8 @@ jobs:
       - name: checksums
         shell: bash
         run: .github/scripts/checksums.sh
+        env:
+          BUILT_CHECKSUMS: ${{ needs.snapshot.outputs.checksums }}
       # The single entry point (`install`) is valid sh and PowerShell; run it
       # the way users do, against the snapshot built above.
       - name: install (sh, piped like curl | sh)
