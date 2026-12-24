@@ -1,15 +1,17 @@
 //! The tools: the same Web API calls and the same answers, field by field, as
-//! the upstream tool classes (sonarqube-mcp 1.34,
+//! the upstream tool classes (sonarqube-mcp 1.35,
 //! org.sonarsource.sonarqube.mcp.tools.*). A struct that only copies part of a SonarQube
 //! answer is both read and written, so its field order is the tool's.
 use super::api::{Query, Result, Session, ToolError, failure};
 use super::args::{Args, Scope};
+use super::hotspots::{Hotspots, or_gone};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, value::RawValue};
 use serde_with::skip_serializing_none;
 
-/// Runs one tool; none when there is no such tool.
-pub fn run(name: &str, s: &Session, a: &Args) -> Option<Result<String>> {
+/// Runs one tool; none when there is no such tool. `on` tells what the hotspot tools
+/// say on this server, and may have to ask it.
+pub fn run(name: &str, s: &Session, a: &Args, on: &dyn Fn() -> Hotspots) -> Option<Result<String>> {
     Some(match name {
         "search_my_sonarqube_projects" => search_projects(s, a),
         "search_sonar_issues_in_projects" => search_issues(s, a),
@@ -19,9 +21,9 @@ pub fn run(name: &str, s: &Session, a: &Args) -> Option<Result<String>> {
         "get_component_measures" => component_measures(s, a),
         "search_metrics" => search_metrics(s, a),
         "show_rule" => show_rule(s, a),
-        "search_security_hotspots" => search_hotspots(s, a),
-        "show_security_hotspot" => show_hotspot(s, a),
-        "change_security_hotspot_status" => change_hotspot(s, a),
+        "search_security_hotspots" => search_hotspots(s, a, on).map_err(or_gone),
+        "show_security_hotspot" => show_hotspot(s, a, on).map_err(or_gone),
+        "change_security_hotspot_status" => change_hotspot(s, a, on).map_err(or_gone),
         "get_duplications" => duplications(s, a),
         "search_duplicated_files" => duplicated_files(s, a),
         "get_file_coverage_details" => file_coverage(s, a),
@@ -257,6 +259,10 @@ fn search_issues(s: &Session, a: &Args) -> Result<String> {
         creation_date: Option<String>,
         #[serde(serialize_with = "lines")]
         text_range: Option<TextRange>,
+        issue_status: Option<String>,
+        deferral_date: Option<String>,
+        deferral_deadline: Option<String>,
+        transitions: Option<Vec<String>>,
     }
     #[derive(Default, Deserialize, Serialize)]
     #[serde(default)]
@@ -292,14 +298,18 @@ fn search_issues(s: &Session, a: &Args) -> Result<String> {
         .opt("inNewCodePeriod", in_new)
         .list("issues", &a.list("issueKey"))
         .opt("p", a.integer("pageIndex")?)
-        .opt("ps", a.integer("pageSize")?);
+        .opt("ps", a.integer("pageSize")?)
+        .opt(
+            "additionalFields",
+            (a.flag("includeTransitions") == Some(true)).then_some("transitions"),
+        );
     write(&s.get::<Answer>("/api/issues/search", q)?)
 }
 
 fn change_issue(s: &Session, a: &Args) -> Result<String> {
     let issue_key = a.required("key")?;
     let new_status = a.required_one_of("status", &["accept", "falsepositive", "reopen"])?;
-    s.post(
+    let changed = s.post(
         "/api/issues/do_transition",
         Query::default().val("issue", &issue_key).val("transition", &new_status),
     )?;
@@ -315,6 +325,20 @@ fn change_issue(s: &Session, a: &Args) -> Result<String> {
             ));
         }
     }
+    /// What the issue became.
+    #[skip_serializing_none]
+    #[derive(Default, Deserialize, Serialize)]
+    #[serde(default, rename_all = "camelCase")]
+    struct Issue {
+        issue_status: Option<String>,
+        deferral_date: Option<String>,
+    }
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Changed {
+        #[serde(deserialize_with = "nullable")]
+        issue: Issue,
+    }
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
     struct Out {
@@ -322,12 +346,15 @@ fn change_issue(s: &Session, a: &Args) -> Result<String> {
         message: &'static str,
         issue_key: String,
         new_status: String,
+        #[serde(flatten)]
+        issue: Issue,
     }
     write(&Out {
         success: true,
         message: "The issue status was successfully changed.",
         issue_key,
         new_status,
+        issue: serde_json::from_slice::<Changed>(&changed).unwrap_or_default().issue,
     })
 }
 
@@ -658,7 +685,7 @@ fn show_rule(s: &Session, a: &Args) -> Result<String> {
 const HOTSPOT_STATUSES: [&str; 2] = ["TO_REVIEW", "REVIEWED"];
 const RESOLUTIONS: [&str; 3] = ["FIXED", "SAFE", "ACKNOWLEDGED"];
 
-fn search_hotspots(s: &Session, a: &Args) -> Result<String> {
+fn search_hotspots(s: &Session, a: &Args, on: &dyn Fn() -> Hotspots) -> Result<String> {
     let (project, keys) = (a.text("projectKey"), a.list("hotspotKeys"));
     if project.is_none() && keys.is_empty() {
         return failure("Either 'projectKey' or 'hotspotKeys' must be provided");
@@ -691,13 +718,18 @@ fn search_hotspots(s: &Session, a: &Args) -> Result<String> {
         page_size: Option<i64>,
         total: Option<i64>,
     }
+    #[skip_serializing_none]
     #[derive(Default, Deserialize, Serialize)]
-    #[serde(default)]
+    #[serde(default, rename_all = "camelCase")]
     struct Answer {
         #[serde(deserialize_with = "nullable")]
         hotspots: Vec<Hotspot>,
         #[serde(deserialize_with = "nullable")]
         paging: Page,
+        #[serde(skip_deserializing)]
+        deprecation_notice: Option<&'static str>,
+        #[serde(skip_deserializing)]
+        hint: Option<&'static str>,
     }
     let scope = a.scope()?;
     let q = Query::default()
@@ -712,10 +744,16 @@ fn search_hotspots(s: &Session, a: &Args) -> Result<String> {
         .opt("onlyMine", a.flag("onlyMine"))
         .opt("p", a.integer("pageIndex")?)
         .opt("ps", a.integer("pageSize")?);
-    write(&s.get::<Answer>("/api/hotspots/search", q)?)
+    let mut found: Answer = s.get("/api/hotspots/search", q)?;
+    let page = &found.paging;
+    let none = found.hotspots.is_empty() && page.total.map_or(page.page_index.unwrap_or(0) <= 1, |total| total == 0);
+    let on = on();
+    found.deprecation_notice = on.notice();
+    found.hint = on.when_empty().filter(|_| none);
+    write(&found)
 }
 
-fn show_hotspot(s: &Session, a: &Args) -> Result<String> {
+fn show_hotspot(s: &Session, a: &Args, on: &dyn Fn() -> Hotspots) -> Result<String> {
     #[skip_serializing_none]
     #[derive(Default, Deserialize, Serialize)]
     #[serde(default, rename_all = "camelCase")]
@@ -786,12 +824,15 @@ fn show_hotspot(s: &Session, a: &Args) -> Result<String> {
         text_range: Option<TextRange>,
         #[serde(deserialize_with = "nullable")]
         flows: Vec<Flow>,
-        #[serde(deserialize_with = "nullable")]
+        /// SonarQube names the list `comment`.
+        #[serde(deserialize_with = "nullable", alias = "comment")]
         comments: Vec<Comment>,
         #[serde(deserialize_with = "nullable")]
         rule: Rule,
         #[serde(deserialize_with = "nullable")]
         can_change_status: bool,
+        #[serde(skip_deserializing)]
+        deprecation_notice: Option<&'static str>,
     }
     let mut h: Hotspot = s.get(
         "/api/hotspots/show",
@@ -801,10 +842,11 @@ fn show_hotspot(s: &Session, a: &Args) -> Result<String> {
     h.vulnerability_probability = h
         .vulnerability_probability
         .or_else(|| h.rule.vulnerability_probability.clone());
+    h.deprecation_notice = on().notice();
     write(&h)
 }
 
-fn change_hotspot(s: &Session, a: &Args) -> Result<String> {
+fn change_hotspot(s: &Session, a: &Args, on: &dyn Fn() -> Hotspots) -> Result<String> {
     let hotspot_key = a.required("hotspotKey")?;
     let new_status = a.required_one_of("status", &HOTSPOT_STATUSES)?;
     let new_resolution = a.one_of("resolution", &RESOLUTIONS)?;
@@ -832,6 +874,7 @@ fn change_hotspot(s: &Session, a: &Args) -> Result<String> {
         hotspot_key: String,
         new_status: String,
         new_resolution: Option<String>,
+        deprecation_notice: Option<&'static str>,
     }
     let message = "The Security Hotspot status was successfully changed.";
     write(&Out {
@@ -840,6 +883,7 @@ fn change_hotspot(s: &Session, a: &Args) -> Result<String> {
         hotspot_key,
         new_status,
         new_resolution,
+        deprecation_notice: on().notice(),
     })
 }
 

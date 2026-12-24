@@ -204,7 +204,12 @@ fn without_section(text: &str, heading: &str) -> String {
     let Some((before, section)) = text.split_once(heading) else {
         return text.to_owned();
     };
-    let after = section.find("\n## ").map_or("", |next| &section[next + 1..]);
+    // It ends at the next one, or at a note about the whole server.
+    let next = ["\n## ", "\nNote: "]
+        .iter()
+        .filter_map(|start| section.find(start))
+        .min();
+    let after = next.map_or("", |next| &section[next + 1..]);
     format!("{before}{after}")
 }
 

@@ -10,7 +10,7 @@ pub struct Http {
 }
 
 pub struct Request {
-    target: String,
+    pub target: String,
     pub headers: BTreeMap<String, String>,
     pub body: String,
 }

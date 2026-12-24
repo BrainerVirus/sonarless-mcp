@@ -165,7 +165,7 @@ func captureDrift(ctx context.Context, o driftOptions) DriftReport {
 			logs, _ := docker("logs", "--tail", "30", driftContainer)
 			return "", nil, fmt.Errorf("%w\n%s", err, logs)
 		}
-		return listToolsHTTP(ctx, o.BaseURL+"/mcp", token)
+		return listWhenUp(ctx, o.BaseURL+"/mcp", token, o.Wait)
 	}
 
 	r.Version, r.Tools, err = list(ctx, o.Native.Toolsets)
@@ -186,6 +186,25 @@ func captureDrift(ctx context.Context, o driftOptions) DriftReport {
 	}
 	fmt.Fprintf(o.Log, "drift: %s (%s) lists %d tools, %d not in tools.json\n", r.Version, r.Digest, len(r.Tools), len(added))
 	return r
+}
+
+// notUpYet is what sonarqube-mcp answers between its first healthy answer and
+// its MCP handler being there (since 1.35).
+const notUpYet = "McpStatelessServerHandler.handleRequest("
+
+// listWhenUp is listToolsHTTP, asked again while the server is not up yet.
+func listWhenUp(ctx context.Context, url, token string, wait time.Duration) (string, []json.RawMessage, error) {
+	for deadline := time.Now().Add(wait); ; {
+		version, tools, err := listToolsHTTP(ctx, url, token)
+		if err == nil || !strings.Contains(err.Error(), notUpYet) || time.Now().After(deadline) {
+			return version, tools, err
+		}
+		select {
+		case <-ctx.Done():
+			return "", nil, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
 }
 
 // waitHealthy polls url until it answers 200.

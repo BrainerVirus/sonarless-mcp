@@ -2,7 +2,7 @@
 name = "sonarless-mcp"
 version = "0.0.0" # releases stamp theirs through SONARLESS_BUILD_VERSION (build.rs)
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "MIT"
 description = "Local SonarQube for every AI agent on your machine: one shared server, one gateway, the SonarQube MCP tools"
 repository = "https://github.com/BrainerVirus/sonarless-mcp"
@@ -31,7 +31,7 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system"] }
 quick-xml = "0.43"
 regex-lite = "0.1.9"
-rpassword = "7.5"
+rpassword = "8.0"
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["arbitrary_precision", "preserve_order", "raw_value"] }

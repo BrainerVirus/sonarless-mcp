@@ -4,7 +4,8 @@ use super::{Backend, Endpoint, Shim, args, cache};
 use crate::{http, native};
 use anyhow::{Result, anyhow, bail};
 use std::io;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 /// The largest answer read from an MCP container.
 const MAX_ANSWER: u64 = 64 << 20;
@@ -13,7 +14,15 @@ const MAX_ANSWER: u64 = 64 << 20;
 struct Answer {
     status: u16,
     messages: Vec<Message>,
+    /// The MCP server is healthy but cannot take requests yet.
+    starting: bool,
 }
+
+/// What sonarqube-mcp (since 1.35) answers for a moment after its first healthy
+/// answer: the request found no handler, so nothing was done.
+const NO_HANDLER: &[u8] = b"McpStatelessServerHandler.handleRequest(";
+/// How long that may take.
+const STARTING: Duration = Duration::from_secs(30);
 
 /// A request that got no answer.
 struct Lost {
@@ -59,8 +68,13 @@ impl Shim {
     /// dropped the connection mid-request (crashed or restarting).
     pub(super) fn forward(&self, b: &Backend, msg: &Message, limit: Option<Duration>) -> Result<Vec<Message>> {
         let (mut first, mut rebooted) = (true, false);
+        let asked = Instant::now();
         loop {
             let sent = self.post(b, msg, limit);
+            if sent.as_ref().is_ok_and(|a| a.starting) && asked.elapsed() < limit.unwrap_or(STARTING).min(STARTING) {
+                thread::sleep(Duration::from_millis(200));
+                continue;
+            }
             let first = std::mem::take(&mut first);
             let lost = match sent {
                 Ok(a) if a.status == 401 && first => {
@@ -122,6 +136,7 @@ impl Shim {
             return Ok(Answer {
                 status,
                 messages: vec![],
+                starting: false,
             });
         }
         let events = resp.body().mime_type() == Some("text/event-stream");
@@ -136,7 +151,12 @@ impl Shim {
         } else {
             decode_messages(&body)
         };
-        Ok(Answer { status, messages })
+        let starting = status == 500 && body.windows(NO_HANDLER.len()).any(|part| part == NO_HANDLER);
+        Ok(Answer {
+            status,
+            messages,
+            starting,
+        })
     }
 
     /// Whether sending `msg` twice has the same effect as once: any request but
@@ -189,7 +209,11 @@ impl Shim {
 }
 
 fn ask(engine: &native::Engine, token: &str, msg: &Message) -> Answer {
-    let ok = |messages| Answer { status: 200, messages };
+    let ok = |messages| Answer {
+        status: 200,
+        messages,
+        starting: false,
+    };
     if !msg.is_request() {
         return ok(vec![]);
     }
@@ -199,6 +223,7 @@ fn ask(engine: &native::Engine, token: &str, msg: &Message) -> Answer {
         native::Answer::Unauthorized => Answer {
             status: 401,
             messages: vec![],
+            starting: false,
         },
     }
 }

@@ -2,7 +2,7 @@
  {
   "name": "change_sonar_issue_status",
   "title": "Change SonarQube Issue Status",
-  "description": "Change the status of an issue. This tool can be used to change the status of an issue to \"accept\", \"falsepositive\" or to \"reopen\" an issue.\nAn example request could be: I would like to accept the issue having the key \"AX-HMISMFixnZED\"\nYou can optionally add a comment to explain your triage decision.",
+  "description": "Accept, mark false positive, or reopen an issue.\nAn example request could be: I would like to accept the issue having the key \"AX-HMISMFixnZED\"\nYou can optionally add a comment to explain your triage decision.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -109,7 +109,7 @@
      "type": "array"
     },
     "issueStatuses": {
-     "description": "An optional list of issue statuses to filter by. Note: IN_SANDBOX is valid only for SonarQube Server",
+     "description": "An optional list of issue statuses to filter by",
      "items": {
       "enum": [
        "OPEN",
@@ -162,6 +162,10 @@
       "type": "string"
      },
      "type": "array"
+    },
+    "includeTransitions": {
+     "description": "Set true before deferring to fetch available transitions and the Cloud deferralDeadline. Defaults to false.",
+     "type": "boolean"
     }
    },
    "required": [],
@@ -177,7 +181,7 @@
  {
   "name": "search_security_hotspots",
   "title": "Search SonarQube Security Hotspots",
-  "description": "Search for Security Hotspots in a project.",
+  "description": "Search for Security Hotspots in a project. Deprecated: Security Hotspots are being migrated to issues. For security findings, prefer search_sonar_issues_in_projects with impactSoftwareQualities=[\"SECURITY\"] (migrated hotspots carry tags=[\"former-hotspot\"]); unmigrated servers may still hold remaining hotspots.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -254,7 +258,7 @@
  {
   "name": "show_security_hotspot",
   "title": "Show SonarQube Security Hotspot Details",
-  "description": "Get detailed information about a specific Security Hotspot, including rule details, code context, flows, and comments.",
+  "description": "Get detailed information about a specific Security Hotspot, including rule details, code context, flows, and comments. Deprecated: Security Hotspots are being migrated to issues. For security findings, prefer search_sonar_issues_in_projects with impactSoftwareQualities=[\"SECURITY\"] (migrated hotspots carry tags=[\"former-hotspot\"]); unmigrated servers may still hold remaining hotspots.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -278,7 +282,7 @@
  {
   "name": "change_security_hotspot_status",
   "title": "Change SonarQube Security Hotspot Status",
-  "description": "Change the status of a Security Hotspot to review it. When marking as REVIEWED, you must specify a resolution.\n- TO_REVIEW: Mark the Security Hotspot as needing review\n- REVIEWED: Mark the Security Hotspot as reviewed with one of these resolutions:\n  * FIXED: A fix has been implemented\n  * SAFE: Reviewed and determined to be safe\n  * ACKNOWLEDGED: Acknowledged as a risk but accepted\nYou can optionally add a comment to explain your review decision.",
+  "description": "Change the status of a Security Hotspot to review it. When marking as REVIEWED, you must specify a resolution.\n- TO_REVIEW: Mark the Security Hotspot as needing review\n- REVIEWED: Mark the Security Hotspot as reviewed with one of these resolutions:\n  * FIXED: A fix has been implemented\n  * SAFE: Reviewed and determined to be safe\n  * ACKNOWLEDGED: Acknowledged as a risk but accepted\nYou can optionally add a comment to explain your review decision.\nDeprecated: Security Hotspots are being migrated to issues. For security findings, prefer search_sonar_issues_in_projects with impactSoftwareQualities=[\"SECURITY\"] (migrated hotspots carry tags=[\"former-hotspot\"]); unmigrated servers may still hold remaining hotspots.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {

@@ -626,6 +626,29 @@ fn a_call_right_after_initialize_gets_the_project_default() {
     c.close();
 }
 
+/// sonarqube-mcp 1.35 is healthy a moment before it can take a request.
+#[test]
+fn a_server_that_is_not_up_yet_is_asked_again() {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = asked.clone();
+    let http = Http::serve(move |r| {
+        if count.fetch_add(1, Ordering::SeqCst) < 2 {
+            let cause = "Cannot invoke \\\"McpStatelessServerHandler.handleRequest()\\\"";
+            return Answer::status(
+                500,
+                &format!(r#"{{"jsonRpcError":{{"code":-32603,"message":"{cause}"}}}}"#),
+            );
+        }
+        echo(r, "acme_web")
+    });
+    let (s, _dir) = shim(vec![backend("local", &http.url)]);
+    s.default_backend().set_ready();
+    *lock(&s.booted) = Some(Ok(()));
+    let (text, failed) = call(&s, "show_rule", json!({"key": "k"}));
+    assert!(!failed, "{text}");
+    assert!(asked.load(Ordering::SeqCst) > 2);
+}
+
 #[test]
 fn the_native_engine_gets_a_fresh_token_when_one_is_rejected() {
     let seen = Arc::new(Mutex::new(vec![]));

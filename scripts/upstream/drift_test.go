@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -377,6 +378,7 @@ type fakeDocker struct {
 	cmds     []string
 	toolsets string
 	failPull bool
+	starting atomic.Int32 // how many initialize calls come before the server is up
 }
 
 func (d *fakeDocker) run(_ string, name string, args ...string) (string, error) {
@@ -427,6 +429,11 @@ func fakeMCP(t *testing.T, d *fakeDocker, tools map[string][]json.RawMessage) *h
 		}
 		_ = json.NewDecoder(r.Body).Decode(&m)
 		if m.Method == "initialize" {
+			if d.starting.Add(-1) >= 0 {
+				w.WriteHeader(http.StatusInternalServerError)
+				fmt.Fprint(w, `{"jsonRpcError":{"code":-32603,"message":"Cannot invoke \"io.modelcontextprotocol.server.McpStatelessServerHandler.handleRequest(x)\" because \"this.mcpHandler\" is null"}}`)
+				return
+			}
 			w.Header().Set("Mcp-Session-Id", "s1")
 		} else if r.Header.Get("Mcp-Session-Id") != "s1" {
 			w.WriteHeader(http.StatusBadRequest)
@@ -462,6 +469,7 @@ func TestCaptureDrift(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := &fakeDocker{}
+	d.starting.Store(2)
 	srv := fakeMCP(t, d, map[string][]json.RawMessage{
 		repoNative().Toolsets: upstreamWith(`{"name":"omega_tool"}`),
 		"projects":            raws(`{"name":"search_my_sonarqube_projects"}`),

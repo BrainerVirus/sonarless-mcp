@@ -2,6 +2,7 @@
 use crate::http::{self, push_escaped};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use std::time::Duration;
 
 const UNAUTHORIZED: &str = "SonarQube answered with Not authorized. Please check server credentials.";
 
@@ -13,7 +14,12 @@ pub enum ToolError {
     /// Shown after "An error occurred during the tool execution: ".
     Failed(String),
     /// A failed Web API call.
-    Api { status: u16, text: String },
+    Api {
+        status: u16,
+        text: String,
+        /// SonarQube does not know the URL, rather than what was asked for.
+        no_such_url: bool,
+    },
 }
 
 pub type Result<T> = std::result::Result<T, ToolError>;
@@ -90,7 +96,11 @@ impl Query {
 pub struct Server {
     base: String,
     site: http::Site,
+    /// For what a tool can do without: it must not wait for a server that hangs.
+    quick: http::Site,
 }
+
+const QUICK: Duration = Duration::from_secs(3);
 
 pub struct Session<'a> {
     server: &'a Server,
@@ -103,11 +113,19 @@ impl Server {
         Self {
             base: base.into(),
             site: http::Site::new(None),
+            quick: http::Site::new(Some(QUICK)),
         }
     }
 
     pub fn with<'a>(&'a self, token: &'a str) -> Session<'a> {
         Session { server: self, token }
+    }
+
+    /// The version the server runs, which it tells without a token.
+    pub fn version(&self) -> Option<String> {
+        let url = format!("{}/api/server/version", self.base);
+        let body = answer(&url, self.quick.get(&url, "")).ok()?;
+        String::from_utf8(body).ok()
     }
 }
 
@@ -127,10 +145,11 @@ impl Session<'_> {
         serde_json::from_slice(&body).map_err(|e| ToolError::Failed(format!("unexpected answer from {url}: {e}")))
     }
 
-    pub fn post(&self, path: &str, form: Query) -> Result<()> {
+    /// Sends a form and returns what SonarQube answers.
+    pub fn post(&self, path: &str, form: Query) -> Result<Vec<u8>> {
         let url = format!("{}{path}", self.server.base);
         let form = ("application/x-www-form-urlencoded", form.0.as_bytes());
-        answer(&url, self.server.site.post(&url, &self.authorization(), form)).map(drop)
+        answer(&url, self.server.site.post(&url, &self.authorization(), form))
     }
 }
 
@@ -160,7 +179,13 @@ fn http_error(status: u16, url: &str, body: &[u8]) -> ToolError {
         _ if msg.is_empty() => format!("Error {status} on {url}"),
         _ => format!("Error {status} on {url}: {msg}"),
     };
-    ToolError::Api { status, text }
+    let no_such_url =
+        status == 404 && (msg.trim().is_empty() || msg.trim_start().to_lowercase().starts_with("unknown url"));
+    ToolError::Api {
+        status,
+        text,
+        no_such_url,
+    }
 }
 
 /// SonarQube's {"errors":[{"msg":...}]} or {"message":...}.
