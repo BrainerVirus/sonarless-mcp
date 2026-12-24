@@ -46,7 +46,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - id: plan
-        run: npx semantic-release --dry-run
+        run: node .github/scripts/release.mjs --dry-run
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -103,7 +103,7 @@ jobs:
       # workflow on refs/heads/main; the release commit's [skip ci] keeps its
       # push from starting another run. docs/automation.md.
       - name: semantic-release
-        run: npx semantic-release
+        run: node .github/scripts/release.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
           BUILT_VERSION: ${{ needs.plan.outputs.version }}
