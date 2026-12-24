@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Sends the same calls to the Go and the Blood engine and compares answers and SonarQube requests.
+"""Sends the same calls to the Go engine and another one and compares answers and SonarQube requests.
 
-Go is the reference. Usage: parity.py [mutated answers per case]
+Go is the reference. Usage: parity.py [mutated answers per case] [bloodslice|rustslice]
 """
 import copy, json, random, sys
 from common import OUT, Engine, Sonar
@@ -145,8 +145,9 @@ def refused(reply):
 
 def main():
     rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    pair = ("goslice", sys.argv[2] if len(sys.argv) > 2 else "bloodslice")
     sonar = Sonar()
-    engines = [Engine(f"{OUT}/{b}", sonar.url) for b in ("goslice", "bloodslice")]
+    engines = [Engine(f"{OUT}/{b}", sonar.url) for b in pair]
     checks = failures = strictness = 0
 
     def compare(what, ask, answers):
@@ -160,11 +161,11 @@ def main():
         if got[0] == got[1] or (refused(got[0][0]) and refused(got[1][0]) and got[0][1] == got[1][1]):
             return  # equal, or both refuse the answer (in their decoder's own words)
         if what.endswith("mutated") and (refused(got[0][0]) or refused(got[1][0])):
-            strictness += 1  # Go checks every field it declares, Blood the ones it reads
+            strictness += 1  # e.g. Go checks every field it declares, Blood the ones it reads
         else:
             failures += 1
             if failures <= 12:
-                print(f"DIFF {what}\n  answers {J(answers)[:500]}\n  go    {J(got[0])[:420]}\n  blood {J(got[1])[:420]}")
+                print(f"DIFF {what}\n  answers {J(answers)[:500]}\n  go    {J(got[0])[:420]}\n  other {J(got[1])[:420]}")
 
     for version in ("2024-11-05", "2025-06-18", "2025-11-25", "1999-01-01"):
         compare("initialize", lambda e: e.rpc("initialize", {"protocolVersion": version}), {})
@@ -183,13 +184,13 @@ def main():
             changed = {**answers, path: {**answers[path], "body": J(mutate(rng, body))}}
             compare(f"{tool} {J(args)} mutated", lambda e: e.call(tool, args), changed)
     for spec, read_only in (("issues,rules", ""), ("Default", "true"), (" coverage ", "true")):
-        pair = [Engine(f"{OUT}/{b}", sonar.url, SONARLESS_MCP_TOOLSETS=spec, SONARLESS_MCP_READ_ONLY=read_only) for b in ("goslice", "bloodslice")]
+        both_engines = [Engine(f"{OUT}/{b}", sonar.url, SONARLESS_MCP_TOOLSETS=spec, SONARLESS_MCP_READ_ONLY=read_only) for b in pair]
         checks += 1
-        a, b = (json.loads(e.rpc("tools/list")) for e in pair)
+        a, b = (json.loads(e.rpc("tools/list")) for e in both_engines)
         if a != b:
             failures += 1
             print("DIFF toolsets", spec, read_only)
-        for e in pair:
+        for e in both_engines:
             e.close()
     for e in engines:
         e.close()

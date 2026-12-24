@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares the Go and Blood engines: size, startup, memory, latency and CPU, in alternating runs."""
+"""Compares the Go, Blood and Rust engines: size, startup, memory, latency and CPU, in alternating runs."""
 import json, os, statistics, sys, time
 from common import OUT, Engine, Sonar
 
@@ -19,7 +19,7 @@ def issues(n):
 
 GATE = json.dumps({"projectStatus": {"status": "OK", "conditions": [{"status": "OK", "metricKey": f"m{i}", "comparator": "GT", "errorThreshold": "0", "actualValue": "0"} for i in range(4)]}})
 GATE_PATH, ISSUE_PATH = "/api/qualitygates/project_status", "/api/issues/search"
-VARIANTS = {"go": ("goslice", {}), "go GOGC=20": ("goslice", {"GOGC": "20"}), "blood": ("bloodslice", {})}
+VARIANTS = {"go": ("goslice", {}), "go GOGC=20": ("goslice", {"GOGC": "20"}), "blood": ("bloodslice", {}), "rust": ("rustslice", {})}
 
 
 def cpu(engine):
@@ -47,12 +47,13 @@ def run(binary, env, sonar, small, big):
     e.rpc("tools/list")
     sonar.set(small)
     e.call("get_project_quality_gate_status", {"projectKey": "p"})
+    r["private memory after first call (MiB)"] = e.private()
     r["RSS after first call (MiB)"] = e.status("VmRSS") / 1024
     r["small call (ms)"], r["small call CPU (ms)"] = timed(e, "get_project_quality_gate_status", {"projectKey": "p"}, 2000)
     sonar.set(big)
     r["500-issue call (ms)"], r["500-issue call CPU (ms)"] = timed(e, "search_sonar_issues_in_projects", {"projectKeys": ["p"], "pageSize": 500}, 300)
+    r["private memory after session (MiB)"] = e.private()
     r["RSS after session (MiB)"] = e.status("VmRSS") / 1024
-    r["of it private, not file-backed (MiB)"] = e.status("RssAnon") / 1024
     r["peak RSS (MiB)"] = e.status("VmHWM") / 1024
     r["threads"] = e.status("Threads")
     e.close()

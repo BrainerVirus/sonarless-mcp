@@ -45,6 +45,11 @@ class Engine:
         with open(f"/proc/{self.proc.pid}/status") as f:
             return next(int(line.split()[1]) for line in f if line.startswith(key + ":"))
 
+    def private(self):
+        """MiB that go away with this process: what each extra copy costs."""
+        with open(f"/proc/{self.proc.pid}/smaps_rollup") as f:
+            return sum(int(line.split()[1]) for line in f if line.startswith("Private_")) / 1024
+
     def close(self):
         self.proc.stdin.close()
         self.proc.wait(10)
