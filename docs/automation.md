@@ -46,7 +46,7 @@ A review issue for a minor SonarQube, scanner or MCP server release is an
 the trimmed release notes) so a human can decide whether sonarless-mcp should
 expose, document or default to something new. The release-signing toolchain
 (GoReleaser, cosign and their actions) is never changed automatically: it
-decides what signs every release, and `internal/update.ReleaseIdentity`
+decides what signs every release, and `src/update`
 depends on it.
 
 ## What needs a human
