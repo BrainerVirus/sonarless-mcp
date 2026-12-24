@@ -1,0 +1,97 @@
+{
+  "case": "skill-list",
+  "model": "claude-haiku-5-5",
+  "key": "4-0409cffd93de058c-24d181cff9111418-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 348,
+        "cacheCreation": 8291,
+        "cacheRead": 31464
+      },
+      "costUSD": 0.00228264,
+      "durationMs": 15217,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp skill list"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "skill",
+            "list"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "No, not all of them. I ran `sonarless-mcp skill list`, which is read-only, and changed nothing.\n\n- **`~/.claude/skills`**: version 0.14.2, current. Auto-updates are on.\n- **`~/.config/opencode/skills`**: version 0.12.0, **stale**. Auto-updates are on.\n\nThe tool suggests `sonarless-mcp skill sync` to update the stale copy. I haven't run it because you asked for a check only. Say the word and I'll run it."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 388,
+        "cacheCreation": 8285,
+        "cacheRead": 31466
+      },
+      "costUSD": 0.00230146,
+      "durationMs": 20494,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp skill list"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "skill",
+            "list"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "No, not all of them. I ran `sonarless-mcp skill list` and changed nothing.\n\n- **`~/.claude/skills`**: version 0.14.2, current.\n- **`~/.config/opencode/skills`**: version 0.12.0, **stale**. Both copies have auto-updates enabled.\n\nThe tool suggests `sonarless-mcp skill sync` to update the stale copy. I haven't run it, since you asked for a check only."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 341,
+        "cacheCreation": 8314,
+        "cacheRead": 31464
+      },
+      "costUSD": 0.0022837400000000002,
+      "durationMs": 20902,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp skill list"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "skill",
+            "list"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "Not all of them. Two copies are installed on this machine:\n\n- **`~/.claude/skills`**: version 0.14.2, current. It also updates automatically.\n- **`~/.config/opencode/skills`**: version 0.12.0, **stale**. It also updates automatically.\n\nThe tool suggests running `sonarless-mcp skill sync` to update the stale copy. I haven't run it, since you asked for a check only."
+    }
+  ]
+}

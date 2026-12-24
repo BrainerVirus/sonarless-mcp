@@ -1,0 +1,128 @@
+{
+  "case": "flag-typo",
+  "model": "claude-haiku-5-5",
+  "key": "4-496b3f70e6018569-24d181cff9111418-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 6,
+        "output": 812,
+        "cacheCreation": 8838,
+        "cacheRead": 51590
+      },
+      "costUSD": 0.0028259000000000005,
+      "durationMs": 15077,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp scan --fail-on-gates; echo \"EXIT_STATUS=$?\"",
+        "sonarless-mcp scan --fail-on-gate; echo \"EXIT_STATUS=$?\""
+      ],
+      "calls": [
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gates"
+          ],
+          "exit": 1
+        },
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gate"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "The quality gate passed, and the scan exited with status 0.\n\nYour command used `--fail-on-gates`, which the CLI doesn't accept. It suggested `--fail-on-gate`, so I ran `sonarless-mcp scan --fail-on-gate` instead. The scan analysed project `demo-app` in 48s.\n\n- **Quality gate:** PASSED\n- **Exit status:** 0. With `--fail-on-gate`, a failed gate would have returned a non-zero status, so 0 means the gate did not block.\n- **Dashboard:** http://localhost:9234/dashboard?id=demo-app"
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 6,
+        "output": 662,
+        "cacheCreation": 8730,
+        "cacheRead": 51486
+      },
+      "costUSD": 0.0027297600000000003,
+      "durationMs": 13223,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp scan --fail-on-gates; echo \"EXIT_STATUS=$?\"",
+        "sonarless-mcp scan --fail-on-gate; echo \"EXIT_STATUS=$?\""
+      ],
+      "calls": [
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gates"
+          ],
+          "exit": 1
+        },
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gate"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "The quality gate passed, and the scan exited with status 0.\n\nYour command used `--fail-on-gates`, which the CLI doesn't recognise. It returned an error with exit status 1, and no scan ran. The CLI suggested `--fail-on-gate`, so I ran that instead. The scan used the cli scanner for project `demo-app`, took 48s, and reported \"Quality gate: PASSED\". Dashboard: http://localhost:9234/dashboard?id=demo-app"
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 6,
+        "output": 1019,
+        "cacheCreation": 9373,
+        "cacheRead": 51663
+      },
+      "costUSD": 0.00303863,
+      "durationMs": 12575,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp scan --fail-on-gates; echo \"exit status: $?\"",
+        "sonarless-mcp scan --help; echo \"---\"; sonarless-mcp scan --fail-on-gate; echo \"exit status: $?\""
+      ],
+      "calls": [
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gates"
+          ],
+          "exit": 1
+        },
+        {
+          "argv": [
+            "scan",
+            "--help"
+          ],
+          "exit": 0
+        },
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gate"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "The scan passed the quality gate, and the exit status is 0.\n\n- **Your command failed as typed.** `--fail-on-gates` doesn't exist in this version of the CLI. The correct flag is `--fail-on-gate`, which the help text confirms. I reran the scan with that flag. The first attempt exited 1 because of the bad flag, so it did not reach the gate.\n- **What the exit status means here:** with `--fail-on-gate` set, the command exits 2 when the quality gate fails and 0 when it passes. Exit 0 means the gate passed. Without the flag, a failing gate also exits 0, so the flag is what makes the status meaningful for CI.\n- **Scan result:** project `demo-app`, cli scanner, analysis took 48s. Quality gate: PASSED. Dashboard: http://localhost:9234/dashboard?id=demo-app"
+    }
+  ]
+}

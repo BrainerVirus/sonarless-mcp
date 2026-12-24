@@ -493,6 +493,16 @@ func TestGivenTheRealServerTheFakeSaysTheSame(t *testing.T) {
 			t.Errorf("fakeInstructions lacks %s: %q", name, text)
 		}
 	}
+	_, list, _ := strings.Cut(annotate, "const UPFRONT: ")
+	list, _, _ = strings.Cut(list, "];\n")
+	if n := strings.Count(list, `",`); n != len(upfront) {
+		t.Errorf("the real server loads %d tools upfront, the fake %d", n, len(upfront))
+	}
+	for _, name := range upfront {
+		if !strings.Contains(list, `"`+name+`"`) {
+			t.Errorf("%s is not loaded upfront by the real server", name)
+		}
+	}
 	real := source("../src/cli/agent_tools.rs")
 	for _, tl := range fakeTools {
 		name, about := tl["name"].(string), tl["description"].(string)

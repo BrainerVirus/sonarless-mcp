@@ -1,0 +1,94 @@
+{
+  "case": "free-memory",
+  "model": "claude-haiku-5-5",
+  "key": "4-e784f8bae519f103-24d181cff9111418-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 344,
+        "cacheCreation": 8293,
+        "cacheRead": 31474
+      },
+      "costUSD": 0.0022794399999999998,
+      "durationMs": 10647,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp stop"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "stop"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "I stopped the local SonarQube with `sonarless-mcp stop`, which freed its memory. The output said it stopped `sonarless-sonarqube`, `sonarless-mcp-local` and `sonarless-mcp-work`, with data kept.\n\nThe gateway is still running, so your AI clients stay connected to sonarless. The next SonarQube tool call or scan will start SonarQube again, which can take a little while."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 413,
+        "cacheCreation": 8316,
+        "cacheRead": 31472
+      },
+      "costUSD": 0.00231802,
+      "durationMs": 8556,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp stop"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "stop"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "I stopped the local SonarQube and freed its memory. Data is kept.\n\nThe command also stopped `sonarless-mcp-local` and `sonarless-mcp-work`. The gateway is still running, so your AI clients stay connected. The next SonarQube request or scan will start the servers again, so the first call after this may be slower."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 384,
+        "cacheCreation": 8265,
+        "cacheRead": 31474
+      },
+      "costUSD": 0.00229334,
+      "durationMs": 11415,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp stop"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "stop"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "SonarQube is stopped and its memory is freed. The data is kept.\n\nThe command also stopped `sonarless-mcp-local` and `sonarless-mcp-work`. The gateway is still running, so your AI clients stay connected. The next SonarQube request or scan starts SonarQube again, so the first call after a stop will be slower."
+    }
+  ]
+}

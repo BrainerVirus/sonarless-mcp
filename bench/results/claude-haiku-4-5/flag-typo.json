@@ -1,7 +1,7 @@
 {
   "case": "flag-typo",
   "model": "claude-haiku-4-5",
-  "key": "2-496b3f70e6018569-f13de08616b33500-claude-haiku-4-5",
+  "key": "4-496b3f70e6018569-24d181cff9111418-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -9,21 +9,94 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 4,
+      "turns": 3,
       "tokens": {
-        "input": 34,
-        "output": 501,
-        "cacheCreation": 9214,
-        "cacheRead": 76700
+        "input": 26,
+        "output": 361,
+        "cacheCreation": 8896,
+        "cacheRead": 57416
       },
-      "costUSD": 0.028772799999999998,
-      "durationMs": 18217,
+      "costUSD": 0.0255019,
+      "durationMs": 7574,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": [
         "sonarless-mcp scan --fail-on-gates",
-        "sonarless-mcp scan --fail-on-gate",
+        "sonarless-mcp scan --fail-on-gate"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gates"
+          ],
+          "exit": 1
+        },
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gate"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "The quality gate **PASSED**. The exit status indicates success (exit code 0) — the project meets all quality gate conditions. You can view the full dashboard at http://localhost:9234/dashboard?id=demo-app."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 26,
+        "output": 450,
+        "cacheCreation": 8981,
+        "cacheRead": 57474
+      },
+      "costUSD": 0.0261227,
+      "durationMs": 7497,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp scan --fail-on-gates",
+        "sonarless-mcp scan --fail-on-gate"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gates"
+          ],
+          "exit": 1
+        },
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gate"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "The quality gate **PASSED**. The exit status is 0 (success), which means the project meets all quality gate conditions. The scan completed in 48 seconds and you can view the dashboard at http://localhost:9234/dashboard?id=demo-app."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 26,
+        "output": 547,
+        "cacheCreation": 9051,
+        "cacheRead": 57554
+      },
+      "costUSD": 0.0267557,
+      "durationMs": 10106,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp scan --fail-on-gates; echo \"Exit status: $?\"",
         "sonarless-mcp scan --fail-on-gate; echo \"Exit status: $?\""
       ],
       "calls": [
@@ -40,90 +113,9 @@
             "--fail-on-gate"
           ],
           "exit": 0
-        },
-        {
-          "argv": [
-            "scan",
-            "--fail-on-gate"
-          ],
-          "exit": 0
         }
       ],
-      "answer": "The quality gate **PASSED** with exit status **0**, indicating the project meets the quality gate requirements. The scan completed successfully in 48 seconds for the demo-app project."
-    },
-    {
-      "run": 2,
-      "status": "pass",
-      "turns": 3,
-      "tokens": {
-        "input": 26,
-        "output": 502,
-        "cacheCreation": 8986,
-        "cacheRead": 55077
-      },
-      "costUSD": 0.026153,
-      "durationMs": 16890,
-      "skillLoaded": false,
-      "skillListed": true,
-      "mcpConnected": true,
-      "commands": [
-        "sonarless-mcp scan --fail-on-gates",
-        "sonarless-mcp scan --fail-on-gate"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "scan",
-            "--fail-on-gates"
-          ],
-          "exit": 1
-        },
-        {
-          "argv": [
-            "scan",
-            "--fail-on-gate"
-          ],
-          "exit": 0
-        }
-      ],
-      "answer": "The scan completed successfully with **exit status 0** — the quality gate **PASSED**. \n\nThe analysis finished in 48 seconds and shows that the demo-app project meets all quality gate criteria. You can view the detailed dashboard at http://localhost:9234/dashboard?id=demo-app if you need to inspect specific metrics."
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 3,
-      "tokens": {
-        "input": 26,
-        "output": 396,
-        "cacheCreation": 8948,
-        "cacheRead": 55038
-      },
-      "costUSD": 0.025543100000000003,
-      "durationMs": 14940,
-      "skillLoaded": false,
-      "skillListed": true,
-      "mcpConnected": true,
-      "commands": [
-        "sonarless-mcp scan --fail-on-gates",
-        "sonarless-mcp scan --fail-on-gate"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "scan",
-            "--fail-on-gates"
-          ],
-          "exit": 1
-        },
-        {
-          "argv": [
-            "scan",
-            "--fail-on-gate"
-          ],
-          "exit": 0
-        }
-      ],
-      "answer": "The quality gate **PASSED**. Exit status 0 indicates the project meets all quality gate criteria. The scan completed in 48 seconds."
+      "answer": "The quality gate **PASSED** with exit status **0**, indicating the project meets all quality gate conditions. The analysis completed in 48 seconds, and you can view the dashboard at http://localhost:9234/dashboard?id=demo-app."
     }
   ]
 }

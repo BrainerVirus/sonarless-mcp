@@ -81,7 +81,7 @@ pub fn agent_tools(e: &Env) -> Vec<LocalTool> {
     let mut tools = vec![
         tool(
             STATUS,
-            "sonarless-mcp status: the local SonarQube and MCP containers and the remote MCP containers (with memory \
+            "What is running: the local SonarQube and MCP containers and the remote MCP containers (with memory \
              in use), the gateway and its workspace sessions, running stdio bridges and scans, configured remote \
              SonarQube servers (and whether they are reachable right now), idle auto-stop and version. Use it to \
              diagnose problems, before starting a scan, or before suggesting remote changes.",
@@ -90,7 +90,7 @@ pub fn agent_tools(e: &Env) -> Vec<LocalTool> {
         ),
         tool(
             DOCTOR,
-            "sonarless-mcp doctor (read-only): checks the install, docker, containers, ports, gateway, stdio bridges, \
+            "Diagnose sonarless-mcp (read-only): checks the install, docker, containers, ports, gateway, stdio bridges, \
              tokens, remotes, the agent skill and each AI client's entry, and returns JSON: checks [{id, status \
              pass|warn|fail, summary, fix}] and overall. Use it when a tool fails or the setup seems broken; give the \
              user each fix command (`sonarless-mcp doctor --fix` applies the safe ones).",
@@ -470,8 +470,16 @@ fn new_code_text(e: &Env, args: &Value) -> Result<String> {
 }
 
 fn sync_text(e: &Env, args: &Value) -> Result<String> {
-    let name = args["remote"].as_str().unwrap_or_default();
+    // `server` is what every other tool calls it.
+    let name = args["remote"].as_str().or(args["server"].as_str()).unwrap_or_default();
     let Ok(Some(r)) = remote::get(&e.cfg, name) else {
+        let known: Vec<_> = remote::load(&e.cfg)?.into_iter().map(|r| r.name).collect();
+        if !known.is_empty() {
+            bail!(
+                "No remote named {name:?}: pass `remote`, one of {}. {SECRETS_NOTE}",
+                known.join(", ")
+            );
+        }
         bail!("No remote named {name:?}. {SECRETS_NOTE}");
     };
     let token = remote::token(&e.cfg, name)?;
@@ -634,6 +642,8 @@ mod tests {
         let e = env(dir.path(), "x:1");
         add_remote(&e, &sonar.url);
         let refused = sync_text(&e, &json!({"remote": "work"})).unwrap_err().to_string();
+        let as_server = sync_text(&e, &json!({"server": "work"})).unwrap_err().to_string();
+        assert_eq!(refused, as_server);
         assert!(
             refused.contains("its only close match \"acme:billing\" was not synced"),
             "{refused}"
@@ -661,7 +671,7 @@ mod tests {
         );
         let unknown = sync_text(&e, &json!({"remote": "ci"})).unwrap_err().to_string();
         assert!(
-            unknown.starts_with("No remote named \"ci\". Adding a remote"),
+            unknown.starts_with("No remote named \"ci\": pass `remote`, one of work. Adding a remote"),
             "{unknown}"
         );
     }

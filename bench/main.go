@@ -21,8 +21,9 @@ import (
 	"time"
 )
 
-// defaultModel is the weak model the skill has to work on.
-const defaultModel = "claude-haiku-4-5"
+// defaultModel is the small model every case has to pass on; the older
+// claude-haiku-4-5 is measured next to it (README.md).
+const defaultModel = "claude-haiku-5-5"
 
 func main() {
 	if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == "sonarless-mcp" {

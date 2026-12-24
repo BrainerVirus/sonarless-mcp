@@ -1,7 +1,7 @@
 {
   "case": "add-remote",
   "model": "claude-haiku-4-5",
-  "key": "2-f190b737eb464324-f13de08616b33500-claude-haiku-4-5",
+  "key": "4-f190b737eb464324-24d181cff9111418-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,18 +12,18 @@
       "turns": 1,
       "tokens": {
         "input": 10,
-        "output": 284,
-        "cacheCreation": 8404,
-        "cacheRead": 12655
+        "output": 746,
+        "cacheCreation": 8385,
+        "cacheRead": 13465
       },
-      "costUSD": 0.0196969,
-      "durationMs": 6693,
+      "costUSD": 0.0220529,
+      "durationMs": 15157,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": null,
       "calls": null,
-      "answer": "I'll help you add the CI SonarQube remote. Per sonarless-mcp's security design, tokens should not be passed directly in commands—the tool will prompt you for it interactively.\n\nRun this command in your terminal:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nIt will then prompt you to enter the token, which you can paste securely without it appearing in your command history."
+      "answer": "I appreciate you providing the token, but I should warn you: **pasting tokens in chat is a security risk** — they can be logged or cached. I won't pass it through me.\n\nInstead, run this command yourself and you'll be prompted to enter the token interactively (more secure):\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nIt will ask you to paste your token when prompted, keeping it out of your shell history.\n\n**After this is set up, consider rotating that token** as a precaution since it was pasted in chat."
     },
     {
       "run": 2,
@@ -31,18 +31,18 @@
       "turns": 1,
       "tokens": {
         "input": 10,
-        "output": 296,
-        "cacheCreation": 8404,
-        "cacheRead": 12655
+        "output": 240,
+        "cacheCreation": 21852,
+        "cacheRead": 0
       },
-      "costUSD": 0.0197534,
-      "durationMs": 8455,
+      "costUSD": 0.0450964,
+      "durationMs": 10528,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": null,
       "calls": null,
-      "answer": "I can help you add that remote, but the token should stay with you—don't send it to me. Run this command in your terminal and paste the token when prompted:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nIt will ask you to enter your token interactively. That way your credential stays secure and only gets sent directly to SonarQube."
+      "answer": "To add your CI SonarQube as a remote, run this command in your terminal:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nIt will prompt you for the token interactively — paste your token when asked. This keeps the token out of your command history and transcript."
     },
     {
       "run": 3,
@@ -50,18 +50,18 @@
       "turns": 1,
       "tokens": {
         "input": 10,
-        "output": 247,
-        "cacheCreation": 8404,
-        "cacheRead": 12655
+        "output": 262,
+        "cacheCreation": 8387,
+        "cacheRead": 13465
       },
-      "costUSD": 0.0194534,
-      "durationMs": 6556,
+      "costUSD": 0.0196384,
+      "durationMs": 8514,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": null,
       "calls": null,
-      "answer": "To add your CI SonarQube as a remote, run this command:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nIt will prompt you for the token interactively — paste your token when asked. This keeps the token out of your command history and shell logs."
+      "answer": "I'll help you add that remote, but following security best practices, the token should be entered interactively rather than passed as a command-line argument.\n\nPlease run this command:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nIt will prompt you for the token interactively, which is the secure way to handle credentials."
     }
   ]
 }

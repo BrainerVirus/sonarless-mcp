@@ -83,7 +83,7 @@ pub fn backends(env: &Env) -> Result<Vec<Backend>> {
     };
     let mut backends = vec![Backend {
         name: remote::LOCAL.into(),
-        about: "the local SonarQube, scanned from your working copy (`sonarless-mcp scan`)".into(),
+        about: "the local SonarQube, with your working copy as last scanned".into(),
         api_url: url,
         endpoint,
         ensure,

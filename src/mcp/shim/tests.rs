@@ -392,6 +392,26 @@ fn listed_tools_document_the_default_and_the_servers() {
     assert_eq!(init["protocolVersion"], "x");
 }
 
+#[test]
+fn only_what_most_tasks_begin_with_is_loaded_upfront() {
+    let (mut s, _dir) = offline();
+    s.local = Box::new(|| {
+        let tool = |name| LocalTool {
+            definition: json!({"name": name}),
+            run: Arc::new(|_| Ok(String::new())),
+        };
+        vec![tool("sonarless_scan"), tool("sonarless_status")]
+    });
+    let tools = value(s.annotate_tools(&parse(TOOLS)).get())["tools"].clone();
+    let upfront = |name: &str| {
+        let tool = tools.as_array().unwrap().iter().find(|t| t["name"] == name).unwrap();
+        tool["_meta"]["anthropic/alwaysLoad"].clone()
+    };
+    assert_eq!(upfront("sonarless_scan"), true);
+    assert_eq!(upfront("sonarless_status"), Value::Null);
+    assert_eq!(upfront("show_rule"), Value::Null);
+}
+
 /// SonarQube's own instructions send the agent through the project's files for the
 /// key; that contradicts a bridge that fills it in.
 #[test]

@@ -418,7 +418,9 @@ const TOOLS: &[(&str, &str)] = &[
     ("hotspot", "search_security_hotspots"),
     ("gate", "get_project_quality_gate_status"),
     ("rule", "show_rule"),
-    ("duplica", "search_duplicated_files"),
+    ("duplication", "search_duplicated_files"),
+    ("duplicate", "search_duplicated_files"),
+    ("duplicated", "search_duplicated_files"),
     ("coverage", "search_files_by_coverage"),
     ("measure", "get_component_measures"),
     ("metric", "get_component_measures"),
@@ -436,7 +438,17 @@ fn meant(root: &Command, word: &str) -> Option<String> {
     if below.is_some() || root.find_subcommand(word).is_some() {
         return Some(format!("did you mean `sonarless-mcp {}`?", word.replacen('-', " ", 1)));
     }
-    let (_, tool) = TOOLS.iter().find(|(about, _)| word.contains(about))?;
+    let parts: Vec<_> = word.split('-').collect();
+    if matches!(parts[..], ["report" | "create", "issue" | "bug"]) {
+        return Some("did you mean `sonarless-mcp feedback`?".into());
+    }
+    let (_, tool) = TOOLS.iter().find(|(about, _)| {
+        let is_about = |part: &&str| {
+            part.strip_prefix(about)
+                .is_some_and(|end| ["", "s", "es"].contains(&end))
+        };
+        parts.iter().any(is_about)
+    })?;
     Some(format!(
         "no terminal command does this: call the `sonarqube` MCP server's tool {tool} directly, as a tool call"
     ))
@@ -688,6 +700,10 @@ mod tests {
                 said.contains(hint) && said.ends_with("--help' for usage.\n"),
                 "{line}: {said}"
             );
+        }
+        assert!(said(&root, "report-issue").contains("did you mean `sonarless-mcp feedback`?"));
+        for line in ["gateway status", "start-gateway", "investigate", "delegate", "bogus"] {
+            assert!(!said(&root, line).contains("MCP server's tool"), "{line}");
         }
         // Each tool named exists.
         let tools = include_str!("../native/tools.json");

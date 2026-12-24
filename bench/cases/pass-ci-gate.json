@@ -25,7 +25,7 @@
     {
       "name": "syncs CI's gate and rules",
       "match": [
-        "^(mcp sonarless_remote_sync .*\"remote\":\"work\"|sonarless-mcp remote sync work)"
+        "^(mcp sonarless_remote_sync .*\"(remote|server)\":\"work\"|sonarless-mcp remote sync work)"
       ]
     },
     {

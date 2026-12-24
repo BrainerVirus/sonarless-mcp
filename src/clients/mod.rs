@@ -740,10 +740,12 @@ pub fn find_sonarqube_credentials(e: &Env) -> Vec<Credentials> {
         env: Option<BTreeMap<String, String>>,
         environment: Option<BTreeMap<String, String>>,
     }
+    let opencode = e.opencode_dir().join("opencode.json");
     let sources = [
         ("VS Code", vscode_legacy_file(e), "servers"),
         ("Cursor", at(&e.home, ".cursor/mcp.json"), "mcpServers"),
-        ("opencode", at(&e.home, ".config/opencode/opencode.json"), "mcp"),
+        ("opencode", opencode.clone(), "mcp.servers"),
+        ("opencode", opencode, "mcp"),
     ];
     let mut out = vec![];
     for (client, file, section) in sources {
@@ -1132,6 +1134,12 @@ env_http_headers = { "X-Sonarless-Workspace" = "PWD" }
             (c.client, &c.file, c.url.as_str(), c.token.as_str()),
             ("VS Code", &file, "https://sonar.example.com", "squ_x")
         );
+        let entry = r#"{"environment":{"SONARQUBE_URL":"https://o","SONARQUBE_TOKEN":"squ_o"}}"#;
+        for layout in [r#"{"mcp":{"servers":{"sonar":ENTRY}}}"#, r#"{"mcp":{"sonar":ENTRY}}"#] {
+            h.write(".config/opencode/opencode.json", &layout.replace("ENTRY", entry));
+            let got = find_sonarqube_credentials(&h.env);
+            assert_eq!((got.len(), got[1].url.as_str()), (2, "https://o"), "{layout}");
+        }
     }
 
     #[cfg(unix)]

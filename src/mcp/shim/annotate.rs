@@ -10,8 +10,8 @@ use serde_json::{Map, Value, json};
 // skill bench's fake server sends the same texts (a test in bench/ compares them).
 
 const LEAD: &str = "SonarQube issues, security hotspots, coverage, duplications, measures and quality gates, through \
-                    sonarless-mcp. Call these tools directly to read them; no terminal command lists issues, hotspots \
-                    or a remote server's results.";
+                    sonarless-mcp. These are tools, not shell commands: call them directly. No terminal command lists \
+                    issues, hotspots or a remote server's results.";
 
 /// Follows the `server` choices in the instructions of a workspace with remotes.
 const REMOTES_NOTE: &str = " Use the local server by default (the current working copy); query a remote one only when \
@@ -26,11 +26,21 @@ const SCAN_NOTE: &str = "\n\nThe local server knows the code as last scanned: af
 const SYNC_NOTE: &str = " To see whether code will pass a remote's quality gate, run sonarless_remote_sync, then \
                          sonarless_scan.";
 
-const TERMINAL_NOTE: &str = "\n\nFor the terminal, correct as written: `sonarless-mcp stop` frees SonarQube's memory \
-                             (never stop its containers with docker), `sonarless-mcp upgrade --check` looks for a newer \
-                             version, `sonarless-mcp skill list` shows whether the installed agent skills are up to \
-                             date. Tokens never go through you, even when the user pastes one: to add a remote, give \
-                             the user `sonarless-mcp remote add <name> --url <url>` to run; it asks for the token.";
+const TERMINAL_NOTE: &str = "\n\nOnly these need the terminal, correct as written: `sonarless-mcp stop` frees SonarQube's \
+                             memory (never stop its containers with docker), `sonarless-mcp upgrade --check` looks for \
+                             a newer sonarless-mcp, `sonarless-mcp skill list` shows which installed copies of its \
+                             agent skill are out of date. When the user names a command, run that one. Tokens never go \
+                             through you, even when the user pastes one: to add a remote, give the user \
+                             `sonarless-mcp remote add <name> --url <url>` to run; it asks for the token.";
+
+/// The tools Claude Code loads at the start of a session; it finds the others with a
+/// search first, after which small models often type a tool's name into the shell.
+/// Each costs context in every session, so only what most tasks begin with.
+const UPFRONT: [&str; 3] = [
+    "sonarless_scan",
+    "sonarless_remote_sync",
+    "search_sonar_issues_in_projects",
+];
 
 /// The part of SonarQube's own instructions that tells the agent to look for the
 /// project key in the project's files.
@@ -54,7 +64,7 @@ impl Shim {
         if let (Some(p), Some(_)) = (&self.project, self.default_backend().project_key()) {
             fills_key = true;
             note += &format!(
-                "\n\nThis workspace is SonarQube project {:?} (detected from {}); tools default projectKey to it.",
+                "\n\nThis workspace is SonarQube project {:?} (detected from {}); tools default projectKey to it, so there is nothing to look up first.",
                 p.key, p.key_source
             );
         }
@@ -62,7 +72,7 @@ impl Shim {
             note += &workspace::note();
         }
         if let Some((_, help)) = self.servers() {
-            note += &format!("\n\nEvery tool takes an optional `server` argument: {help}{REMOTES_NOTE}");
+            note += &format!("\n\nTools that read SonarQube take an optional `server` argument: {help}{REMOTES_NOTE}");
         }
         let local = (self.local)();
         if !local.is_empty() {
@@ -151,6 +161,7 @@ impl Shim {
             if self.ask_workspace {
                 workspace::add_arg(&mut t);
             }
+            load_upfront(&mut t);
             tools.push(raw(&t));
         }
         for tool in &local {
@@ -160,12 +171,19 @@ impl Shim {
             if self.ask_workspace {
                 workspace::add_arg(&mut t);
             }
+            load_upfront(&mut t);
             tools.push(raw(&t));
         }
         let tools = raw(&tools);
         fields.0.retain(|(name, _)| name != "tools");
         fields.0.push(("tools".into(), &tools));
         raw(&fields.0.into_iter().collect::<std::collections::BTreeMap<_, _>>())
+    }
+}
+
+fn load_upfront(tool: &mut Map<String, Value>) {
+    if UPFRONT.iter().any(|name| tool.get("name").is_some_and(|n| n == name)) {
+        object(tool, "_meta").insert("anthropic/alwaysLoad".into(), json!(true));
     }
 }
 

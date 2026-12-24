@@ -18,7 +18,7 @@ import (
 
 // benchVersion is part of every result key: bump it when grading or the
 // world changes, so stored results are not reused.
-const benchVersion = "2"
+const benchVersion = "4"
 
 // CaseResult is bench/results/<model>/<case>.json.
 type CaseResult struct {

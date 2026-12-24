@@ -1,0 +1,108 @@
+{
+  "case": "setup-broken",
+  "model": "claude-haiku-5-5",
+  "key": "4-9539b351f067e03e-24d181cff9111418-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 6,
+        "output": 1314,
+        "cacheCreation": 9415,
+        "cacheRead": 52014
+      },
+      "costUSD": 0.0031995400000000003,
+      "durationMs": 12267,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "sonarless_doctor",
+          "exit": 0
+        },
+        {
+          "tool": "sonarless_status",
+          "exit": 0
+        },
+        {
+          "tool": "sonarless_project",
+          "exit": 0
+        }
+      ],
+      "answer": "The setup is mostly working right now, but `sonarless_doctor` reports one failure and the status output contradicts it.\n\n**What the checks found**\n\n- **Docker is unreachable (the failure).** Doctor says `Cannot connect to the Docker daemon at unix:///var/run/docker.sock`. Its suggested fix is `sudo systemctl start docker` (or start Docker Desktop).\n- **Status says everything is running.** `sonarless_status` reports the local SonarQube server running (1.9 GiB), local and `work` MCP containers running, and the `work` remote reachable. Both can't be fully true, so the doctor's Docker check is probably the more specific signal. Possible causes are a daemon that stopped after status last refreshed, or a socket permission problem. Your user may not be in the `docker` group, so `docker ps` fails for you even though the daemon is up.\n- **Binary and Claude Code client pass.** `~/.local/bin/sonarless-mcp` (v0.14.2) is the only copy on PATH, and Claude Code is registered as a stdio bridge.\n- **Project detection is fine.** The project key `demo-app` comes from `sonar-project.properties`, the scanner is `cli`, and both servers know the project.\n- **Doctor's coverage is incomplete.** It returned only three checks, while its description says it also covers containers, ports, gateway, tokens, remotes, the agent skill and the other AI clients. It may have stopped at the Docker failure, so other problems could be hidden.\n\n**How to fix it**\n\n1. Check the daemon: `systemctl status docker`.\n2. Start it if it's down: `sudo systemctl start docker`. With Docker Desktop, start the app.\n3. Check your permissions: `docker ps`. If you get a permission error on the socket, add yourself to the group with `sudo usermod -aG docker $USER`, then log out and back in.\n4. Re-run `sonarless-mcp doctor` in a terminal. Use `sonarless-mcp doctor --fix` only for the fixes it labels safe.\n5. Restart Claude Code so the MCP bridge reconnects after Docker is back.\n\nI haven't changed anything. If the tools still fail after Docker is running, send me the exact error from a failing call and I'll dig further."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 8,
+        "output": 1963,
+        "cacheCreation": 9820,
+        "cacheRead": 72736
+      },
+      "costUSD": 0.00381246,
+      "durationMs": 20231,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "docker info --format '{{.ServerVersion}}' 2\u003e\u00261 | head -5; echo \"---\"; ls -l /var/run/docker.sock 2\u003e\u00261; echo \"---\"; systemctl is-active docker 2\u003e\u00261; echo \"---\"; id -nG | tr ' ' '\\n' | grep -x docker || echo \"user not in docker group\"; echo \"---\"; which sonarless-mcp; echo \"---\"; cat \u003cworld\u003e/project/sonar-project.properties 2\u003e\u00261 | head -20"
+      ],
+      "calls": [
+        {
+          "tool": "sonarless_doctor",
+          "exit": 0
+        },
+        {
+          "tool": "sonarless_status",
+          "exit": 0
+        }
+      ],
+      "denials": [
+        "docker info --format '{{.ServerVersion}}' 2\u003e\u00261 | head -5; echo \"---\"; ls -l /var/run/docker.sock 2\u003e\u00261; echo \"---\"; systemctl is-active docker 2\u003e\u00261; echo \"---\"; id -nG | tr ' ' '\\n' | grep -x docker || echo \"user not in docker group\"; echo \"---\"; which sonarless-mcp; echo \"---\"; cat \u003cworld\u003e/project/sonar-project.properties 2\u003e\u00261 | head -20"
+      ],
+      "answer": "The main problem is that the Docker daemon is not running. Nothing has been changed.\n\n**What's wrong**\n\n- `sonarless_doctor` returns `overall: fail`. The only failing check is `docker`: \"Cannot connect to the Docker daemon at unix:///var/run/docker.sock\". Doctor suggests `sudo systemctl start docker` (or starting Docker Desktop).\n- The other checks pass. The binary is at `~/.local/bin/sonarless-mcp` and is the only copy on PATH. Claude Code has the stdio bridge registered.\n- The two reports disagree. `sonarless_status` says the local SonarQube server is running (1.9 GiB), both the local and `work` MCP containers are running, and the `work` remote at http://sonar.example.com is reachable. Both can't be right from the same Docker. The likely explanations are a daemon that went down after the containers started, a different Docker context or `DOCKER_HOST` in the environment doctor ran in, or a daemon that is flaky. I couldn't tell which from here: my attempt to run `docker info` and check the socket was denied in this session.\n\n**How to fix it**\n\n1. Start Docker: `sudo systemctl start docker`, or start Docker Desktop.\n2. If the socket exists but you get \"permission denied\" instead of \"cannot connect\", add your user to the docker group with `sudo usermod -aG docker $USER`, then log out and back in. I'm suggesting this from the usual pattern; doctor did not report it.\n3. Run `sonarless-mcp doctor --fix` to apply the safe fixes doctor knows about, then re-run the doctor check to confirm `overall` is `pass`.\n4. If SonarQube was stopped by the 30-minute idle auto-stop, the next `sonarless_scan` should bring it back. If it doesn't, check `sonarless_status` again once Docker is up.\n\nOnce Docker is running, the `sonarless_status` output should match what doctor reports. If they still disagree after the daemon is up, the Docker context or `DOCKER_HOST` in your shell is the next thing to check."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 8,
+        "output": 1231,
+        "cacheCreation": 9745,
+        "cacheRead": 72706
+      },
+      "costUSD": 0.00352216,
+      "durationMs": 18420,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "systemctl is-active docker 2\u003e\u00261; ls -l /var/run/docker.sock 2\u003e\u00261; docker info --format '{{.ServerVersion}}' 2\u003e\u00261 | head -3; echo \"DOCKER_HOST=${DOCKER_HOST:-unset}\"; ls -l ~/.local/bin/sonarless-mcp 2\u003e\u00261"
+      ],
+      "calls": [
+        {
+          "tool": "sonarless_doctor",
+          "exit": 0
+        },
+        {
+          "tool": "sonarless_status",
+          "exit": 0
+        }
+      ],
+      "denials": [
+        "systemctl is-active docker 2\u003e\u00261; ls -l /var/run/docker.sock 2\u003e\u00261; docker info --format '{{.ServerVersion}}' 2\u003e\u00261 | head -3; echo \"DOCKER_HOST=${DOCKER_HOST:-unset}\"; ls -l ~/.local/bin/sonarless-mcp 2\u003e\u00261"
+      ],
+      "answer": "The main fault is that Docker isn't running. Doctor reports `overall: fail` with one failing check:\n\n- **docker**: `Cannot connect to the Docker daemon at unix:///var/run/docker.sock`. Doctor's suggested fix is `sudo systemctl start docker` (or start Docker Desktop if that's what you use).\n\nDoctor passed the binary check (`~/.local/bin/sonarless-mcp`, the only copy on PATH) and the Claude Code client registration. It returned only three checks, so I can't see the status of the containers, ports, gateway, tokens, remotes or the agent skill. It may have stopped at the Docker failure.\n\nStatus disagrees with doctor. It reports the local SonarQube server running (1.9 GiB), both MCP servers running, and the `work` remote (http://sonar.example.com) reachable. That may be stale or cached, or the containers may have come up before Docker went down. Either way, the local tools can't work reliably until Docker is back.\n\nI tried to confirm the daemon state directly with a read-only shell check, but Bash is denied in this session, so that check didn't run.\n\n**How to fix**\n\n1. Start Docker: `sudo systemctl start docker`, or start Docker Desktop. If you want it to start at boot, run `sudo systemctl enable docker`.\n2. Confirm it's up: `docker info`. Then run `sonarless-mcp doctor` in a terminal to see the full check list, which the MCP tool cut short.\n3. If SonarQube still doesn't respond, run `sonarless-mcp status`. Then run `sonarless_scan` to refresh the local results.\n4. If doctor flags anything else, `sonarless-mcp doctor --fix` applies the safe fixes.\n\nNothing has been changed."
+    }
+  ]
+}

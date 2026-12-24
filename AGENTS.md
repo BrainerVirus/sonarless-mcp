@@ -76,13 +76,15 @@ with `/`, and guard platform-only code with `#[cfg(unix)]` / `#[cfg(windows)]`.
   what every agent needs first in the instructions, say it once, and never let
   two of them disagree.
 - Measure a change to the skill or to these texts with the bench, before and
-  after ([bench/README.md](bench/README.md)). It spends the user's Claude
-  subscription, so say what it cost.
+  after ([bench/README.md](bench/README.md)): every run has to pass on
+  claude-haiku-5-5, and claude-haiku-4-5 should stay as close to that as it can.
+  It spends the user's Claude subscription, so say what it cost.
 
 ## Commits, PRs and releases
 
 - [Conventional Commits](https://www.conventionalcommits.org/), checked by CI.
-  The type decides the release: `feat` minor, `fix`/`perf` patch, others none.
+  The type decides the release: `feat` minor, `fix`/`perf`/`revert` patch, `!`
+  major, others none.
 - PRs land by squash merge and the subject gets ` (#N)`: at most 100 characters
   with it. A PR with one commit takes that commit's subject, not the PR title.
 - A push to `main` releases by itself. Never edit `CHANGELOG.md`, tag or publish

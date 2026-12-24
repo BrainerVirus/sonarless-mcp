@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
+	"slices"
 )
 
 // The fake SonarQube MCP server: `sonarless-mcp mcp` in a world. It speaks
@@ -15,19 +16,22 @@ import (
 
 // fakeInstructions is what the real server sends a workspace with one remote
 // (src/mcp/shim/annotate.rs); TestGivenTheRealServerTheFakeSaysTheSame compares them.
-const fakeInstructions = "SonarQube issues, security hotspots, coverage, duplications, measures and quality gates, through sonarless-mcp. Call these tools directly to read them; no terminal command lists issues, hotspots or a remote server's results." +
-	"\n\nThis workspace is SonarQube project \"demo-app\" (detected from sonar-project.properties); tools default projectKey to it." +
-	"\n\nEvery tool takes an optional `server` argument: \"local\" = the local SonarQube, scanned from your working copy (`sonarless-mcp scan`);" +
+const fakeInstructions = "SonarQube issues, security hotspots, coverage, duplications, measures and quality gates, through sonarless-mcp. These are tools, not shell commands: call them directly. No terminal command lists issues, hotspots or a remote server's results." +
+	"\n\nThis workspace is SonarQube project \"demo-app\" (detected from sonar-project.properties); tools default projectKey to it, so there is nothing to look up first." +
+	"\n\nTools that read SonarQube take an optional `server` argument: \"local\" = the local SonarQube, with your working copy as last scanned;" +
 	" \"work\" = remote SonarQube http://sonar.example.com (branch develop by default)." +
 	" Use the local server by default (the current working copy); query a remote one only when the user asks about CI or remote results. Remotes can be offline (e.g. VPN not connected): if one is unreachable, do not ask; in the same reply say it is unreachable and answer with the same tool on server \"local\"." +
 	"\n\nThe local server knows the code as last scanned: after changes run sonarless_scan (1-5 minutes; the results are ready when it returns, so never poll). If a tool fails or the setup seems broken, call sonarless_doctor." +
 	" To see whether code will pass a remote's quality gate, run sonarless_remote_sync, then sonarless_scan." +
-	"\n\nFor the terminal, correct as written: `sonarless-mcp stop` frees SonarQube's memory (never stop its containers with docker), `sonarless-mcp upgrade --check` looks for a newer version, `sonarless-mcp skill list` shows whether the installed agent skills are up to date. Tokens never go through you, even when the user pastes one: to add a remote, give the user `sonarless-mcp remote add <name> --url <url>` to run; it asks for the token." +
+	"\n\nOnly these need the terminal, correct as written: `sonarless-mcp stop` frees SonarQube's memory (never stop its containers with docker), `sonarless-mcp upgrade --check` looks for a newer sonarless-mcp, `sonarless-mcp skill list` shows which installed copies of its agent skill are out of date. When the user names a command, run that one. Tokens never go through you, even when the user pastes one: to add a remote, give the user `sonarless-mcp remote add <name> --url <url>` to run; it asks for the token." +
 	"\n\nTransform your code quality workflow with SonarQube integration. Monitor project health, investigate issues, and understand quality gates.\n## Branch vs Pull Request Context\nSonarQube Server has two analysis contexts: branches and pull requests.\n- Branch analysis: use `branch`. Discover names with `list_branches`, or pass the current git branch name directly.\n- Pull request analysis: use `pullRequest`. Discover keys with `list_pull_requests`.\n- If the user is working on a pull request, prefer `pullRequest`. Otherwise use `branch`.\n- Never pass a git branch name to a pullRequest parameter — it expects the SonarQube PR key.\n- Never provide both branch and pullRequest on the same call.\n- Omit both to query the default (main) branch analysis."
+
+// upfront are the tools the real server asks Claude Code to load at the start.
+var upfront = []string{"sonarless_scan", "sonarless_remote_sync", "search_sonar_issues_in_projects"}
 
 var serverArg = map[string]any{
 	"type": "string", "enum": []string{"local", "work"},
-	"description": "Which SonarQube to query (default \"local\"): \"local\" = the local SonarQube, scanned from your working copy (`sonarless-mcp scan`); \"work\" = remote SonarQube http://sonar.example.com (branch develop by default).",
+	"description": "Which SonarQube to query (default \"local\"): \"local\" = the local SonarQube, with your working copy as last scanned; \"work\" = remote SonarQube http://sonar.example.com (branch develop by default).",
 }
 
 func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
@@ -50,8 +54,8 @@ const branchDesc = "Branch name for branch-based analysis. Discover names with l
 
 // fakeTools are the tools the fake lists, with the real descriptions.
 var fakeTools = []map[string]any{
-	tool("sonarless_status", "sonarless-mcp status: the local SonarQube and MCP containers and the remote MCP containers (with memory in use), the gateway and its workspace sessions, running stdio bridges and scans, configured remote SonarQube servers (and whether they are reachable right now), idle auto-stop and version. Use it to diagnose problems, before starting a scan, or before suggesting remote changes.", map[string]any{}),
-	tool("sonarless_doctor", "sonarless-mcp doctor (read-only): checks the install, docker, containers, ports, gateway, stdio bridges, tokens, remotes, the agent skill and each AI client's entry, and returns JSON: checks [{id, status pass|warn|fail, summary, fix}] and overall. Use it when a tool fails or the setup seems broken; give the user each fix command (`sonarless-mcp doctor --fix` applies the safe ones).", map[string]any{}),
+	tool("sonarless_status", "What is running: the local SonarQube and MCP containers and the remote MCP containers (with memory in use), the gateway and its workspace sessions, running stdio bridges and scans, configured remote SonarQube servers (and whether they are reachable right now), idle auto-stop and version. Use it to diagnose problems, before starting a scan, or before suggesting remote changes.", map[string]any{}),
+	tool("sonarless_doctor", "Diagnose sonarless-mcp (read-only): checks the install, docker, containers, ports, gateway, stdio bridges, tokens, remotes, the agent skill and each AI client's entry, and returns JSON: checks [{id, status pass|warn|fail, summary, fix}] and overall. Use it when a tool fails or the setup seems broken; give the user each fix command (`sonarless-mcp doctor --fix` applies the safe ones).", map[string]any{}),
 	tool("sonarless_feedback_draft", "Draft a GitHub issue about sonarless-mcp (bug, question or idea) with the doctor report, scrubbed of paths, user and host names, remote URLs and tokens. It never posts: it returns the draft and the `sonarless-mcp feedback` command the user runs to send it. Offer it when doctor points at a bug, and only with the user's yes. A security problem gets the private advisory link instead.", map[string]any{
 		"kind":     map[string]any{"type": "string", "enum": []string{"bug", "question", "idea", "security"}, "description": "Default bug."},
 		"title":    str("Short issue title."),
@@ -194,6 +198,11 @@ func handleMCP(harness string, c *Case, m rpcMsg) (any, map[string]any) {
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
+		for _, t := range fakeTools {
+			if slices.Contains(upfront, t["name"].(string)) {
+				t["_meta"] = map[string]any{"anthropic/alwaysLoad": true}
+			}
+		}
 		return map[string]any{"tools": fakeTools}, nil
 	case "tools/call":
 		var p struct {

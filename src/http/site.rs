@@ -135,10 +135,12 @@ impl Site {
                 (method, body) = (Method::GET, None);
             }
             trusted = trusted && keeps_credentials(&first, &next);
-            if trusted && exposes(&at, &next) {
+            // Refused without a token too, so that every question about a server gets
+            // the same answer.
+            if exposes(&at, &next) {
                 let server = at.authority().map_or("", |a| a.as_str());
                 return Err(bad_redirect(format!(
-                    "{server} redirects from https to {next}, where the token would travel unencrypted; correct the \
+                    "{server} redirects from https to {next}, where a token would travel unencrypted; correct the \
                      server's redirect or the remote's URL"
                 )));
             }

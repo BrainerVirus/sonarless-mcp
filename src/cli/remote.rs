@@ -40,9 +40,9 @@ fn command() -> Command {
         .long_about(
             "\
 Add remote SonarQube servers (e.g. your company's CI server) next to the local
-one. Every MCP tool then takes an optional \"server\" argument: \"local\" (default,
-your working copy) or a remote's name (what CI found). Tools default to the
-workspace's project key and the remote's branch.
+one. Every tool that reads SonarQube then takes an optional \"server\" argument:
+\"local\" (default, your working copy) or a remote's name (what CI found). Tools
+default to the workspace's project key and the remote's branch.
 
 Settings live in remotes.json in the config dir; each token in its own private
 file (never in remotes.json).",

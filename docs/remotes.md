@@ -40,7 +40,7 @@ left as is.
 
 ## Asking about a remote
 
-Every MCP tool then takes an optional `server` argument: `local` (default, your
+Every SonarQube tool then takes an optional `server` argument: `local` (default, your
 working copy as last scanned) or a remote's name (what CI found, on the
 remote's default branch). The workspace's project key and the remote's branch
 are filled in.

@@ -1,7 +1,7 @@
 # Releasing
 
 Every push to `main` runs CI, then semantic-release picks the version from the
-commits since the last tag (`feat` → minor, `fix`/`perf` → patch, `!` or
+commits since the last tag (`feat` → minor, `fix`/`perf`/`revert` → patch, `!` or
 `BREAKING CHANGE:` → major; any other type releases nothing). It updates
 `CHANGELOG.md`, tags `vX.Y.Z` and publishes the GitHub Release: generated
 notes, binaries for linux/darwin/windows × amd64/arm64, `checksums.txt` and its

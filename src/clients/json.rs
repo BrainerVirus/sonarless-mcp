@@ -227,9 +227,10 @@ pub fn entry(file: &Path, section: &str, name: &str) -> Option<String> {
     lookup(&read(file).ok()?, &path_of(section, name))
 }
 
-/// The members of a file's section, raw.
+/// The members of a file's section ("mcp.servers" is one in another), raw.
 pub fn section(file: &Path, name: &str) -> Option<Vec<String>> {
-    let section = lookup(&read(file).ok()?, &[name])?;
+    let path: Vec<_> = name.split('.').collect();
+    let section = lookup(&read(file).ok()?, &path)?;
     let members = parse(&section).ok()?;
     Some(members.into_iter().map(|(_, v)| v.into_owned()).collect())
 }
