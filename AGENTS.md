@@ -18,8 +18,9 @@ go vet ./... && go test ./...         # after changing scripts/ or bench/
 git config core.hooksPath .githooks   # once per clone: local commit-msg check
 ```
 
-CI runs the tests on Linux, macOS and Windows. Join paths with `Path`, never
-with `/`, and guard platform-only code with `#[cfg(unix)]` / `#[cfg(windows)]`.
+CI runs `cargo test` on Linux, macOS and Windows, and the Go tools' tests on
+Linux. Join paths with `Path`, never with `/`, and guard platform-only code
+with `#[cfg(unix)]` / `#[cfg(windows)]`.
 
 ## Finding your way
 
@@ -89,7 +90,7 @@ with `/`, and guard platform-only code with `#[cfg(unix)]` / `#[cfg(windows)]`.
   with it. A PR with one commit takes that commit's subject, not the PR title.
 - A push to `main` releases by itself. Never edit `CHANGELOG.md`, tag or publish
   by hand. Read [docs/releasing.md](docs/releasing.md) before touching
-  `release.yml`, `.goreleaser.yaml`, the installers or `src/update/`: installed
+  `release.yml`, `build.yml`, the installers or `src/update/`: installed
   binaries depend on them.
 
 ## Security

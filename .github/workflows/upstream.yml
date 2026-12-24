@@ -1,7 +1,7 @@
 name: upstream
 
 # Daily: check the upstreams sonarless-mcp wraps (SonarQube, the scanner
-# image, Rust, the SonarQube MCP server, GoReleaser, cosign), smoke-test the
+# image, Rust, the SonarQube MCP server, cosign), smoke-test the
 # candidate pins live, then open or update the deps/upstream PR (auto-merged
 # when CI is green) or a break issue, plus review issues for what needs a
 # human. The smoke test runs every day even with nothing to bump, so a break

@@ -29,9 +29,7 @@ func TestSources(t *testing.T) {
 			auth = append(auth, r.Header.Get("Authorization"))
 			switch r.URL.Path {
 			case "/repos/SonarSource/sonarqube-mcp-server/releases":
-				fmt.Fprint(w, `[{"tag_name":"1.35.0.1","prerelease":true},{"tag_name":"1.34.0.5518","html_url":"https://x/1.34","body":"notes"},{"tag_name":"1.27.2.5280"}]`)
-			case "/repos/goreleaser/goreleaser/releases":
-				fmt.Fprint(w, `[{"tag_name":"v2.20.6"},{"tag_name":"v2.21.0","draft":true}]`)
+				fmt.Fprint(w, `[{"tag_name":"1.35.0.1","prerelease":true},{"tag_name":"1.36.0.1","draft":true},{"tag_name":"1.34.0.5518","html_url":"https://x/1.34","body":"notes"},{"tag_name":"1.27.2.5280"}]`)
 			case "/repos/sigstore/cosign/releases":
 				http.Error(w, "rate limited", http.StatusForbidden)
 			}
@@ -42,7 +40,7 @@ func TestSources(t *testing.T) {
 	}))
 	defer srv.Close()
 	e := endpoints{DockerHub: srv.URL, RustDist: srv.URL, GitHub: srv.URL, GitHubToken: "tok", Client: srv.Client()}
-	cur := Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Rust: "1.100.1", GoReleaser: "v2.19.0", Cosign: "v3.1.4"}
+	cur := Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Rust: "1.100.1", Cosign: "v3.1.4"}
 	srcs, errs := e.sources(context.Background(), cur)
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "cosign") {
 		t.Errorf("errs = %v, want only the cosign failure", errs)
@@ -56,11 +54,10 @@ func TestSources(t *testing.T) {
 		got[s.Item] = strings.Join(vs, " ")
 	}
 	want := map[string]string{
-		itemSonarQube:  "26.12.0.136340-community 26.6.0.123539-community",
-		itemScanner:    "12.5 12.4",
-		itemRust:       "1.100.2",
-		itemMCPServer:  "1.34.0.5518 1.27.2.5280",
-		itemGoReleaser: "v2.20.6",
+		itemSonarQube: "26.12.0.136340-community 26.6.0.123539-community",
+		itemScanner:   "12.5 12.4",
+		itemRust:      "1.100.2",
+		itemMCPServer: "1.34.0.5518 1.27.2.5280",
 	}
 	for k, v := range want {
 		if got[k] != v {
@@ -77,10 +74,10 @@ func TestSources(t *testing.T) {
 	if commitSubject(p.Bumps) != "fix(deps): bump sonarqube 26.12.0, sonar-scanner-cli 12.5, rust 1.100.2" {
 		t.Errorf("bumps = %+v", p.Bumps)
 	}
-	if p.Candidate.ScannerImage() != "sonarsource/sonar-scanner-cli:12.5" || p.Candidate.GoReleaser != "v2.19.0" {
+	if p.Candidate.ScannerImage() != "sonarsource/sonar-scanner-cli:12.5" {
 		t.Errorf("candidate = %+v", p.Candidate)
 	}
-	if len(p.Reviews) != 4 || len(p.Errors) != 1 {
+	if len(p.Reviews) != 3 || len(p.Errors) != 1 {
 		t.Errorf("reviews %d, errors %v", len(p.Reviews), p.Errors)
 	}
 }

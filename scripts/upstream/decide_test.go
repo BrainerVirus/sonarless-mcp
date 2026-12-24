@@ -73,8 +73,8 @@ func TestDecide(t *testing.T) {
 			Available: rels("1.34.0.5518", "1.27.2.5280", "1.33.0.5260")}, want{reviews: []string{"1.34"}}},
 		{"signing patch reviews", source{Item: itemCosign, Current: "v3.1.4", Policy: policySigning,
 			Available: rels("v3.1.6", "v3.1.5")}, want{reviews: []string{"v3.1.6"}}},
-		{"signing up to date", source{Item: itemGoReleaser, Current: "v2.19.0", Policy: policySigning,
-			Available: rels("v2.19.0")}, want{}},
+		{"signing up to date", source{Item: itemCosign, Current: "v3.1.4", Policy: policySigning,
+			Available: rels("v3.1.4")}, want{}},
 		{"nothing upstream", source{Item: itemRust, Current: "1.100.1", Policy: policyToolchain}, want{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

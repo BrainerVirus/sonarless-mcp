@@ -28,10 +28,6 @@ func fakeRepo(t *testing.T) string {
 		releaseFile: `      - uses: sigstore/cosign-installer@abc # v4.1.2
         with:
           cosign-release: v3.1.4
-      - uses: goreleaser/goreleaser-action@def # v7.3.0
-        with:
-          distribution: goreleaser
-          version: v2.19.0 # exact, never a range
 `,
 	}
 	for name, body := range files {
@@ -51,7 +47,7 @@ func TestReadPins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Rust: "1.100.1", GoReleaser: "v2.19.0", Cosign: "v3.1.4"}
+	want := Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Rust: "1.100.1", Cosign: "v3.1.4"}
 	if p != want {
 		t.Errorf("pins = %+v, want %+v", p, want)
 	}
@@ -88,7 +84,7 @@ func TestApplyBumps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p != candidatePins(Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Rust: "1.100.1", GoReleaser: "v2.19.0", Cosign: "v3.1.4"}, bumps) {
+	if p != candidatePins(Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Rust: "1.100.1", Cosign: "v3.1.4"}, bumps) {
 		t.Errorf("pins after apply = %+v", p)
 	}
 	doc, _ := readFile(root, configDoc)
@@ -96,7 +92,7 @@ func TestApplyBumps(t *testing.T) {
 		t.Errorf("doc not fully bumped:\n%s", doc)
 	}
 	rel, _ := readFile(root, releaseFile)
-	if !strings.Contains(rel, "v2.19.0") || !strings.Contains(rel, "v3.1.4") {
+	if !strings.Contains(rel, "v3.1.4") {
 		t.Error("the signing toolchain must never be edited")
 	}
 }
@@ -106,7 +102,7 @@ func TestApplyBumpsRefusesStalePinsAndSigning(t *testing.T) {
 	if _, err := applyBumps(root, []Bump{{Item: itemRust, From: "1.99.0", To: "1.99.1"}}); err == nil {
 		t.Error("a bump whose From is not pinned must fail")
 	}
-	for _, item := range []string{itemGoReleaser, itemCosign, itemMCPServer} {
+	for _, item := range []string{itemCosign, itemMCPServer} {
 		if _, err := applyBumps(root, []Bump{{Item: item, From: "v1.0.0", To: "v1.0.1"}}); err == nil {
 			t.Errorf("%s must never be bumped", item)
 		}

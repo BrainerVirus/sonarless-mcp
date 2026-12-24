@@ -1,4 +1,4 @@
-# What cross-compiles the release binaries (.goreleaser.yaml), pinned by hash:
+# What cross-compiles the release binaries (.github/workflows/build.yml), pinned by hash:
 # the release job holds the signing identity.
 #   pip install --require-hashes -r .github/release/requirements.txt
 ziglang==0.17.1 \

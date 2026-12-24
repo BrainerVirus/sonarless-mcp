@@ -88,7 +88,7 @@ fn verify(bundle: &[u8], artifact: &[u8]) -> Result<(), String> {
         .ok_or_else(|| "made by someone else".into())
 }
 
-/// A release archive as GoReleaser lays it out.
+/// A release archive as .github/scripts/build-archive.sh packs it.
 pub fn archive(name: &str, binary: &[u8]) -> Vec<u8> {
     let zipped = name.ends_with(".zip");
     let bin = if zipped { "sonarless-mcp.exe" } else { "sonarless-mcp" };
