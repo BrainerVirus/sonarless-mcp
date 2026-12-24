@@ -531,6 +531,40 @@ mod tests {
         }
     }
 
+    /// The spec labels of the Go sonarless-mcp for these settings (internal/mcp,
+    /// Container.spec). A change here recreates every user's container.
+    #[test]
+    fn the_container_spec_is_the_one_go_computed() {
+        for (settings, local, remote) in [
+            (&[][..], "e3ee6d419830580d", "ddfe0ea2646da3f3"),
+            (&[(config::MCP_APPCDS, "false")], "655fb9465a343836", "ac0492f5362910bf"),
+            (
+                &[(config::MCP_IMAGE, "x/y:1"), (config::MCP_JAVA_OPTS, "-Xmx99m  -Da=b")],
+                "263a2fccef5e6dc1",
+                "e520efcef38b0363",
+            ),
+        ] {
+            let c = container(&[&[(config::INSTANCE, "slbb"), (config::MCP_PORT, "39234")], settings].concat());
+            assert_eq!(c.spec(), local, "{settings:?}");
+            let r = Container::remote(c.cfg.clone(), c.log.clone(), "work", "http://sonar.example", 39235);
+            assert_eq!(r.spec(), remote, "{settings:?}");
+        }
+    }
+
+    #[test]
+    fn every_container_carries_its_instance() {
+        with_docker(|d| {
+            let c = d.local(&[]);
+            c.ensure().unwrap();
+            let r = Container::remote(c.cfg.clone(), c.log.clone(), "work", "http://sonar.example", c.port);
+            r.ensure().unwrap();
+            for name in ["sltest-mcp", "sltest-mcp-work"] {
+                let run = d.run_of(name).unwrap();
+                assert!(run.contains(" --label sonarless-mcp.instance=sltest "), "{run}");
+            }
+        });
+    }
+
     #[test]
     fn a_taken_port_says_what_to_change() {
         with_docker(|d| {
