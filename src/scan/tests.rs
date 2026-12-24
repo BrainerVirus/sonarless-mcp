@@ -123,6 +123,7 @@ impl Bench {
             tests: false,
             extra_args: &extra_args,
             verbose,
+            scanner_pid: None,
             out: &mut self.out,
         };
         let result = run_with(&self.cfg, &server, &self.project, options, &outside);

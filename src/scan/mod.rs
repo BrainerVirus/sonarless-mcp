@@ -14,6 +14,7 @@ use runners::{Run, Sink};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::Command;
+use std::sync::atomic::AtomicU32;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -30,6 +31,8 @@ pub struct Options<'a> {
     pub extra_args: &'a [String],
     /// Streams the scanner's output to `out`, not only to the log.
     pub verbose: bool,
+    /// Holds the pid of the running scanner (0: none), for whoever may have to end it.
+    pub scanner_pid: Option<&'a AtomicU32>,
     pub out: &'a mut dyn Write,
 }
 
@@ -73,6 +76,7 @@ fn run_with(cfg: &Config, server: &Server, p: &Project, options: Options, outsid
         tests,
         extra_args,
         verbose,
+        scanner_pid,
         out,
     } = options;
     let p = &with_defines(p, extra_args);
@@ -158,6 +162,7 @@ fn run_with(cfg: &Config, server: &Server, p: &Project, options: Options, outsid
         sink: Sink {
             log,
             copy: verbose.then_some(&mut *out),
+            pid: scanner_pid,
         },
     }
     .scan(build, bin.as_deref(), props);

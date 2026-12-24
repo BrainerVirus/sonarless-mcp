@@ -8,6 +8,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Where the scanner container keeps its cache (SONAR_USER_HOME): the analyzers
 /// it downloads from the server and the JRE it provisions. Mounted from the cache
@@ -53,6 +54,8 @@ pub fn build_tool(build: Build, root: &Path) -> Option<PathBuf> {
 pub struct Sink<'a> {
     pub log: File,
     pub copy: Option<&'a mut dyn Write>,
+    /// See `Options::scanner_pid`.
+    pub pid: Option<&'a AtomicU32>,
 }
 
 impl Sink<'_> {
@@ -60,24 +63,34 @@ impl Sink<'_> {
     fn run(&mut self, mut command: Command) -> Result<()> {
         command.stdin(Stdio::null());
         let program = command.get_program().to_owned();
-        let started = |r: io::Result<_>| r.map_err(|e| start_error(&program, &e));
+        let show_pid = |pid| {
+            if let Some(shown) = self.pid {
+                shown.store(pid, Ordering::SeqCst);
+            }
+        };
+        let start = |command: &mut Command| {
+            let child = command.spawn().map_err(|e| start_error(&program, &e))?;
+            show_pid(child.id());
+            anyhow::Ok(child)
+        };
         let status = match &mut self.copy {
             None => {
                 command.stdout(self.log.try_clone()?).stderr(self.log.try_clone()?);
-                started(command.spawn())?.wait()?
+                start(&mut command)?.wait()
             }
             Some(copy) => {
                 let (mut output, input) = io::pipe()?;
                 command.stdout(input.try_clone()?).stderr(input);
-                let mut child = started(command.spawn())?;
+                let mut child = start(&mut command)?;
                 drop(command); // its ends of the pipe would keep the output from ending
                 let copied = tee(&mut output, &mut self.log, copy);
                 drop(output);
-                let status = child.wait()?;
-                copied?;
-                status
+                let status = child.wait();
+                copied.and(status)
             }
         };
+        show_pid(0);
+        let status = status?;
         if status.success() {
             return Ok(());
         }
@@ -362,7 +375,11 @@ mod tests {
     fn failures_read_as_go_words_them() {
         let dir = tempfile::tempdir().unwrap();
         let log = File::create(dir.path().join("log")).unwrap();
-        let mut sink = Sink { log, copy: None };
+        let mut sink = Sink {
+            log,
+            copy: None,
+            pid: None,
+        };
         let mut run = |program: &str, args: &[&str]| {
             let mut c = process::command(program);
             c.args(args);

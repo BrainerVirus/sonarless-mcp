@@ -6,6 +6,9 @@ use crate::scan::{GATE_FAILED, Options, ScanResult, run_gate};
 use anyhow::{Result, anyhow};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use std::collections::HashMap;
+use std::sync::atomic::AtomicU32;
+#[cfg(unix)]
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 pub const VERB: Verb = Verb { command, run };
@@ -72,7 +75,45 @@ fn switch(name: &'static str, help: &'static str) -> Arg {
         .help(help)
 }
 
+static SCANNER_PID: AtomicU32 = AtomicU32::new(0);
+
+/// Ends the scan on an interrupt or SIGTERM. A running scanner is killed, not left
+/// behind (a cancelled CI job signals only this process), and the scan then fails
+/// the usual way.
+#[cfg(unix)]
+fn end_on_signal(scanner: &AtomicU32) {
+    use rustix::process::{Pid, Signal, kill_process};
+    use std::future::poll_fn;
+    use std::task::{Context, Poll};
+    use tokio::signal::unix::{SignalKind, signal};
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_io().build() else {
+        return; // the signals keep their default, ending this process only
+    };
+    let signalled = runtime.block_on(async {
+        let mut interrupt = signal(SignalKind::interrupt())?;
+        let mut terminate = signal(SignalKind::terminate())?;
+        let received = |cx: &mut Context| match interrupt.poll_recv(cx) {
+            Poll::Pending => terminate.poll_recv(cx),
+            ready => ready,
+        };
+        poll_fn(received).await;
+        std::io::Result::Ok(())
+    });
+    if signalled.is_err() {
+        return;
+    }
+    let pid = i32::try_from(scanner.load(Ordering::SeqCst))
+        .ok()
+        .and_then(Pid::from_raw);
+    if !pid.is_some_and(|pid| kill_process(pid, Signal::KILL).is_ok()) {
+        eprintln!("error: context canceled");
+        std::process::exit(1);
+    }
+}
+
 fn run(args: &ArgMatches) -> Result<()> {
+    #[cfg(unix)]
+    std::thread::spawn(|| end_on_signal(&SCANNER_PID));
     let e = Env::project(text(args, "dir"))?;
     super::upgrade::auto_update(&e.cfg);
     let given = |name: &str| args.get_one::<bool>(name).copied();
@@ -84,6 +125,7 @@ fn run(args: &ArgMatches) -> Result<()> {
         tests: given("tests").unwrap_or_else(|| e.cfg.bool(config::SCAN_TESTS)),
         extra_args: &extra_args,
         verbose: given("verbose").unwrap_or(false),
+        scanner_pid: Some(&SCANNER_PID),
         out: &mut std::io::stdout(),
     };
     let result = run_gate(&e.cfg, &e.server, &e.project, options)?;
