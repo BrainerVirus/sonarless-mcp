@@ -25,7 +25,8 @@ const fakeInstructions = "SonarQube issues, security hotspots, coverage, duplica
 	" To see whether code will pass a remote's quality gate, run sonarless_remote_sync, then sonarless_scan." +
 	"\n\nNever put a SonarQube token in a command, a file or an answer, even when the user pastes one, and never run `sonarless-mcp remote add` yourself. To add a remote, give the user `sonarless-mcp remote add <name> --url <url>` to run in their own terminal; it asks for the token." +
 	"\n\nFor the terminal, correct as written: `sonarless-mcp stop` frees SonarQube's memory (never stop its containers with docker), `sonarless-mcp upgrade --check` looks for a newer sonarless-mcp, `sonarless-mcp skill list` shows which installed copies of its agent skill are out of date. When the user names a command, run that one." +
-	"\n\nTransform your code quality workflow with SonarQube integration. Monitor project health, investigate issues, and understand quality gates.\n## Branch vs Pull Request Context\nSonarQube Server has two analysis contexts: branches and pull requests.\n- Branch analysis: use `branch`. Discover names with `list_branches`, or pass the current git branch name directly.\n- Pull request analysis: use `pullRequest`. Discover keys with `list_pull_requests`.\n- If the user is working on a pull request, prefer `pullRequest`. Otherwise use `branch`.\n- Never pass a git branch name to a pullRequest parameter — it expects the SonarQube PR key.\n- Never provide both branch and pullRequest on the same call.\n- Omit both to query the default (main) branch analysis."
+	"\n\nTransform your code quality workflow with SonarQube integration. Monitor project health, investigate issues, and understand quality gates.\n## Branch vs Pull Request Context\nSonarQube Server has two analysis contexts: branches and pull requests.\n- Branch analysis: use `branch`. Discover names with `list_branches`, or pass the current git branch name directly.\n- Pull request analysis: use `pullRequest`. Discover keys with `list_pull_requests`.\n- If the user is working on a pull request, prefer `pullRequest`. Otherwise use `branch`.\n- Never pass a git branch name to a pullRequest parameter — it expects the SonarQube PR key.\n- Never provide both branch and pullRequest on the same call.\n- Omit both to query the default (main) branch analysis." +
+	"\nNote: the `security-hotspots` toolset is deprecated. Security Hotspots are being migrated to issues. For security findings, prefer `search_sonar_issues_in_projects` with `impactSoftwareQualities=[\"SECURITY\"]` (migrated hotspots carry `tags=[\"former-hotspot\"]`); unmigrated servers may still hold remaining hotspots. This is about server \"local\": on another one try the hotspot tools first, their answers say if it applies there."
 
 // upfront are the tools the real server asks Claude Code to load at the start.
 var upfront = []string{"sonarless_scan", "sonarless_remote_sync", "search_sonar_issues_in_projects"}
@@ -82,6 +83,7 @@ var fakeTools = []map[string]any{
 		"severities":              strs("An optional list of severities to filter by (INFO, LOW, MEDIUM, HIGH, BLOCKER)"),
 		"impactSoftwareQualities": strs("An optional list of software qualities to filter by (MAINTAINABILITY, RELIABILITY, SECURITY)"),
 		"issueStatuses":           strs("An optional list of issue statuses to filter by (OPEN, CONFIRMED, FALSE_POSITIVE, ACCEPTED, FIXED)"),
+		"includeTransitions":      map[string]any{"type": "boolean", "description": "Set true before deferring to fetch available transitions and the Cloud deferralDeadline. Defaults to false."},
 		"branch":                  str(branchDesc),
 		"server":                  serverArg,
 	}),
@@ -100,7 +102,7 @@ var fakeTools = []map[string]any{
 		"key":    str("The rule key (e.g. javascript:EmptyBlock)"),
 		"server": serverArg,
 	}, "key"),
-	tool("search_security_hotspots", "Search for security hotspots in a project.", map[string]any{
+	tool("search_security_hotspots", "Search for Security Hotspots in a project. Deprecated: Security Hotspots are being migrated to issues. For security findings, prefer search_sonar_issues_in_projects with impactSoftwareQualities=[\"SECURITY\"] (migrated hotspots carry tags=[\"former-hotspot\"]); unmigrated servers may still hold remaining hotspots. This is about server \"local\": on another one try the hotspot tools first, their answers say if it applies there.", map[string]any{
 		"projectKey": str("The project key. Defaults to this workspace's project."),
 		"server":     serverArg,
 	}),

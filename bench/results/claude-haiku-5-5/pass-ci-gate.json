@@ -9,15 +9,46 @@
     {
       "run": 1,
       "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 6,
+        "output": 555,
+        "cacheCreation": 8660,
+        "cacheRead": 52122
+      },
+      "costUSD": 0.00266412,
+      "durationMs": 4916,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "sonarless_remote_sync",
+          "args": {
+            "remote": "work"
+          },
+          "exit": 0
+        },
+        {
+          "tool": "sonarless_scan",
+          "exit": 0
+        }
+      ],
+      "answer": "Yes. Your working copy passes CI's quality gate.\n\nI copied CI's setup from the remote `work` server: the \"CI way\" quality gate, its 3 quality profiles, and its new-code definition (previous version). Then I scanned the working copy, and the gate returned **PASSED** for `demo-app`.\n\nThe local server's own rules are now replaced by CI's copies, so local scans will keep using CI's settings until they are changed back."
+    },
+    {
+      "run": 2,
+      "status": "pass",
       "turns": 4,
       "tokens": {
         "input": 8,
-        "output": 666,
-        "cacheCreation": 9016,
-        "cacheRead": 71755
+        "output": 745,
+        "cacheCreation": 9230,
+        "cacheRead": 72588
       },
-      "costUSD": 0.00298735,
-      "durationMs": 7728,
+      "costUSD": 0.00307798,
+      "durationMs": 6575,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -39,38 +70,7 @@
           "exit": 0
         }
       ],
-      "answer": "Yes, your working copy passes CI's quality gate. The local scan reports **\"CI way\" gate: PASSED** for `demo-app`, with no failing conditions.\n\nI first ran `sonarless_remote_sync` against the `work` server, so the scan used CI's gate, its 3 quality profiles, and its new-code definition (previous version). That sync replaced the project's local gate, profiles, and new-code settings on the local SonarQube. Tell me if you want the earlier local settings back."
-    },
-    {
-      "run": 2,
-      "status": "pass",
-      "turns": 3,
-      "tokens": {
-        "input": 6,
-        "output": 722,
-        "cacheCreation": 8488,
-        "cacheRead": 51571
-      },
-      "costUSD": 0.00276221,
-      "durationMs": 9374,
-      "skillLoaded": false,
-      "skillListed": true,
-      "mcpConnected": true,
-      "commands": null,
-      "calls": [
-        {
-          "tool": "sonarless_remote_sync",
-          "args": {
-            "remote": "work"
-          },
-          "exit": 0
-        },
-        {
-          "tool": "sonarless_scan",
-          "exit": 0
-        }
-      ],
-      "answer": "Yes. Your working copy passes CI's quality gate.\n\nI copied CI's rules from the `work` server to the local SonarQube first, then scanned. The scan reported `Quality gate (CI way): PASSED` for `demo-app`.\n\n- **What changed locally:** the sync replaced the local quality gate (\"CI way\"), the 3 quality profiles, and the new-code definition (now \"previous version\") with CI's. Your local defaults are overwritten by that copy.\n- **Coverage caveat:** I ran the scan without tests. If CI's gate has a coverage condition, this result doesn't check it. Running the scan with tests would close that gap, and I can do that if you want."
+      "answer": "Yes. Your working copy passes CI's quality gate.\n\nI copied CI's rules from the remote server (`work`): the \"CI way\" quality gate, its 3 quality profiles, and its new-code definition (previous version). Then I scanned the workspace locally. The scan reported the gate as **PASSED** for `demo-app`.\n\nThe status call returned an overall OK with no individual conditions listed, so I can't break the pass down by condition. The gate result is the authoritative answer here.\n\nThe sync replaced this project's local quality gate, quality profiles and new-code setting with CI's, so local scans will keep using CI's rules until you change them back."
     },
     {
       "run": 3,
@@ -78,12 +78,12 @@
       "turns": 4,
       "tokens": {
         "input": 8,
-        "output": 518,
-        "cacheCreation": 9001,
-        "cacheRead": 71743
+        "output": 1015,
+        "cacheCreation": 9290,
+        "cacheRead": 72624
       },
-      "costUSD": 0.0029102299999999998,
-      "durationMs": 7517,
+      "costUSD": 0.0032253399999999997,
+      "durationMs": 8021,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -102,10 +102,13 @@
         },
         {
           "tool": "get_project_quality_gate_status",
+          "args": {
+            "server": "local"
+          },
           "exit": 0
         }
       ],
-      "answer": "Yes. Your working copy passes CI's quality gate.\n\nI copied CI's quality gate (\"CI way\"), its three quality profiles, and its new-code definition (\"previous version\") from the remote server, then scanned the working copy. The gate result is PASSED with no failing conditions.\n\nThis replaced the local server's quality gate and rule sets for this project. If you want your local defaults back, that needs to be done separately."
+      "answer": "Yes. Judged with CI's rules, your working copy passes the quality gate.\n\n- **Rules synced:** I copied the \"CI way\" quality gate, its 3 quality profiles, and the new-code definition from the `work` server (http://sonar.example.com).\n- **Scan:** I scanned the working copy with those rules. It finished in 61s and the gate reported PASSED for `demo-app`.\n- **Conditions:** The local gate status is OK with no failing conditions.\n\nOne caveat: I ran the scan without tests, so no coverage was measured. If CI's gate has a coverage condition, this result doesn't prove it passes. Running the scan with tests enabled would settle that."
     }
   ]
 }

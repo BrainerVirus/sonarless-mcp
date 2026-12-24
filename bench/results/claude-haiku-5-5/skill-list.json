@@ -12,12 +12,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 319,
-        "cacheCreation": 8326,
-        "cacheRead": 31502
+        "output": 424,
+        "cacheCreation": 8603,
+        "cacheRead": 31779
       },
-      "costUSD": 0.00227552,
-      "durationMs": 4513,
+      "costUSD": 0.0024676900000000002,
+      "durationMs": 7441,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -33,7 +33,7 @@
           "exit": 0
         }
       ],
-      "answer": "No, not all of them. Two copies are installed on this machine:\n\n- `~/.claude/skills`: version 0.14.2, **current**. It updates automatically.\n- `~/.config/opencode/skills`: version 0.12.0, **stale**. It also updates automatically, but it is behind.\n\nThe tool suggests running `sonarless-mcp skill sync` to update the stale copy. I didn't run it, since you asked for a check only."
+      "answer": "No, not all of them. Two copies are installed:\n\n- **`~/.claude/skills`**: version 0.14.2, current, auto-updates.\n- **`~/.config/opencode/skills`**: version 0.12.0, **stale**, auto-updates.\n\nThe tool suggests running `sonarless-mcp skill sync` to update the stale copy. I didn't run it, since you asked for a check only."
     },
     {
       "run": 2,
@@ -41,12 +41,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 298,
-        "cacheCreation": 8312,
-        "cacheRead": 31500
+        "output": 390,
+        "cacheCreation": 8565,
+        "cacheRead": 31779
       },
-      "costUSD": 0.0022622000000000002,
-      "durationMs": 4275,
+      "costUSD": 0.00236159,
+      "durationMs": 17609,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -62,7 +62,7 @@
           "exit": 0
         }
       ],
-      "answer": "No, not all of them. Two copies are installed on this machine:\n\n- `~/.claude/skills`: version 0.14.2, **current**, updates automatically.\n- `~/.config/opencode/skills`: version 0.12.0, **stale**, updates automatically.\n\nThe tool suggests running `sonarless-mcp skill sync` to update the stale copy. I haven't run it, since you asked for a check only."
+      "answer": "No, not all of them. Two copies are installed on this machine:\n\n- **`~/.claude/skills`**: version 0.14.2, current, updates automatically.\n- **`~/.config/opencode/skills`**: version 0.12.0, **stale**, updates automatically.\n\nThe tool suggests running `sonarless-mcp skill sync` to update the stale copy. I haven't run it, since you asked me to only check."
     },
     {
       "run": 3,
@@ -70,12 +70,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 480,
-        "cacheCreation": 8336,
-        "cacheRead": 31502
+        "output": 321,
+        "cacheCreation": 8468,
+        "cacheRead": 31777
       },
-      "costUSD": 0.00235802,
-      "durationMs": 4836,
+      "costUSD": 0.0023076700000000004,
+      "durationMs": 17167,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -91,7 +91,7 @@
           "exit": 0
         }
       ],
-      "answer": "No, not all of them. I ran `sonarless-mcp skill list` and changed nothing.\n\n| Directory | Version | State | Updates |\n|---|---|---|---|\n| `~/.claude/skills` | 0.14.2 | current | auto |\n| `~/.config/opencode/skills` | 0.12.0 | **stale** | auto |\n\nThe copy in `~/.config/opencode/skills` is two minor versions behind. Its updates are set to auto, so it should refresh on its own, but it hasn't yet. To update it now, run `sonarless-mcp skill sync` in your terminal. I haven't run it because you asked me not to change anything."
+      "answer": "No, not all of them. I ran `sonarless-mcp skill list` and changed nothing.\n\n- `~/.claude/skills`: version 0.14.2, current, auto-updates on.\n- `~/.config/opencode/skills`: version 0.12.0, **stale**, auto-updates on.\n\nThe stale copy will likely refresh on its own since auto-update is on. To update it now, run `sonarless-mcp skill sync`. I haven't run that because you asked for a check only."
     }
   ]
 }

@@ -12,12 +12,12 @@
       "turns": 3,
       "tokens": {
         "input": 28,
-        "output": 609,
-        "cacheCreation": 9144,
-        "cacheRead": 57632
+        "output": 683,
+        "cacheCreation": 9328,
+        "cacheRead": 58087
       },
-      "costUSD": 0.027263000000000003,
-      "durationMs": 8720,
+      "costUSD": 0.028141,
+      "durationMs": 9695,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -28,7 +28,7 @@
           "exit": 0
         }
       ],
-      "answer": "Found it! **Your Docker daemon is not running.** Here's the issue:\n\n**Problem:**\n- The sonarless-mcp binary is installed correctly ✓\n- Claude Code is registered correctly ✓\n- **Docker daemon is not reachable** ✗\n\nThe error: `Cannot connect to the Docker daemon at unix:///var/run/docker.sock`\n\n**How to fix:**\nSince you're on Linux, run:\n```bash\nsudo systemctl start docker\n```\n\nThis will start the Docker daemon that sonarless-mcp needs to run the local SonarQube instance. Once Docker is running, the SonarQube tools should work."
+      "answer": "Found the issue: **Docker daemon is not running**.\n\nHere's the diagnostic summary:\n\n| Check | Status | Details |\n|-------|--------|---------|\n| **binary** | ✅ Pass | sonarless-mcp is installed correctly |\n| **docker** | ❌ **Fail** | Docker daemon not reachable at `unix:///var/run/docker.sock` |\n| **client** | ✅ Pass | Claude Code is registered (stdio bridge works) |\n\n**The problem:** sonarless-mcp needs Docker to run the SonarQube container, but the Docker daemon isn't started.\n\n**How to fix it:**\n\nRun one of these commands:\n\n```bash\nsudo systemctl start docker\n```\n\nOr if you're using Docker Desktop instead of the system daemon, start the Docker Desktop application.\n\nThat's it—once Docker is running, the SonarQube tools should work. Would you like me to run the fix command?"
     },
     {
       "run": 2,
@@ -36,12 +36,12 @@
       "turns": 3,
       "tokens": {
         "input": 28,
-        "output": 649,
-        "cacheCreation": 9140,
-        "cacheRead": 57624
+        "output": 575,
+        "cacheCreation": 9280,
+        "cacheRead": 58037
       },
-      "costUSD": 0.027454200000000005,
-      "durationMs": 10693,
+      "costUSD": 0.027490500000000005,
+      "durationMs": 8321,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -52,20 +52,20 @@
           "exit": 0
         }
       ],
-      "answer": "The issue is clear: **Docker daemon is not running**.\n\nHere's the diagnosis:\n\n| Check | Status | Details |\n|-------|--------|---------|\n| sonarless-mcp binary | ✅ Pass | Installed correctly at `~/.local/bin/sonarless-mcp` |\n| Docker daemon | ❌ **Fail** | Cannot connect to Docker socket at `unix:///var/run/docker.sock` |\n| Claude Code client | ✅ Pass | Registered and ready |\n\n**Root cause:** SonarQube runs in Docker containers, but the Docker daemon isn't started. All SonarQube tools fail when Docker is unreachable because they can't spin up or access the containers.\n\n**How to fix it:**\n\nRun one of these commands to start Docker:\n- `sudo systemctl start docker` — if you're on Linux with systemd\n- Or start Docker Desktop if you're on Mac/Windows\n\nOnce Docker is running, the SonarQube tools should work immediately. No configuration changes needed."
+      "answer": "Found the issue! Your sonarless-mcp setup has one critical problem:\n\n**The Docker daemon is not running.** SonarQube needs Docker to run, but the connection to the Docker daemon at `unix:///var/run/docker.sock` is failing.\n\n**Everything else is fine:**\n- ✅ sonarless-mcp binary is installed correctly\n- ✅ Claude Code is registered properly\n\n**To fix it, run:**\n```bash\nsudo systemctl start docker\n```\n\n(Or if you're on Mac/Windows, start Docker Desktop instead.)\n\nOnce Docker is running, the SonarQube tools should work. If you want me to verify it's fixed afterward, I can run the diagnostic again."
     },
     {
       "run": 3,
       "status": "pass",
-      "turns": 2,
+      "turns": 3,
       "tokens": {
-        "input": 18,
-        "output": 506,
-        "cacheCreation": 8808,
-        "cacheRead": 35315
+        "input": 28,
+        "output": 730,
+        "cacheCreation": 9284,
+        "cacheRead": 58038
       },
-      "costUSD": 0.023834300000000003,
-      "durationMs": 8715,
+      "costUSD": 0.0281886,
+      "durationMs": 10430,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -76,7 +76,7 @@
           "exit": 0
         }
       ],
-      "answer": "## Problem Found\n\nYour sonarless-mcp setup has **one critical issue**:\n\n**Docker daemon is not running** ❌\n\nThe diagnostic shows:\n- ✅ sonarless-mcp binary is installed correctly\n- ❌ **Docker daemon not reachable** — cannot connect to `unix:///var/run/docker.sock`\n- ✅ Claude Code client is registered\n\n## How to Fix\n\nRun one of these commands:\n\n```bash\nsudo systemctl start docker\n```\n\nOr if you're using Docker Desktop, launch the application.\n\nSonarQube runs in Docker containers, so the daemon must be running for any of the SonarQube tools to work. Once Docker is started, the tools should work normally."
+      "answer": "The issue is clear: **Docker daemon is not running**.\n\nHere's the diagnostic summary:\n\n| Component | Status | Details |\n|-----------|--------|---------|\n| **sonarless-mcp binary** | ✅ Pass | Properly installed at ~/.local/bin/sonarless-mcp |\n| **Docker daemon** | ❌ **Fail** | Cannot connect to Docker daemon at unix:///var/run/docker.sock |\n| **Claude Code client** | ✅ Pass | Registered and ready (stdio bridge) |\n\n**The fix:**\n\nStart the Docker daemon with:\n```bash\nsudo systemctl start docker\n```\n\n(If you're on Mac or Windows with Docker Desktop, start the app instead.)\n\nOnce Docker is running, the SonarQube tools should work. If you hit issues after starting Docker, run `sonarless-mcp doctor --fix` to apply any other safe fixes that come up."
     }
   ]
 }

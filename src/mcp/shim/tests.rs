@@ -642,15 +642,25 @@ fn a_slow_first_start_is_answered_and_the_list_change_told() {
     c.close();
 }
 
+/// Lists `tools` and says which version it is in its instructions.
+fn versioned(tools: &'static str) -> Http {
+    Http::serve(move |r| {
+        let result = if r.body.contains("initialize") {
+            json!({"instructions": "the new version"})
+        } else {
+            value(tools)
+        };
+        Answer::json(json!({"jsonrpc": "2.0", "id": "again", "result": result}).to_string())
+    })
+}
+
+const OTHER_TOOLS: &str = r#"{"tools":[{"name":"new_tool"}]}"#;
+
 /// The user can have picked another SonarQube version since the list was cached.
 #[test]
 fn a_cached_list_that_is_outdated_is_told_once_sonarqube_is_up() {
-    let other = r#"{"tools":[{"name":"new_tool"}]}"#;
-    for (listed, changed) in [(TOOLS, false), (other, true)] {
-        let http = Http::serve(move |_| {
-            let result = serde_json::to_string(&parse(listed)).unwrap();
-            Answer::json(format!(r#"{{"jsonrpc":"2.0","id":"tools","result":{result}}}"#))
-        });
+    for (listed, changed) in [(TOOLS, false), (OTHER_TOOLS, true)] {
+        let http = versioned(listed);
         let (go, wait) = channel::<()>();
         let wait = Mutex::new(wait);
         let mut local = backend("local", &http.url);
@@ -659,19 +669,78 @@ fn a_cached_list_that_is_outdated_is_told_once_sonarqube_is_up() {
             Ok(())
         });
         let (mut s, _dir) = shim(vec![local]);
+        cache::put(&s.cfg, "tools/list", raw(&value(TOOLS)));
         s.waits.start = Duration::from_millis(50);
+        let cfg = s.cfg.clone();
         let mut c = Client::new(s);
         c.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
         assert_eq!(c.next()["result"]["tools"].as_array().unwrap().len(), 5);
         drop::<Sender<()>>(go);
         if changed {
             assert_eq!(c.next()["method"], "notifications/tools/list_changed");
+            let saved = |method| cache::get(&cfg, method).unwrap().get().to_owned();
+            assert!(saved("tools/list").contains("new_tool"), "the next cold start");
+            assert!(saved("initialize").contains("the new version"), "the next cold start");
         } else {
             let told = c.answers.recv_timeout(Duration::from_millis(500));
             assert!(told.is_err(), "{told:?}");
         }
         c.close();
     }
+}
+
+/// How often a client that got the cached list is told that it changed.
+fn told_after_a_cold_list(s: &mut Shim, after: impl FnOnce(&Shim)) -> usize {
+    let told = Arc::new(AtomicUsize::new(0));
+    let count = told.clone();
+    s.notify = Some(Box::new(move |_| {
+        count.fetch_add(1, Ordering::SeqCst);
+    }));
+    let list = Message::parse(br#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#).unwrap();
+    s.answer_cold(&list, "starting", &|_| {});
+    after(s);
+    told.load(Ordering::SeqCst)
+}
+
+#[test]
+fn a_saved_initialize_keeps_the_protocol_version_the_client_asks_for() {
+    let (s, _dir) = shim(vec![backend("local", "http://127.0.0.1:1")]);
+    let saved = r#"{"protocolVersion":"2025-11-25","serverInfo":{"name":"n"},"instructions":"Saved."}"#;
+    cache::put(&s.cfg, "initialize", parse(saved));
+    for (params, want) in [
+        (r#"{"protocolVersion":"2025-06-18"}"#, "2025-06-18"),
+        ("{}", "2025-11-25"),
+    ] {
+        let ask = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{params}}}"#);
+        let got = Mutex::new(Value::Null);
+        s.answer_cold(&Message::parse(ask.as_bytes()).unwrap(), "starting", &|m| {
+            *lock(&got) = value(std::str::from_utf8(&m.line()).unwrap());
+        });
+        let init = lock(&got)["result"].clone();
+        assert_eq!(init["protocolVersion"], want);
+        assert!(init["instructions"].as_str().unwrap().contains("Saved."));
+    }
+}
+
+#[test]
+fn a_boot_that_ended_during_a_cold_answer_is_noticed() {
+    let http = versioned(OTHER_TOOLS);
+    let (mut s, _dir) = shim(vec![backend("local", &http.url)]);
+    s.default_backend().set_ready();
+    *lock(&s.booted) = Some(Ok(()));
+    assert_eq!(told_after_a_cold_list(&mut s, |_| {}), 1);
+}
+
+#[test]
+fn a_remote_that_comes_up_says_nothing_about_the_local_tools() {
+    let http = versioned(OTHER_TOOLS);
+    let (mut s, _dir) = shim(vec![backend("local", &http.url)]);
+    *lock(&s.booted) = Some(Err("Docker is down".into()));
+    assert_eq!(told_after_a_cold_list(&mut s, |s| s.after_boot()), 0);
+    // The local one can still come up later.
+    s.default_backend().set_ready();
+    s.after_boot();
+    assert!(cache::get(&s.cfg, "tools/list").unwrap().get().contains("new_tool"));
 }
 
 #[test]
