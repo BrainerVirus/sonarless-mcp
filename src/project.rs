@@ -297,6 +297,15 @@ fn pom_values(text: &str) -> Option<Vec<(String, String)>> {
     let mut value = String::new();
     loop {
         match reader.read_event().ok()? {
+            // The Go version read only UTF-8 and named the project after its folder
+            // otherwise: a key found now would start a second project, without the
+            // history of the first.
+            Event::Decl(d)
+                if d.encoding()
+                    .is_some_and(|e| !e.is_ok_and(|e| e.eq_ignore_ascii_case("utf-8"))) =>
+            {
+                return None;
+            }
             Event::Start(e) => {
                 path.push(e.local_name().as_ref().to_owned());
                 value.clear();
@@ -665,4 +674,17 @@ fn sanitize_key(s: &str) -> String {
         _ => '_',
     };
     s.strip_prefix('@').unwrap_or(s).chars().map(safe).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_pom_in_another_encoding_keeps_the_key_the_go_version_gave() {
+        let read = |encoding: &str| {
+            let pom = format!("<?xml version=\"1.0\"{encoding}?><project><groupId>g</groupId></project>");
+            super::pom_values(&pom).is_some()
+        };
+        assert!(read("") && read(" encoding=\"utf-8\""));
+        assert!(!read(" encoding=\"ISO-8859-1\""));
+    }
 }

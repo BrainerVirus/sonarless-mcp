@@ -97,7 +97,7 @@ pub fn root() -> Command {
          failing gate is reported, not an error.\n\n{}",
         env_help()
     );
-    Command::new("sonarless-mcp")
+    let root = Command::new("sonarless-mcp")
         .about("Local SonarQube for any project, plus a shared MCP server for AI agents")
         .long_about(long)
         .version(crate::version())
@@ -105,12 +105,17 @@ pub fn root() -> Command {
         .args_override_self(true) // the last one wins, as in the Go CLI
         .subcommand_required(true)
         .max_term_width(100)
-        .subcommands(VERBS.iter().map(|v| (v.command)()))
+        .subcommands(VERBS.iter().map(|v| (v.command)()));
+    dashed_values(root)
 }
 
 pub fn main() {
     let root = root();
-    let args = go_switches(&root, std::env::args_os().collect());
+    let args: Vec<_> = std::env::args_os().collect();
+    if let Some(answer) = completion::answer(&root, &args[1..]) {
+        return print!("{answer}");
+    }
+    let args = go_switches(&root, args);
     let matches = match root.try_get_matches_from(args) {
         Ok(m) => m,
         Err(e) => std::process::exit(hints::usage_error(e)),
@@ -130,6 +135,23 @@ pub fn main() {
     }
 }
 
+/// Lets the value of every option start with a dash, as in the Go CLI
+/// (`--actual '- first step'`).
+fn dashed_values(command: Command) -> Command {
+    let command = command.mut_args(|a| {
+        if takes_value(&a) {
+            a.allow_hyphen_values(true)
+        } else {
+            a
+        }
+    });
+    command.mut_subcommands(dashed_values)
+}
+
+fn takes_value(a: &Arg) -> bool {
+    !a.is_positional() && matches!(a.get_action(), ArgAction::Set | ArgAction::Append)
+}
+
 /// Rewrites `--switch=true` and `--switch=false`, which the Go CLI took and
 /// scripts may use, to the switch or nothing: clap's switches take no value.
 fn go_switches(root: &Command, args: Vec<OsString>) -> Vec<OsString> {
@@ -137,7 +159,7 @@ fn go_switches(root: &Command, args: Vec<OsString>) -> Vec<OsString> {
     let mut out: Vec<OsString> = Vec::with_capacity(args.len());
     let mut args = args.into_iter();
     out.extend(args.next());
-    for arg in args.by_ref() {
+    while let Some(arg) = args.next() {
         if arg == "--" {
             out.push(arg);
             break;
@@ -146,16 +168,28 @@ fn go_switches(root: &Command, args: Vec<OsString>) -> Vec<OsString> {
         if let Some(sub) = command.find_subcommand(word) {
             command = sub;
         }
-        let switch = word.split_once('=').filter(|(flag, _)| {
-            let is_switch = |a: &Arg| {
-                a.get_long().is_some_and(|long| flag.strip_prefix("--") == Some(long))
-                    && matches!(a.get_action(), ArgAction::SetTrue)
-            };
-            command.get_arguments().any(is_switch)
-        });
-        match switch {
-            Some((flag, "1" | "t" | "T" | "true" | "TRUE" | "True")) => out.push(flag.into()),
-            Some((flag, "0" | "f" | "F" | "false" | "FALSE" | "False")) => out.retain(|a| a != flag),
+        let (flag, value) = word.split_once('=').map_or((word, None), |(f, v)| (f, Some(v)));
+        let spellings = |a: &Arg| {
+            [
+                a.get_long().map(|l| format!("--{l}")),
+                a.get_short().map(|s| format!("-{s}")),
+            ]
+        };
+        let known = command
+            .get_arguments()
+            .find(|a| spellings(a).iter().flatten().any(|s| s == flag));
+        match (known, value) {
+            (Some(a), Some(value)) if matches!(a.get_action(), ArgAction::SetTrue) => match value {
+                "1" | "t" | "T" | "true" | "TRUE" | "True" => out.push(flag.into()),
+                "0" | "f" | "F" | "false" | "FALSE" | "False" => {
+                    out.retain(|given| !spellings(a).iter().flatten().any(|s| *given == **s));
+                }
+                _ => out.push(arg),
+            },
+            (Some(a), None) if takes_value(a) => {
+                out.push(arg);
+                out.extend(args.next()); // its value, whatever it looks like
+            }
             _ => out.push(arg),
         }
     }
@@ -284,6 +318,24 @@ pub fn text<'a>(args: &'a ArgMatches, name: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn an_options_value_may_start_with_a_dash() {
+        let root = super::root();
+        for line in [
+            "feedback --actual -x --expected --kind",
+            "remote add x --url -u --branch -b",
+            "results -o -out.json",
+            "scan -D -x=y",
+            "skill install --dir -sk",
+            "setup --clients -x",
+            "upgrade --version -1",
+        ] {
+            let args = std::iter::once("sonarless-mcp").chain(line.split(' '));
+            let parsed = root.clone().try_get_matches_from(args);
+            assert!(parsed.is_ok(), "{line}: {}", parsed.unwrap_err());
+        }
+    }
+
+    #[test]
     fn switches_take_gos_values() {
         let root = super::root();
         for (given, want) in [
@@ -293,6 +345,12 @@ mod tests {
             ("setup --yes=maybe", "setup --yes=maybe"),
             ("setup --clients=true", "setup --clients=true"),
             ("scan -- --yes=false", "scan -- --yes=false"),
+            ("setup -y=true", "setup -y"),
+            ("setup --yes -y=false", "setup"),
+            (
+                "feedback --title --yes=true --yes=true",
+                "feedback --title --yes=true --yes",
+            ),
         ] {
             let args = |line: &str| line.split(' ').map(Into::into).collect::<Vec<std::ffi::OsString>>();
             let line = |l: &str| args(&format!("sonarless-mcp {l}"));

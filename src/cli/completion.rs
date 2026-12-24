@@ -3,6 +3,7 @@ use anyhow::{Result, bail};
 use clap::builder::Resettable;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use clap_complete::Shell;
+use std::ffi::OsString;
 use std::io::Write;
 
 pub const VERB: Verb = Verb { command, run };
@@ -129,9 +130,92 @@ fn without_descriptions(command: Command) -> Command {
         .mut_subcommands(without_descriptions)
 }
 
+/// Answers the completion scripts the Go version generated, which people keep in
+/// their shell's completion directory: they ask `__complete <words>` for the
+/// candidates of the last word, one per line, and cobra's directive (0: complete
+/// file names, 4: do not).
+pub fn answer(root: &Command, args: &[OsString]) -> Option<String> {
+    let (ask, words) = args.split_first()?;
+    let described = match ask.to_str()? {
+        "__complete" => true,
+        "__completeNoDesc" => false,
+        _ => return None,
+    };
+    let words: Vec<_> = words.iter().map(|w| w.to_string_lossy()).collect();
+    let (last, before) = words.split_last()?;
+    let option = |command: &Command, word: &str| {
+        let long = word.strip_prefix("--");
+        let is = |a: &&Arg| {
+            a.get_long().is_some_and(|l| long == Some(l)) || a.get_short().is_some_and(|s| word == format!("-{s}"))
+        };
+        command.get_arguments().find(is).is_some_and(super::takes_value)
+    };
+    let mut command = root;
+    let mut before = before.iter();
+    let mut value = false;
+    while let Some(word) = before.next() {
+        if let Some(sub) = command.find_subcommand(&**word) {
+            command = sub;
+        } else if option(command, word) {
+            value = before.next().is_none();
+        }
+    }
+    let mut found: Vec<(String, String)> = vec![];
+    if value {
+        // An option's value: only the shell can help, with file names.
+    } else if last.starts_with('-') {
+        for a in command.get_arguments().filter(|a| !a.is_hide_set()) {
+            let help = a.get_help().map(ToString::to_string).unwrap_or_default();
+            found.extend(a.get_long().map(|long| (format!("--{long}"), help)));
+        }
+    } else {
+        for c in command.get_subcommands().filter(|c| !c.is_hide_set()) {
+            let about = c.get_about().map(ToString::to_string).unwrap_or_default();
+            found.push((c.get_name().into(), about));
+        }
+        for a in command.get_positionals() {
+            found.extend(
+                a.get_possible_values()
+                    .iter()
+                    .map(|v| (v.get_name().into(), String::new())),
+            );
+        }
+    }
+    found.retain(|(name, _)| name.starts_with(&**last));
+    let directive = if found.is_empty() { 0 } else { 4 };
+    let line = |(name, about): (String, String)| match about.lines().next() {
+        Some(about) if described => format!("{name}\t{about}\n"),
+        _ => name + "\n",
+    };
+    Some(found.into_iter().map(line).collect::<String>() + &format!(":{directive}\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scripts_the_go_version_wrote_still_complete() {
+        let root = super::super::root();
+        let ask = |line: &str| {
+            let words: Vec<OsString> = line.split(' ').map(Into::into).collect();
+            answer(&root, &words)
+        };
+        assert_eq!(ask("status --json"), None);
+        assert_eq!(ask("__completeNoDesc re").unwrap(), "remote\nreset\nresults\n:4\n");
+        assert!(
+            ask("__complete remote s")
+                .unwrap()
+                .starts_with("sync\tMake local scans")
+        );
+        assert!(ask("__complete scan --sc").unwrap().starts_with("--scanner\t"));
+        assert_eq!(ask("__complete scan --scanner ").unwrap(), ":0\n");
+        assert_eq!(
+            ask("__completeNoDesc mcp-config c").unwrap(),
+            "claude\ncursor\ncodex\n:4\n"
+        );
+        assert!(!ask("__complete ").unwrap().contains("daemon"));
+    }
 
     #[test]
     fn every_shell_has_a_script_that_knows_the_commands() {
