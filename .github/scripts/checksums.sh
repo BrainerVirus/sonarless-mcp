@@ -5,6 +5,7 @@
 set -euo pipefail
 cd dist
 rm -f checksums.txt
+shopt -s dotglob # hidden files would be published too
 files=(*)
 if [ ${#files[@]} != 6 ]; then
   echo "::error::dist/ holds ${files[*]}, not the six archives" >&2
