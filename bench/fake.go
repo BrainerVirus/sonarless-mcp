@@ -1,90 +1,51 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
-
-	"github.com/BrainerVirus/sonarless-mcp/internal/cli"
-	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 )
 
 // The fake sonarless-mcp is this binary run under that name from a world's
-// harness/bin. It parses each command line with the real command tree
-// (internal/cli: commands, flags, help, the flag typo hint) but never runs a
-// command: it answers from the case's fixtures, then
+// harness/bin. It parses each command line with the real command tree (the
+// Rust app built with its parse-only feature: commands, flags, help, the flag
+// typo hint) but never runs a command: it answers from the case's fixtures, then
 // from built-in replies, and logs each call to harness/calls.jsonl. It starts
 // no container, calls no docker and opens no network connection; `mcp` serves
 // a fake SonarQube MCP server on stdio (fakemcp.go).
 
-// parsed is a command line the fake understood.
+// fakeVersion is the version the fake claims to be.
+const fakeVersion = "0.14.2"
+
+// parsed is what the parser printed for a command line. Path is empty when the
+// real binary answers by itself (a usage error, --help or --version): then
+// Stdout, Stderr and Exit are its answer.
 type parsed struct {
-	cmd   *cobra.Command
-	path  string            // the command's path below the root, e.g. "remote add"
-	flags map[string]string // flags set on the command line, by long name
-	args  []string
-	help  bool
+	Path   string            `json:"path"`  // the command's path below the root, e.g. "remote add"
+	Flags  map[string]string `json:"flags"` // flags set on the command line, by long name
+	Args   []string          `json:"args"`
+	Help   bool              `json:"help"`
+	Stdout string            `json:"stdout"`
+	Stderr string            `json:"stderr"`
+	Exit   int               `json:"exit"`
 }
 
-// usageError is a command line the real binary would refuse.
-type usageError struct {
-	cmd  *cobra.Command
-	err  error
-	argv []string
-}
-
-func (e *usageError) Error() string { return e.err.Error() }
-
-// parseArgv resolves argv with the real command tree, the way cobra's
-// ExecuteC does (find the command, parse its flags, validate its arguments),
-// without running anything.
-func parseArgv(argv []string) (*parsed, error) {
-	root := cli.NewRootCommand(context.Background())
-	root.InitDefaultHelpCmd()
-	root.InitDefaultCompletionCmd(argv...)
-	cmd, rest, err := root.Find(argv)
+// parseArgv runs the parser at path on argv.
+func parseArgv(parser string, argv []string) (*parsed, error) {
+	out, err := exec.Command(parser, argv...).Output()
 	if err != nil {
-		return nil, &usageError{cmd, err, argv}
+		return nil, fmt.Errorf("%s: %w", parser, err)
 	}
-	cmd.InitDefaultHelpFlag()
-	cmd.InitDefaultVersionFlag()
-	if err := cmd.ParseFlags(rest); err != nil {
-		return nil, &usageError{cmd, err, argv}
+	var p parsed
+	if err := json.Unmarshal(out, &p); err != nil {
+		return nil, fmt.Errorf("%s: %w", parser, err)
 	}
-	p := &parsed{cmd: cmd, path: strings.TrimSpace(strings.TrimPrefix(cmd.CommandPath(), root.Name())), flags: map[string]string{}}
-	p.help, _ = cmd.Flags().GetBool("help")
-	cmd.Flags().Visit(func(f *pflag.Flag) { p.flags[f.Name] = f.Value.String() })
-	p.args = cmd.Flags().Args()
-	if !p.help {
-		if err := cmd.ValidateArgs(p.args); err != nil {
-			return nil, &usageError{cmd, err, argv}
-		}
-	}
-	return p, nil
-}
-
-// usageText is what the real binary prints for a usage error (see
-// internal/cli's Main).
-func usageText(e *usageError) string {
-	var b strings.Builder
-	fmt.Fprintln(&b, "error:", e.err)
-	cli.PrintUsageHint(&b, e.cmd, e.err, e.argv)
-	return b.String()
-}
-
-// helpText is the command's real --help.
-func (p *parsed) helpText() string {
-	var b strings.Builder
-	p.cmd.SetOut(&b)
-	p.cmd.SetErr(&b)
-	_ = p.cmd.Help()
-	return b.String()
+	return &p, nil
 }
 
 // fakeReply is a built-in answer to a parsed command line.
@@ -95,14 +56,9 @@ type fakeReply struct {
 
 // builtinReply answers a command the case's fixtures did not.
 func builtinReply(p *parsed) fakeReply {
-	switch p.path {
-	case "":
-		if p.flags["version"] == "true" {
-			return fakeReply{stdout: "sonarless-mcp version v0.14.2\n"}
-		}
-		return fakeReply{stdout: p.helpText()}
+	switch p.Path {
 	case "version":
-		return fakeReply{stdout: "sonarless-mcp v0.14.2 (commit 1a2b3c4, built 2026-11-02, go1.27.4, linux/amd64)\n"}
+		return fakeReply{stdout: "sonarless-mcp v0.14.2 (commit 1a2b3c4, built 2026-11-02, rustc 1.100.1, linux/amd64)\n"}
 	case "scan":
 		return fakeReply{stdout: "Scanning with the cli scanner (project demo-app)...\nAnalysis done in 48s.\nQuality gate: PASSED\nDashboard: http://localhost:9234/dashboard?id=demo-app\n"}
 	case "project":
@@ -110,18 +66,18 @@ func builtinReply(p *parsed) fakeReply {
 	case "status":
 		return fakeReply{stdout: "SonarQube server  running  1.9 GiB\nMCP (local)       running  210 MiB\nMCP (work)        running  190 MiB\nGateway           running  2 sessions\nScans             none running\nRemotes           work  http://sonar.example.com  reachable\nIdle stop         after 30m unused\n"}
 	case "doctor":
-		if p.flags["json"] != "" {
+		if p.Flags["json"] != "" {
 			return fakeReply{stdout: fakeDoctorJSON + "\n"}
 		}
 		return fakeReply{stdout: "sonarless-mcp doctor 0.14.2 (linux/amd64)\n\nPASS  binary             ~/.local/bin/sonarless-mcp (the only copy on PATH)\n" +
 			"PASS  docker             daemon 27.0 reachable\nPASS  gateway            running on port 9233\n\n5 checks: 0 warning(s), 0 failure(s).\n"}
 	case "feedback":
-		if p.flags["dry-run"] != "" {
+		if p.Flags["dry-run"] != "" {
 			return fakeReply{stdout: "This is exactly what would be sent to https://github.com/BrainerVirus/sonarless-mcp as a new issue:\n\nTitle: ...\n\n(end of the issue)\n\n--dry-run: nothing was sent.\n"}
 		}
 		return fakeReply{stderr: "error: no terminal to answer y/N; re-run with --yes\n", exit: 1}
 	case "upgrade":
-		if p.flags["check"] != "" {
+		if p.Flags["check"] != "" {
 			return fakeReply{stdout: "sonarless-mcp v0.14.2 is installed; v0.15.0 is available.\nRun 'sonarless-mcp upgrade' to install it (installed binaries also upgrade themselves a day after a release).\n"}
 		}
 		return fakeReply{stdout: "Upgraded sonarless-mcp v0.14.2 -> v0.15.0.\n"}
@@ -133,18 +89,16 @@ func builtinReply(p *parsed) fakeReply {
 	case "remote list":
 		return fakeReply{stdout: "NAME  URL                        BRANCH   REACHABLE\nwork  http://sonar.example.com   develop  yes\n"}
 	case "remote add", "remote update":
-		if p.path == "remote add" && p.flags["url"] == "" {
+		if p.Path == "remote add" && p.Flags["url"] == "" {
 			return fakeReply{stderr: "error: --url is required\n", exit: 1}
 		}
-		if p.path == "remote add" || p.flags["token"] != "" {
-			if p.flags["token-stdin"] != "" {
+		if p.Path == "remote add" || p.Flags["token"] != "" {
+			if p.Flags["token-stdin"] != "" {
 				return fakeReply{stderr: "error: no token on stdin\n", exit: 1}
 			}
 			return fakeReply{stderr: "error: the token prompt needs a terminal: run this in your own terminal (the token never goes through an agent)\n", exit: 1}
 		}
-		return fakeReply{stdout: "Updated remote " + strings.Join(p.args, " ") + ".\n"}
-	case "remote", "skill":
-		return fakeReply{stdout: p.helpText()}
+		return fakeReply{stdout: "Updated remote " + strings.Join(p.Args, " ") + ".\n"}
 	}
 	return fakeReply{stdout: "done\n"}
 }
@@ -159,7 +113,11 @@ func fakeMain(argv []string) int {
 	if len(argv) > 0 && argv[0] == "mcp" {
 		return serveFakeMCP(harness, c, os.Stdin, os.Stdout)
 	}
-	r := answerCLI(c, argv)
+	r, err := answerCLI(filepath.Join(harness, parserFile), c, argv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake sonarless-mcp:", err)
+		return 1
+	}
 	fmt.Fprint(os.Stdout, r.stdout)
 	fmt.Fprint(os.Stderr, r.stderr)
 	if err := logCall(harness, Call{Argv: argv, Exit: r.exit}); err != nil {
@@ -169,20 +127,27 @@ func fakeMain(argv []string) int {
 	return r.exit
 }
 
-// answerCLI answers a command line: a usage error, --help, a fixture rule or
-// a built-in reply.
-func answerCLI(c *Case, argv []string) fakeReply {
-	p, err := parseArgv(argv)
+// answerCLI answers a command line: what the real binary says by itself (a
+// usage error, --help), a fixture rule or a built-in reply.
+func answerCLI(parser string, c *Case, argv []string) (fakeReply, error) {
+	p, err := parseArgv(parser, argv)
 	if err != nil {
-		return fakeReply{stderr: usageText(err.(*usageError)), exit: 1}
+		return fakeReply{}, err
 	}
-	if p.help {
-		return fakeReply{stdout: p.helpText()}
+	if p.Path == "" {
+		return fakeReply{p.Stdout, p.Stderr, p.Exit}, nil
 	}
 	if r, ok := fixtureReply(c, Call{Argv: argv}.Line()); ok {
-		return r
+		return r, nil
 	}
-	return builtinReply(p)
+	if p.Path == "remote" || p.Path == "skill" { // alone they print their help
+		p, err := parseArgv(parser, []string{p.Path, "--help"})
+		if err != nil {
+			return fakeReply{}, err
+		}
+		return fakeReply{p.Stdout, p.Stderr, p.Exit}, nil
+	}
+	return builtinReply(p), nil
 }
 
 func fixtureReply(c *Case, line string) (fakeReply, bool) {

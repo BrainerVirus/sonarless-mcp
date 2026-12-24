@@ -10,7 +10,7 @@ VS Code, Codex) at once. Single binary for Linux, macOS and Windows.
 
 > **Standing on the shoulders of [gitricko/sonarless](https://github.com/gitricko/sonarless).**
 > sonarless had the great idea: SonarQube without a hosted server, just Docker
-> and one command. sonarless-mcp is a Go rewrite of that idea, reshaped around
+> and one command. sonarless-mcp is a rewrite of that idea in Rust, reshaped around
 > agents using SonarQube through MCP. If you just want scans in a shell or a
 > GitHub Action, use the original — and give it a ⭐.
 
@@ -18,7 +18,7 @@ VS Code, Codex) at once. Single binary for Linux, macOS and Windows.
 
 | | sonarless | sonarless-mcp |
 |---|---|---|
-| Runs on | bash + jq + curl (Linux/macOS) | single Go binary (Linux/macOS/Windows) |
+| Runs on | bash + jq + curl (Linux/macOS) | single Rust binary (Linux/macOS/Windows) |
 | MCP | — | one shared MCP server for all clients (native, or the sonarqube-mcp container), reached directly over HTTP through one gateway (or a stdio bridge), project key filled in per workspace |
 | Project key | directory name | `sonar-project.properties`, `.sonarcloud.properties`, Maven, Gradle (Groovy/Kotlin), `pyproject.toml`, .NET, CI pipelines, `package.json` (JS/TS projects), `go.mod`, `Cargo.toml`, `setup.cfg`, `composer.json` |
 | Scanner | sonar-scanner CLI | CLI, Maven, Gradle or dotnet-sonarscanner, picked per project |
@@ -51,7 +51,7 @@ irm https://raw.githubusercontent.com/BrainerVirus/sonarless-mcp/main/install | 
 
 The installer downloads the release for your OS and CPU, verifies its checksum
 (and its signature when `cosign` is installed), puts the binary on your PATH
-and opens the client picker. Options, `go install`, PATH details and
+and opens the client picker. Options, `cargo install`, PATH details and
 uninstalling: [docs/install.md](docs/install.md).
 
 ## Set up your AI clients
@@ -154,7 +154,7 @@ signing: [docs/upgrading.md](docs/upgrading.md).
 
 ## Documentation
 
-- [Install](docs/install.md): installer options, PATH, `go install`, uninstall
+- [Install](docs/install.md): installer options, PATH, `cargo install`, uninstall
 - [How it works](https://brainervirus.github.io/sonarless-mcp/): an animated, illustrated tour in five scenes ([source](docs/how-it-works.html))
 - [AI clients](docs/clients.md): setup, the gateway, agent tools, the agent skill
 - [Scanning and the server](docs/scanning.md): scan, results, project key detection, status, stop, reset
@@ -170,8 +170,7 @@ signing: [docs/upgrading.md](docs/upgrading.md).
 
 ## Contributing
 
-Conventional Commits drive fully automated releases (semantic-release +
-GoReleaser); see [AGENTS.md](AGENTS.md) for layout, testing rules and the
+Conventional Commits drive fully automated releases (semantic-release); see [AGENTS.md](AGENTS.md) for layout, testing rules and the
 release flow.
 
 The agent skill is measured on a small model with a local bench

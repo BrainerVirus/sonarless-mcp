@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// version is a dotted numeric version: 26.6.0.123539, 12.4, 1.27.4. The first
+// version is a dotted numeric version: 26.6.0.123539, 12.4, 1.100.1. The first
 // three parts are major, minor and patch; a fourth (SonarQube's build number)
 // only breaks ties.
 type version struct {
@@ -13,12 +13,11 @@ type version struct {
 	raw   string
 }
 
-// parseVersion reads "v1.2.3", "go1.27.4", "26.6.0.123539-community" or
-// "12.4". The suffix after the first '-' or '_' is ignored, so callers filter
+// parseVersion reads "v1.2.3", "26.6.0.123539-community" or "12.4". The suffix after the first '-' or '_' is ignored, so callers filter
 // tag shapes before parsing. ok is false for anything else.
 func parseVersion(s string) (version, bool) {
 	raw := s
-	s = strings.TrimPrefix(strings.TrimPrefix(s, "go"), "v")
+	s = strings.TrimPrefix(s, "v")
 	if i := strings.IndexAny(s, "-_"); i >= 0 {
 		s = s[:i]
 	}

@@ -23,8 +23,8 @@ func TestSources(t *testing.T) {
 			fmt.Fprint(w, `{"next":null,"results":[{"name":"26.6.0.123539-community"},{"name":"lts-community"},{"name":"9.9.8-community"}]}`)
 		case r.URL.Path == "/v2/repositories/sonarsource/sonar-scanner-cli/tags":
 			fmt.Fprint(w, `{"next":null,"results":[{"name":"12.5.0.4351_8.5.0"},{"name":"12.5"},{"name":"12"},{"name":"latest"},{"name":"12.4"}]}`)
-		case r.URL.Path == "/dl/":
-			fmt.Fprint(w, `[{"version":"go1.27.5","stable":true},{"version":"go1.28rc1","stable":false},{"version":"go1.26.12","stable":true}]`)
+		case r.URL.Path == "/dist/channel-rust-stable.toml":
+			fmt.Fprint(w, "manifest-version = \"2\"\n\n[pkg.cargo]\nversion = \"0.101.2 (aaa 2026-12-01)\"\n\n[pkg.rust]\nversion = \"1.100.2 (bbb 2026-12-10)\"\n\n[pkg.rust-analyzer]\nversion = \"1.100.9 (ccc 2026-12-10)\"\n")
 		case strings.HasPrefix(r.URL.Path, "/repos/"):
 			auth = append(auth, r.Header.Get("Authorization"))
 			switch r.URL.Path {
@@ -41,8 +41,8 @@ func TestSources(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	e := endpoints{DockerHub: srv.URL, GoDL: srv.URL + "/dl/?mode=json", GitHub: srv.URL, GitHubToken: "tok", Client: srv.Client()}
-	cur := Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Go: "1.27.4", GoReleaser: "v2.19.0", Cosign: "v3.1.4"}
+	e := endpoints{DockerHub: srv.URL, RustDist: srv.URL, GitHub: srv.URL, GitHubToken: "tok", Client: srv.Client()}
+	cur := Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Rust: "1.100.1", GoReleaser: "v2.19.0", Cosign: "v3.1.4"}
 	srcs, errs := e.sources(context.Background(), cur)
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "cosign") {
 		t.Errorf("errs = %v, want only the cosign failure", errs)
@@ -58,7 +58,7 @@ func TestSources(t *testing.T) {
 	want := map[string]string{
 		itemSonarQube:  "26.12.0.136340-community 26.6.0.123539-community",
 		itemScanner:    "12.5 12.4",
-		itemGo:         "1.27.5 1.26.12",
+		itemRust:       "1.100.2",
 		itemMCPServer:  "1.34.0.5518 1.27.2.5280",
 		itemGoReleaser: "v2.20.6",
 	}
@@ -74,7 +74,7 @@ func TestSources(t *testing.T) {
 	}
 
 	p := buildPlan(cur, srcs, errs)
-	if commitSubject(p.Bumps) != "fix(deps): bump sonarqube 26.12.0, sonar-scanner-cli 12.5, go 1.27.5" {
+	if commitSubject(p.Bumps) != "fix(deps): bump sonarqube 26.12.0, sonar-scanner-cli 12.5, rust 1.100.2" {
 		t.Errorf("bumps = %+v", p.Bumps)
 	}
 	if p.Candidate.ScannerImage() != "sonarsource/sonar-scanner-cli:12.5" || p.Candidate.GoReleaser != "v2.19.0" {

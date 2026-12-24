@@ -1,5 +1,5 @@
 // Command upstream keeps sonarless-mcp's upstream pins current: it checks
-// SonarQube, the scanner image, Go, the SonarQube MCP server, GoReleaser and
+// SonarQube, the scanner image, Rust, the SonarQube MCP server, GoReleaser and
 // cosign, bumps the compatible ones on the deps/upstream branch once a live
 // smoke test passes, and opens issues for everything a human must look at.
 // docs/automation.md describes the decision table and the workflows.
@@ -182,7 +182,12 @@ func run(args []string, stdout, stderr io.Writer) error {
 		}
 		drift := DriftReport{Skipped: "the smoke test did not pass, so no SonarQube to list tools against"}
 		if *driftFile != "" {
-			o.Drift = &drift
+			var err error
+			if drift.native, err = readNative(*root); err != nil {
+				drift = DriftReport{Error: err.Error()} // the smoke test still runs
+			} else {
+				o.Drift = &drift
+			}
 		}
 		res := runSmoke(context.Background(), o)
 		if *report != "" {
@@ -220,6 +225,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 			var d DriftReport
 			if err := readJSON(*driftFile, &d); err != nil {
 				d = DriftReport{Skipped: "no drift report: " + err.Error()}
+			}
+			var err error
+			if d.native, err = readNative(*root); err != nil && d.Skipped == "" {
+				d.Error = err.Error() // still publish the rest
 			}
 			drift = &d
 		}

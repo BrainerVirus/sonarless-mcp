@@ -21,7 +21,7 @@ func TestParseVersion(t *testing.T) {
 	}{
 		{"26.6.0.123539-community", "26.6.0", true},
 		{"12.4", "12.4.0", true},
-		{"go1.27.4", "1.27.4", true},
+		{"1.100.1", "1.100.1", true},
 		{"v2.19.0", "2.19.0", true},
 		{"1.34.0.5518", "1.34.0", true},
 		{"latest", "", false},
@@ -63,11 +63,11 @@ func TestDecide(t *testing.T) {
 			Available: rels("27.1.0.5-community")}, want{reviews: []string{"27.1"}}},
 		{"image minor and major", source{Item: itemScanner, Current: "12.4", Policy: policyImage,
 			Available: rels("12.5", "13.0", "12.3")}, want{bump: "12.5", reviews: []string{"12.5", "13.0"}}},
-		{"go patch", source{Item: itemGo, Current: "1.27.4", Policy: policyToolchain,
-			Available: rels("1.27.5", "1.26.12")}, want{bump: "1.27.5"}},
-		{"go minor reviews, patch still bumps", source{Item: itemGo, Current: "1.27.4", Policy: policyToolchain,
-			Available: rels("1.28.1", "1.27.6", "1.28.0")}, want{bump: "1.27.6", reviews: []string{"1.28"}}},
-		{"go major", source{Item: itemGo, Current: "1.27.4", Policy: policyToolchain,
+		{"rust patch", source{Item: itemRust, Current: "1.100.1", Policy: policyToolchain,
+			Available: rels("1.100.2", "1.99.0")}, want{bump: "1.100.2"}},
+		{"rust minor reviews, patch still bumps", source{Item: itemRust, Current: "1.100.1", Policy: policyToolchain,
+			Available: rels("1.101.1", "1.100.3", "1.101.0")}, want{bump: "1.100.3", reviews: []string{"1.101"}}},
+		{"rust major", source{Item: itemRust, Current: "1.100.1", Policy: policyToolchain,
 			Available: rels("2.0.0")}, want{reviews: []string{"2.0"}}},
 		{"mcp server notices the newest line", source{Item: itemMCPServer, Policy: policyNotice,
 			Available: rels("1.34.0.5518", "1.27.2.5280", "1.33.0.5260")}, want{reviews: []string{"1.34"}}},
@@ -75,7 +75,7 @@ func TestDecide(t *testing.T) {
 			Available: rels("v3.1.6", "v3.1.5")}, want{reviews: []string{"v3.1.6"}}},
 		{"signing up to date", source{Item: itemGoReleaser, Current: "v2.19.0", Policy: policySigning,
 			Available: rels("v2.19.0")}, want{}},
-		{"nothing upstream", source{Item: itemGo, Current: "1.27.4", Policy: policyToolchain}, want{}},
+		{"nothing upstream", source{Item: itemRust, Current: "1.100.1", Policy: policyToolchain}, want{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := decide(tc.src)
@@ -117,17 +117,17 @@ func TestCommitSubject(t *testing.T) {
 	got := commitSubject([]Bump{
 		{Item: itemSonarQube, To: "26.12.0.136340-community"},
 		{Item: itemScanner, To: "12.5"},
-		{Item: itemGo, To: "1.27.5"},
+		{Item: itemRust, To: "1.100.2"},
 	})
-	if got != "fix(deps): bump sonarqube 26.12.0, sonar-scanner-cli 12.5, go 1.27.5" {
+	if got != "fix(deps): bump sonarqube 26.12.0, sonar-scanner-cli 12.5, rust 1.100.2" {
 		t.Errorf("subject = %q", got)
 	}
 	// With " (#12345)" appended by the squash merge it must fit commitlint's 100.
 	long := commitSubject([]Bump{
 		{Item: itemSonarQube, To: "126.112.110.136340-community"},
 		{Item: itemScanner, To: "112.115"},
-		{Item: itemGo, To: "11.127.115"},
-		{Item: itemGo, To: "11.127.116"},
+		{Item: itemRust, To: "11.127.115"},
+		{Item: itemRust, To: "11.127.116"},
 	})
 	if len(long)+len(" (#12345)") > 100 || !strings.HasPrefix(long, "fix(deps): bump ") {
 		t.Errorf("long subject %q (%d)", long, len(long))

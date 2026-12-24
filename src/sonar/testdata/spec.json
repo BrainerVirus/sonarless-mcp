@@ -1,0 +1,31 @@
+[
+ {
+  "settings": {
+   "SONARLESS_INSTANCE": "sonarless",
+   "SONARLESS_SERVER_PORT": "9234",
+   "SONARLESS_SONARQUBE_VERSION": "26.12.0.136340-community"
+  },
+  "spec": "d8c812ed817f8c32",
+  "volume": "sonarless-server-26.12.0.136340-community-data"
+ },
+ {
+  "settings": {
+   "SONARLESS_INSTANCE": "sonarless",
+   "SONARLESS_SERVER_AOT": "false",
+   "SONARLESS_SERVER_PORT": "9234",
+   "SONARLESS_SONARQUBE_VERSION": "26.12.0.136340-community"
+  },
+  "spec": "40565f0592d392a0",
+  "volume": "sonarless-server-26.12.0.136340-community-data"
+ },
+ {
+  "settings": {
+   "SONARLESS_INSTANCE": "x",
+   "SONARLESS_SERVER_PORT": "19000",
+   "SONARLESS_SONARQUBE_VERSION": "25.1+a/b",
+   "SONARLESS_WEB_HEAP": "1g"
+  },
+  "spec": "e494586c1ec6f11d",
+  "volume": "x-server-25.1_a_b-data"
+ }
+]

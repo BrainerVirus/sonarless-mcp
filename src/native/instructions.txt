@@ -1,0 +1,18 @@
+Transform your code quality workflow with SonarQube integration. Monitor project health, investigate issues, and understand quality gates.
+## Branch vs Pull Request Context
+SonarQube Server has two analysis contexts: branches and pull requests.
+- Branch analysis: use `branch`. Discover names with `list_branches`, or pass the current git branch name directly.
+- Pull request analysis: use `pullRequest`. Discover keys with `list_pull_requests`.
+- If the user is working on a pull request, prefer `pullRequest`. Otherwise use `branch`.
+- Never pass a git branch name to a pullRequest parameter — it expects the SonarQube PR key.
+- Never provide both branch and pullRequest on the same call.
+- Omit both to query the default (main) branch analysis.
+
+## Project Key Resolution
+Always resolve the project key using the following lookup order:
+1. Check for a `.sonarlint/connectedMode.json` file in the workspace root or any parent directory - use the `projectKey` field.
+2. Search for `sonar.projectKey` in project config files at the root folder: `sonar-project.properties`, `pom.xml`, `build.gradle`, `build.gradle.kts`, `package.json`.
+3. Search for `sonar.projectKey` in CI/CD pipeline files: `.github/workflows/*.yml`, `Jenkinsfile`, `.gitlab-ci.yml`, `azure-pipelines.yml`, `.circleci/config.yml`.
+4. When a user mentions a project by name, use `search_my_sonarqube_projects` to find the exact key.
+5. If no key is found, use `search_my_sonarqube_projects` to list projects.
+An incorrect project key will silently return results from the wrong project.

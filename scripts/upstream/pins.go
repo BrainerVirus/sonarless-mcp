@@ -10,10 +10,10 @@ import (
 
 // Files the pins live in, relative to the repo root.
 var (
-	configFile  = filepath.Join("internal", "config", "config.go")
-	configDoc   = filepath.Join("docs", "configuration.md")
-	goModFile   = "go.mod"
-	releaseFile = filepath.Join(".github", "workflows", "release.yml")
+	configFile    = filepath.Join("src", "config.rs")
+	configDoc     = filepath.Join("docs", "configuration.md")
+	toolchainFile = "rust-toolchain.toml"
+	releaseFile   = filepath.Join(".github", "workflows", "release.yml")
 )
 
 const scannerRepo = "sonarsource/sonar-scanner-cli"
@@ -22,7 +22,7 @@ const scannerRepo = "sonarsource/sonar-scanner-cli"
 type Pins struct {
 	SonarQube  string `json:"sonarqube"`  // image tag, 26.6.0.123539-community
 	Scanner    string `json:"scanner"`    // image tag, 12.4
-	Go         string `json:"go"`         // go.mod go line, 1.27.4
+	Rust       string `json:"rust"`       // rust-toolchain.toml channel, 1.100.1
 	GoReleaser string `json:"goreleaser"` // release.yml, v2.19.0
 	Cosign     string `json:"cosign"`     // release.yml, v3.1.4
 }
@@ -31,9 +31,9 @@ type Pins struct {
 func (p Pins) ScannerImage() string { return scannerRepo + ":" + p.Scanner }
 
 var (
-	reSonarQube  = regexp.MustCompile(`\{Name: SonarQubeVersion, Default: "([^"]+)"`)
-	reScanner    = regexp.MustCompile(`\{Name: ScannerImage, Default: "` + regexp.QuoteMeta(scannerRepo) + `:([^"]+)"`)
-	reGoLine     = regexp.MustCompile(`(?m)^go (\S+)\s*$`)
+	reSonarQube  = regexp.MustCompile(`\bkey\(\s*SONARQUBE_VERSION,\s*"([^"]+)"`)
+	reScanner    = regexp.MustCompile(`\bproject_key\(\s*SCANNER_IMAGE,\s*"` + regexp.QuoteMeta(scannerRepo) + `:([^"]+)"`)
+	reChannel    = regexp.MustCompile(`(?m)^channel = "([^"]+)"`)
 	reGoReleaser = regexp.MustCompile(`(?m)^\s+version: (v\S+)`)
 	reCosign     = regexp.MustCompile(`(?m)^\s+cosign-release: (v\S+)`)
 )
@@ -64,11 +64,11 @@ func readPins(root string) (Pins, error) {
 	if p.Scanner, err = find(reScanner, cfg, "scanner image", configFile); err != nil {
 		return p, err
 	}
-	mod, err := readFile(root, goModFile)
+	toolchain, err := readFile(root, toolchainFile)
 	if err != nil {
 		return p, err
 	}
-	if p.Go, err = find(reGoLine, mod, "go", goModFile); err != nil {
+	if p.Rust, err = find(reChannel, toolchain, "Rust channel", toolchainFile); err != nil {
 		return p, err
 	}
 	rel, err := readFile(root, releaseFile)
@@ -90,19 +90,19 @@ type edit struct {
 }
 
 // bumpEdits lists the edits that apply b. Only the SonarQube image, the
-// scanner image and the go line are ever bumped.
+// scanner image and the Rust channel are ever bumped.
 func bumpEdits(b Bump) ([]edit, error) {
 	switch b.Item {
 	case itemSonarQube:
 		return []edit{
-			{configFile, `Default: "` + b.From + `"`, `Default: "` + b.To + `"`},
+			{configFile, `"` + b.From + `"`, `"` + b.To + `"`},
 			{configDoc, b.From, b.To},
 		}, nil
 	case itemScanner:
 		from, to := scannerRepo+":"+b.From, scannerRepo+":"+b.To
 		return []edit{{configFile, from, to}, {configDoc, from, to}}, nil
-	case itemGo:
-		return []edit{{goModFile, "\ngo " + b.From + "\n", "\ngo " + b.To + "\n"}}, nil
+	case itemRust:
+		return []edit{{toolchainFile, `channel = "` + b.From + `"`, `channel = "` + b.To + `"`}}, nil
 	}
 	return nil, fmt.Errorf("%s is never bumped automatically", b.Item)
 }
@@ -163,8 +163,8 @@ func candidatePins(cur Pins, bumps []Bump) Pins {
 			cur.SonarQube = b.To
 		case itemScanner:
 			cur.Scanner = b.To
-		case itemGo:
-			cur.Go = b.To
+		case itemRust:
+			cur.Rust = b.To
 		}
 	}
 	return cur

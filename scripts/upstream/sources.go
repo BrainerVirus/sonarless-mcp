@@ -14,7 +14,7 @@ import (
 // endpoints are the upstream APIs; tests point them at httptest servers.
 type endpoints struct {
 	DockerHub string // https://hub.docker.com
-	GoDL      string // https://go.dev/dl/?mode=json
+	RustDist  string // https://static.rust-lang.org
 	GitHub    string // https://api.github.com
 	// GitHubToken, when set, lifts the unauthenticated rate limit.
 	GitHubToken string
@@ -24,7 +24,7 @@ type endpoints struct {
 func defaultEndpoints(token string) endpoints {
 	return endpoints{
 		DockerHub:   "https://hub.docker.com",
-		GoDL:        "https://go.dev/dl/?mode=json",
+		RustDist:    "https://static.rust-lang.org",
 		GitHub:      "https://api.github.com",
 		GitHubToken: token,
 		Client:      &http.Client{Timeout: 30 * time.Second},
@@ -32,6 +32,10 @@ func defaultEndpoints(token string) endpoints {
 }
 
 func (e endpoints) getJSON(ctx context.Context, url string, auth bool, out any) error {
+	return e.get(ctx, url, auth, func(body io.Reader) error { return json.NewDecoder(body).Decode(out) })
+}
+
+func (e endpoints) get(ctx context.Context, url string, auth bool, read func(io.Reader) error) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
@@ -50,7 +54,7 @@ func (e endpoints) getJSON(ctx context.Context, url string, auth bool, out any) 
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return fmt.Errorf("GET %s: %s: %s", url, resp.Status, strings.TrimSpace(string(b)))
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	return read(resp.Body)
 }
 
 // Tag shapes worth comparing; floating tags (latest, community, 12) and the
@@ -92,22 +96,30 @@ func (e endpoints) dockerTags(ctx context.Context, repo, nameFilter string, keep
 	return out, nil
 }
 
-func (e endpoints) goReleases(ctx context.Context) ([]release, error) {
-	var body []struct {
-		Version string `json:"version"`
-		Stable  bool   `json:"stable"`
-	}
-	if err := e.getJSON(ctx, e.GoDL, false, &body); err != nil {
+// reRustStable is the rustc release in a channel manifest:
+//
+//	[pkg.rust]
+//	version = "1.100.1 (20ddd0171 2026-11-25)"
+var reRustStable = regexp.MustCompile(`(?m)^\[pkg\.rust\]\r?\nversion = "(\d+\.\d+\.\d+)[ "]`)
+
+// rustStable is the current stable release, the only one the channel manifest
+// names: once a new minor is out, the pinned line gets no more patches.
+func (e endpoints) rustStable(ctx context.Context) ([]release, error) {
+	url := e.RustDist + "/dist/channel-rust-stable.toml"
+	var manifest []byte
+	err := e.get(ctx, url, false, func(body io.Reader) (err error) {
+		manifest, err = io.ReadAll(io.LimitReader(body, 16<<20))
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
-	var out []release
-	for _, r := range body {
-		if r.Stable {
-			v := strings.TrimPrefix(r.Version, "go")
-			out = append(out, release{Version: v, URL: "https://go.dev/doc/devel/release#go" + v})
-		}
+	m := reRustStable.FindSubmatch(manifest)
+	if m == nil {
+		return nil, fmt.Errorf("%s: no [pkg.rust] version", url)
 	}
-	return out, nil
+	v := string(m[1])
+	return []release{{Version: v, URL: "https://github.com/rust-lang/rust/releases/tag/" + v}}, nil
 }
 
 func (e endpoints) githubReleases(ctx context.Context, repo string) ([]release, error) {
@@ -146,9 +158,9 @@ func (e endpoints) sources(ctx context.Context, p Pins) ([]source, []error) {
 		{source{Item: itemScanner, Current: p.Scanner, Policy: policyImage,
 			ChangesURL: "https://github.com/SonarSource/sonar-scanner-cli-docker/releases"},
 			func() ([]release, error) { return e.dockerTags(ctx, scannerRepo, "", reScannerTag) }},
-		{source{Item: itemGo, Current: p.Go, Policy: policyToolchain,
-			ChangesURL: "https://go.dev/doc/devel/release"},
-			func() ([]release, error) { return e.goReleases(ctx) }},
+		{source{Item: itemRust, Current: p.Rust, Policy: policyToolchain,
+			ChangesURL: "https://doc.rust-lang.org/stable/releases.html"},
+			func() ([]release, error) { return e.rustStable(ctx) }},
 		{source{Item: itemMCPServer, Policy: policyNotice,
 			ChangesURL: "https://github.com/SonarSource/sonarqube-mcp-server/releases"},
 			func() ([]release, error) { return e.githubReleases(ctx, "SonarSource/sonarqube-mcp-server") }},

@@ -18,7 +18,7 @@ set -eu
 
 REPO="BrainerVirus/sonarless-mcp"
 # Who signs checksums.txt: release.yml on main (semantic-release runs on the
-# push to main). internal/update.ReleaseIdentity pins the same identity.
+# push to main). src/update pins the same identity.
 SIGNER_ISSUER="https://token.actions.githubusercontent.com"
 SIGNER_IDENTITY='^https://github\.com/BrainerVirus/sonarless-mcp/\.github/workflows/release\.yml@refs/heads/main$'
 INSTALL_DIR="${SONARLESS_MCP_INSTALL_DIR:-$HOME/.local/bin}"

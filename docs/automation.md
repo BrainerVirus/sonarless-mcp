@@ -14,7 +14,7 @@ The pieces:
 | `.github/dependabot.yml` | weekly Go module, npm and GitHub Actions updates, each at least a week old (cooldown; security updates skip it): one grouped PR per ecosystem for minor and patch updates, one PR per major |
 | `.github/workflows/workflows.yml` | when `.github/` changes: actionlint, and zizmor's security audit with `.github/zizmor.yml` (every action pinned to a commit) |
 | `.github/workflows/dependabot-automerge.yml` | turns on auto-merge (squash) for Dependabot's minor and patch PRs; labels the rest `needs-review` |
-| `.github/workflows/upstream.yml` + `scripts/upstream/` | daily: checks SonarQube, the scanner image, Go, the SonarQube MCP server, GoReleaser and cosign; smoke-tests the result live; compares the latest MCP image's tools with the native engine's; opens the `deps/upstream` PR or issues |
+| `.github/workflows/upstream.yml` + `scripts/upstream/` | daily: checks SonarQube, the scanner image, Rust, the SonarQube MCP server, GoReleaser and cosign; smoke-tests the result live; compares the latest MCP image's tools with the native engine's; opens the `deps/upstream` PR or issues |
 | `.github/workflows/ci-failure-issue.yml` | when `ci` fails on a `dependabot/*` or `deps/upstream` branch, opens one issue for that branch; closes it when CI passes there again |
 
 ## Decision table
@@ -25,27 +25,33 @@ The pieces:
 | `goreleaser/goreleaser-action`, `sigstore/cosign-installer` (Dependabot) | `needs-review` | `needs-review` | `needs-review` |
 | SonarQube image (`SONARLESS_SONARQUBE_VERSION`) | bump | bump + review issue | review issue only |
 | Scanner image (`SONARLESS_SCANNER_IMAGE`) | bump | bump + review issue | review issue only |
-| Go toolchain (`go` line in go.mod) | bump | review issue only | review issue only |
+| Rust toolchain (`channel` in rust-toolchain.toml) | bump | review issue only | review issue only |
 | SonarQube MCP server (`sonarqube-mcp:latest`, no pin) | nothing | review issue | review issue |
 | GoReleaser, cosign (pinned in release.yml) | review issue | review issue | review issue |
 
 "Bump" means: the change goes on the `deps/upstream` branch with every other
 compatible bump of the day, committed as `fix(deps): bump …`, and the PR
 auto-merges only after the live smoke test passed with the new pins and CI is
-green. The bump edits only `internal/config/config.go` and
-`docs/configuration.md` (images) or `go.mod` (Go).
+green. The bump edits only `src/config.rs` and `docs/configuration.md`
+(images) or `rust-toolchain.toml` (Rust).
+
+The Rust version comes from the stable channel manifest, which names only the
+newest release: once a new minor is out it opens a review issue, and the pinned
+line gets no more patch bumps. `rust-version` in Cargo.toml names a minor, so
+only a bump by hand changes it. The `go` line in go.mod builds only the
+maintainer tools (`bench/`, `scripts/`) and is not checked.
 
 A review issue for a minor SonarQube, scanner or MCP server release is an
 "interesting addition": it carries the release link (and, for the MCP server,
 the trimmed release notes) so a human can decide whether sonarless-mcp should
 expose, document or default to something new. The release-signing toolchain
 (GoReleaser, cosign and their actions) is never changed automatically: it
-decides what signs every release, and `internal/update.ReleaseIdentity`
+decides what signs every release, and `src/update`
 depends on it.
 
 ## What needs a human
 
-- Majors of anything, minor Go releases, and every GoReleaser or cosign
+- Majors of anything, minor Rust releases, and every GoReleaser or cosign
   release: read the review issue, bump by hand in a normal PR.
 - The tool drift issue ([below](#tool-drift)): the latest sonarqube-mcp
   lists tools the native engine does not serve as they are.
@@ -62,10 +68,10 @@ depends on it.
 `upstream.yml` runs every day (and on demand, with a `dry_run` input):
 
 1. `go run ./scripts/upstream check --apply --plan plan.json` reads the pins,
-   asks Docker Hub, go.dev and the GitHub releases API for the latest
+   asks Docker Hub, static.rust-lang.org and the GitHub releases API for the latest
    versions, decides per the table and applies the compatible bumps to the
    checkout.
-2. It builds sonarless-mcp and runs
+2. It builds sonarless-mcp (`cargo build --release --locked`) and runs
    `go run ./scripts/upstream smoke --binary … --report smoke.json`: an
    isolated instance (`SONARLESS_INSTANCE=upstream-smoke`, its own
    `SONARLESS_HOME` and ports 19233 to 19235, no auto-update) scans a fixture
@@ -89,8 +95,8 @@ depends on it.
 ## Tool drift
 
 The native MCP engine (the default) serves the tools of
-`internal/mcp/native/tools.json`, captured from one sonarqube-mcp release
-(`native.UpstreamVersion`). When upstream adds, removes or changes a tool,
+`src/native/tools.json`, captured from one sonarqube-mcp release
+(`UPSTREAM_VERSION` in `src/native/mod.rs`). When upstream adds, removes or changes a tool,
 users of the default engine do not see it, so the daily run checks:
 
 - **Capture.** After the smoke test passed, `smoke --drift` pulls
@@ -121,14 +127,14 @@ users of the default engine do not see it, so the daily run checks:
   smoke test failed first) does nothing.
 
 A new tool in a toolset the native engine already serves is not served by the
-default engine until it is implemented in `internal/mcp/native`;
+default engine until it is implemented in `src/native`;
 `SONARLESS_MCP_ENGINE=java` serves it now. A tool in a toolset with no native
 tools is served by java as soon as that toolset is listed in
 `SONARLESS_MCP_TOOLSETS` (the default engine turns into java then). Toolsets
 outside sonarless-mcp's default (`dependency-risks`, `sources`, …) are not
 compared, since neither engine serves them by default. To resolve the issue,
 implement or adjust the tools, re-capture tools.json from upstream's
-`tools/list` and bump `native.UpstreamVersion`.
+`tools/list` and bump `UPSTREAM_VERSION`.
 
 ## Idempotency
 
@@ -173,9 +179,9 @@ To run the smoke test locally, build a binary and pass the candidate pins as
 settings; it uses only the isolated `upstream-smoke` instance:
 
 ```sh
-go build -o /tmp/sonarless-mcp ./cmd/sonarless-mcp
+cargo build --release --locked
 SONARLESS_SONARQUBE_VERSION=26.12.0.136340-community \
-  go run ./scripts/upstream smoke --binary /tmp/sonarless-mcp --drift /tmp/drift.json
+  go run ./scripts/upstream smoke --binary target/release/sonarless-mcp --drift /tmp/drift.json
 ```
 
 The drift capture is optional. To see what publish would do with the drift

@@ -19,7 +19,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $repo = 'BrainerVirus/sonarless-mcp'
 # Who signs checksums.txt: release.yml on main (semantic-release runs on the
-# push to main). internal/update.ReleaseIdentity pins the same identity.
+# push to main). src/update pins the same identity.
 $signerIssuer = 'https://token.actions.githubusercontent.com'
 $signerIdentity = '^https://github\.com/BrainerVirus/sonarless-mcp/\.github/workflows/release\.yml@refs/heads/main$'
 $installDir = if ($env:SONARLESS_MCP_INSTALL_DIR) { $env:SONARLESS_MCP_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\sonarless-mcp' }

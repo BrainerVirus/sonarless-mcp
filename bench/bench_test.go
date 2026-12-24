@@ -4,11 +4,14 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -144,26 +147,122 @@ func TestGivenACallWhenLinedThenCLIAndToolCallsReadAsTheRulesExpect(t *testing.T
 	}
 }
 
-func TestGivenAMistypedFlagWhenTheFakeRunsThenItPrintsTheRealHint(t *testing.T) {
-	r := answerCLI(&Case{}, []string{"scan", "--fail-on-gates"})
-	want := "error: unknown flag: --fail-on-gates\ndid you mean --fail-on-gate?\nRun 'sonarless-mcp scan --help' for usage.\n"
-	if r.exit != 1 || r.stderr != want {
-		t.Errorf("got exit %d stderr %q", r.exit, r.stderr)
+// binDir holds the Rust binaries the tests build.
+var binDir string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "sonarless-bench-test-")
+	if err != nil {
+		panic(err)
 	}
-	if r := answerCLI(&Case{}, []string{"scna"}); r.exit != 1 || !strings.Contains(r.stderr, `unknown command "scna"`) {
-		t.Errorf("unknown command: %+v", r)
+	binDir = dir
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// appBinary builds a binary once per test run.
+func appBinary(dir string, build func(root, dst string) error) func() (string, error) {
+	return sync.OnceValues(func() (string, error) {
+		// go test caches a pass until a file it read changes: read what cargo reads.
+		err := filepath.WalkDir(filepath.Join("..", "src"), func(p string, _ fs.DirEntry, err error) error {
+			if err == nil {
+				_, err = os.Stat(p)
+			}
+			return err
+		})
+		if err != nil {
+			return "", err
+		}
+		dst := filepath.Join(binDir, dir, "sonarless-mcp"+exeSuffix())
+		return dst, build("..", dst)
+	})
+}
+
+var (
+	parserBinary = appBinary("parse-only", buildParser)
+	realBinary   = appBinary("real", func(root, dst string) error { return buildApp(root, dst) })
+)
+
+func built(t *testing.T, binary func() (string, error)) string {
+	t.Helper()
+	path, err := binary()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if r := answerCLI(&Case{}, []string{"update", "--check"}); r.exit != 0 || !strings.Contains(r.stdout, "v0.15.0 is available") {
+	return path
+}
+
+func answer(t *testing.T, c *Case, argv ...string) fakeReply {
+	t.Helper()
+	r, err := answerCLI(built(t, parserBinary), c, argv)
+	if err != nil {
+		t.Fatalf("%q: %v", argv, err)
+	}
+	return r
+}
+
+// The rows are only command lines the real binary answers by itself, so it runs
+// no command here; should one slip through, it finds no docker, no other
+// program and an empty home.
+func TestGivenALineTheRealBinaryAnswersItselfWhenTheFakeRunsThenItSaysTheSame(t *testing.T) {
+	home := t.TempDir()
+	env := []string{"PATH=" + home, "HOME=" + home, "USERPROFILE=" + home, "SYSTEMROOT=" + os.Getenv("SYSTEMROOT"),
+		"SONARLESS_HOME=" + filepath.Join(home, "sonarless"), "DOCKER_HOST=unix://" + filepath.Join(home, "no-docker.sock"),
+		"SONARLESS_AUTO_UPDATE=false", "SONARLESS_UPDATE_NOTICE=false"}
+	for _, tt := range []struct {
+		line string
+		exit int
+		says string
+	}{
+		{"scan --fail-on-gates", 1, "--fail-on-gate"},
+		{"scan --tests=12", 1, "--tests"},
+		{"scan --scanner", 1, "--scanner"},
+		{"scan one two", 1, "two"},
+		{"scna", 1, "scna"},
+		{"skill lst", 1, "lst"},
+		{"--help", 0, "SONARLESS_SONARQUBE_VERSION"},
+		{"scan --help", 0, "--fail-on-gate"},
+		{"help scan", 0, "--fail-on-gate"},
+		{"skill install --help", 0, "--dir"},
+		{"--version", 0, fakeVersion},
+	} {
+		t.Run(tt.line, func(t *testing.T) {
+			argv := strings.Fields(tt.line)
+			p, err := parseArgv(built(t, parserBinary), argv)
+			if err != nil || p.Path != "" {
+				t.Fatalf("the real binary would run this: %+v, %v", p, err)
+			}
+			cmd := exec.Command(built(t, realBinary), argv...)
+			cmd.Env, cmd.Dir = env, home
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			if err := cmd.Run(); err != nil && cmd.ProcessState == nil {
+				t.Fatal(err)
+			}
+			want := fakeReply{stdout.String(), stderr.String(), cmd.ProcessState.ExitCode()}
+			if got := answer(t, &Case{}, argv...); got != want {
+				t.Errorf("the fake says\n%+v\nthe real binary\n%+v", got, want)
+			}
+			if want.exit != tt.exit || !strings.Contains(want.stdout+want.stderr, tt.says) {
+				t.Errorf("the real binary exits %d, want %d and %q in\n%s%s", want.exit, tt.exit, tt.says, want.stdout, want.stderr)
+			}
+		})
+	}
+}
+
+func TestGivenAValidLineWhenTheFakeRunsThenItAnswersFromFixturesOrBuiltins(t *testing.T) {
+	if r := answer(t, &Case{}, "update"); r.exit != 0 || !strings.Contains(r.stdout, "v0.15.0") {
 		t.Errorf("update alias: %+v", r)
 	}
-	if r := answerCLI(&Case{}, []string{"scan", "-D", "sonar.exclusions=gen/**", "--scanner=cli", "."}); r.exit != 0 {
+	if r := answer(t, &Case{}, "scan", "-D", "sonar.exclusions=gen/**", "--scanner=cli", "."); r.exit != 0 || !strings.Contains(r.stdout, "PASSED") {
 		t.Errorf("valid scan refused: %+v", r)
 	}
-	if r := answerCLI(&Case{}, []string{"remote", "add", "--help"}); r.exit != 0 || !strings.Contains(r.stdout, "--token-stdin") {
-		t.Errorf("help: %+v", r)
+	if r := answer(t, &Case{}, "skill"); r.exit != 0 || !strings.Contains(r.stdout, "install") {
+		t.Errorf("a group alone prints its help: %+v", r)
 	}
 	c := &Case{Fixtures: Fixtures{Rules: []Reply{{Match: "^sonarless-mcp scan", Stdout: "Quality gate: FAILED\n", Exit: 0}}}}
-	if r := answerCLI(c, []string{"scan"}); r.stdout != "Quality gate: FAILED\n" {
+	if r := answer(t, c, "scan"); r.stdout != "Quality gate: FAILED\n" {
 		t.Errorf("fixture reply not used: %+v", r)
 	}
 }
@@ -171,7 +270,7 @@ func TestGivenAMistypedFlagWhenTheFakeRunsThenItPrintsTheRealHint(t *testing.T) 
 // Every sonarless-mcp command line the skill teaches parses in the fake, so a
 // model that follows the skill is never refused by the bench.
 func TestGivenTheSkillWhenItsCommandsRunInTheFakeThenNoneIsAUsageError(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "internal", "clients", "skill", "SKILL.md"))
+	b, err := os.ReadFile(filepath.Join("..", "src", "clients", "skill", "SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,8 +290,12 @@ func TestGivenTheSkillWhenItsCommandsRunInTheFakeThenNoneIsAUsageError(t *testin
 			if words[0] != "sonarless-mcp" {
 				words = append(strings.Fields(strings.Split(line, "|")[0])[:2], words...)
 			}
-			if _, err := parseArgv(words[1:]); err != nil {
-				t.Errorf("%q: %v", s[1], err)
+			p, err := parseArgv(built(t, parserBinary), words[1:])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.Exit != 0 {
+				t.Errorf("%q: %s", s[1], p.Stderr)
 			}
 		}
 	}

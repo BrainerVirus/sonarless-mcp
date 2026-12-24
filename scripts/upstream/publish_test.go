@@ -119,8 +119,8 @@ func testGitHub(f *fakeGH) (*github, gitOps) {
 }
 
 var testPlan = Plan{
-	Bumps:   []Bump{{Item: itemGo, From: "1.27.4", To: "1.27.5"}},
-	Files:   []string{"go.mod"},
+	Bumps:   []Bump{{Item: itemRust, From: "1.100.1", To: "1.100.2"}},
+	Files:   []string{toolchainFile},
 	Reviews: []Review{{Item: itemMCPServer, Version: "1.34", Title: "MCP 1.34", Body: "notes"}},
 }
 
