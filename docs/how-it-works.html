@@ -4,7 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How sonarless-mcp works</title>
-<meta name="description" content="An illustrated tour of sonarless-mcp: one local SonarQube server and one gateway shared by every AI agent on your machine.">
+<meta name="description" content="An illustrated tour of sonarless-mcp: one local SonarQube server and one gateway shared by every AI agent on your machine, from a single Rust binary.">
+<link rel="canonical" href="https://brainervirus.github.io/sonarless-mcp/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="sonarless-mcp">
+<meta property="og:title" content="How sonarless-mcp works">
+<meta property="og:description" content="An illustrated tour of sonarless-mcp: one local SonarQube server and one gateway shared by every AI agent on your machine, from a single Rust binary.">
+<meta property="og:url" content="https://brainervirus.github.io/sonarless-mcp/">
+<meta property="og:image" content="https://brainervirus.github.io/sonarless-mcp/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="A lighthouse guides five small boats, the AI clients, next to a sonar station, the shared SonarQube server.">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#EAF3F4">
 <link rel="icon" href="data:,">
 <script>document.documentElement.classList.add("js")</script>
@@ -280,7 +291,7 @@
   <div class="copy">
     <h2>Every agent steers to the same lighthouse</h2>
     <p><code>sonarless-mcp setup</code> registers one <code>sonarqube</code> MCP server in each client. Most of them connect over HTTP to a single local gateway, which starts at login. The others launch a tiny stdio bridge that leads to the same place.</p>
-    <p>The gateway tells requests apart by workspace, so each agent's questions default to the project it has open.</p>
+    <p>The gateway tells requests apart by workspace, so each agent's questions default to the project it has open. A client that serves several projects over one connection names the project on each call.</p>
     <p class="quiet">Behind the gateway sit one SonarQube server and its MCP tools, shared by everyone. Without sonarless-mcp, each client would start its own.</p>
   </div>
   <figure class="stage" style="margin:0">

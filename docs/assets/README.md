@@ -10,6 +10,7 @@ directory next to the page.
 | `recursive-OFL.txt` | its license, SIL Open Font License 1.1 | [arrowtype/recursive](https://github.com/arrowtype/recursive) |
 | `scroll-timeline.js` | CSS scroll-driven animations polyfill, loaded only by browsers without them | `flackr.github.io/scroll-timeline/dist/scroll-timeline.js` as of August 2024, without its source map comment |
 | `scroll-timeline-LICENSE.txt` | its license, Apache 2.0 | [flackr/scroll-timeline](https://github.com/flackr/scroll-timeline) |
+| `social-preview.png` | the card shown when the tour is shared; the repository uses the same one | rendered from `docs/img/social-preview.html` |
 
 The font keeps only the weight and slant ranges the page uses. A new weight
 below 400 or above 800, or a slant beyond -6, renders clamped: rebuild the

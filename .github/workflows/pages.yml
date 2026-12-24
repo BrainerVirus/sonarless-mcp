@@ -1,8 +1,8 @@
 name: pages
 
 # Publishes the illustrated tour (docs/how-it-works.html) as the repository's
-# GitHub Pages site, from main: one HTML file plus its same-origin font and
-# polyfill in docs/assets (no third-party hosts).
+# GitHub Pages site, from main: one HTML file plus its same-origin font,
+# polyfill and preview image in docs/assets (no third-party hosts).
 on:
   push:
     branches: [main]
@@ -32,7 +32,7 @@ jobs:
         run: |
           mkdir -p site/assets
           cp docs/how-it-works.html site/index.html
-          cp docs/assets/*.woff2 docs/assets/*.js docs/assets/*.txt site/assets/
+          cp docs/assets/*.woff2 docs/assets/*.js docs/assets/*.txt docs/assets/*.png site/assets/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
