@@ -184,7 +184,9 @@ Security hotspots depend on the SonarQube you run. SonarQube Server from 2026.5
 and Community Build from 26.8 turn them into issues, and there the three
 hotspot tools say so and point to `search_sonar_issues_in_projects`. On an older
 version (`SONARLESS_SONARQUBE_VERSION`, or a remote's own) they work as before.
-The engine asks each server for its version; your setting is never changed.
+The engine asks each server for its version, again after a minute, and never
+changes your setting. The tool descriptions follow the local server; with
+remotes they say so, and each answer follows the server it came from.
 
 #### Java and native at a glance
 

@@ -824,9 +824,11 @@ fn show_hotspot(s: &Session, a: &Args, on: &dyn Fn() -> Hotspots) -> Result<Stri
         text_range: Option<TextRange>,
         #[serde(deserialize_with = "nullable")]
         flows: Vec<Flow>,
-        /// SonarQube names the list `comment`.
-        #[serde(deserialize_with = "nullable", alias = "comment")]
+        #[serde(deserialize_with = "nullable")]
         comments: Vec<Comment>,
+        /// What SonarQube calls the comments.
+        #[serde(deserialize_with = "nullable", skip_serializing)]
+        comment: Vec<Comment>,
         #[serde(deserialize_with = "nullable")]
         rule: Rule,
         #[serde(deserialize_with = "nullable")]
@@ -838,6 +840,9 @@ fn show_hotspot(s: &Session, a: &Args, on: &dyn Fn() -> Hotspots) -> Result<Stri
         "/api/hotspots/show",
         Query::default().val("hotspot", &a.required("hotspotKey")?),
     )?;
+    if h.comments.is_empty() {
+        h.comments = std::mem::take(&mut h.comment);
+    }
     h.security_category = h.security_category.or_else(|| h.rule.security_category.clone());
     h.vulnerability_probability = h
         .vulnerability_probability

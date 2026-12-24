@@ -168,7 +168,15 @@ fn answer(url: &str, sent: std::result::Result<ureq::http::Response<ureq::Body>,
 
 /// Maps a failed answer the way upstream's ServerApiHelper.handleError does.
 fn http_error(status: u16, url: &str, body: &[u8]) -> ToolError {
-    let msg = json_error(body);
+    let errors = error_messages(body);
+    let no_such_url =
+        status == 404 && (errors.trim().is_empty() || errors.trim_start().to_lowercase().starts_with("unknown url"));
+    let msg = if errors.is_empty() {
+        let v: Value = serde_json::from_slice(body).unwrap_or_default();
+        v["message"].as_str().unwrap_or_default().into()
+    } else {
+        errors
+    };
     let text = match status {
         401 => return ToolError::Unauthorized,
         403 => format!(
@@ -179,8 +187,6 @@ fn http_error(status: u16, url: &str, body: &[u8]) -> ToolError {
         _ if msg.is_empty() => format!("Error {status} on {url}"),
         _ => format!("Error {status} on {url}: {msg}"),
     };
-    let no_such_url =
-        status == 404 && (msg.trim().is_empty() || msg.trim_start().to_lowercase().starts_with("unknown url"));
     ToolError::Api {
         status,
         text,
@@ -188,14 +194,11 @@ fn http_error(status: u16, url: &str, body: &[u8]) -> ToolError {
     }
 }
 
-/// SonarQube's {"errors":[{"msg":...}]} or {"message":...}.
-fn json_error(body: &[u8]) -> String {
+/// The messages of SonarQube's {"errors":[{"msg":...}]}.
+fn error_messages(body: &[u8]) -> String {
     let v: Value = serde_json::from_slice(body).unwrap_or_default();
     let msgs: Option<Vec<&str>> = v["errors"]
         .as_array()
         .and_then(|es| es.iter().map(|e| e["msg"].as_str()).collect());
-    match msgs {
-        Some(msgs) if !msgs.is_empty() => msgs.join(", "),
-        _ => v["message"].as_str().unwrap_or_default().into(),
-    }
+    msgs.unwrap_or_default().join(", ")
 }

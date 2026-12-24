@@ -410,6 +410,52 @@ mod tests {
     }
 
     #[test]
+    fn a_404_without_an_error_message_is_a_missing_hotspot_api() {
+        let (engine, _http) = sonarqube("26.12", "", |_| Some(Answer::status(404, r#"{"message":"Not Found"}"#)));
+        let said = call(&engine, "show_security_hotspot", json!({"hotspotKey": "h"}));
+        assert!(said.starts_with("Security Hotspots are no longer available"), "{said}");
+    }
+
+    #[test]
+    fn a_hotspot_shows_its_comments_under_either_name() {
+        for body in [
+            r#"{"key":"h","comment":[{"key":"c","markdown":"fine"}]}"#,
+            r#"{"key":"h","comments":[{"key":"c","markdown":"fine"}]}"#,
+            r#"{"key":"h","comment":[{"key":"c","markdown":"fine"}],"comments":[]}"#,
+        ] {
+            let http = Http::serve(move |r| {
+                let version = r.target.starts_with("/api/server/version");
+                Answer::json(if version { "26.6" } else { body })
+            });
+            let engine = super::Engine::new(&http.url, "", false);
+            let shown = call(&engine, "show_security_hotspot", json!({"hotspotKey": "h"}));
+            let shown: Value = serde_json::from_str(&shown).unwrap();
+            assert_eq!(shown["comments"][0]["markdown"], "fine", "{body}");
+            assert_eq!(shown["comment"], Value::Null, "{body}");
+        }
+    }
+
+    #[test]
+    fn only_a_search_without_hotspots_hints_at_the_issues() {
+        let (engine, _http) = sonarqube("26.12", "", |target| {
+            target
+                .starts_with("/api/hotspots/search")
+                .then(|| Answer::json(r#"{"paging":{"pageIndex":1,"total":1},"hotspots":[{"key":"h"}]}"#))
+        });
+        let found = call(&engine, "search_security_hotspots", json!({"projectKey": "p"}));
+        let found: Value = serde_json::from_str(&found).unwrap();
+        assert_eq!(found["hint"], Value::Null);
+        assert!(found["deprecationNotice"].is_string());
+    }
+
+    #[test]
+    fn without_the_hotspot_tools_nothing_is_said_about_them() {
+        let (engine, _http) = sonarqube("26.12", "issues", |_| None);
+        let init = ask(&engine, "initialize", json!({}));
+        assert!(!init["instructions"].as_str().unwrap().contains("deprecated"));
+    }
+
+    #[test]
     fn issues_tell_their_status_and_on_request_their_transitions() {
         let (engine, _http) = sonarqube("26.6", "", |target| match target {
             t if t.starts_with("/api/issues/do_transition") => {

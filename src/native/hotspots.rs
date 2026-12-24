@@ -96,8 +96,9 @@ fn are_issues(version: &str) -> bool {
     }
 }
 
-/// How long a server's version is believed: a remote can be upgraded meanwhile.
-const BELIEVED: Duration = Duration::from_secs(3600);
+/// How long a server's version is believed: SONARLESS_SONARQUBE_VERSION can change
+/// or a remote be upgraded while a gateway runs.
+const BELIEVED: Duration = Duration::from_secs(60);
 /// How long a server that did not tell is not asked again.
 const SILENT: Duration = Duration::from_secs(30);
 
@@ -155,6 +156,19 @@ mod tests {
         ] {
             assert_eq!(are_issues(version), issues, "{version}");
         }
+    }
+
+    #[test]
+    fn a_server_that_changed_its_version_is_noticed() {
+        use crate::mcp::shim::testing::{Answer, Http};
+        let http = Http::serve(|_| Answer::json("26.12.0.1"));
+        let server = Server::new(&http.url);
+        let migration = Migration::default();
+        let known = |ago: Duration| *migration.0.lock().unwrap() = Some((Instant::now() - ago, Some(false)));
+        known(Duration::ZERO);
+        assert!(!migration.is_done(&server), "just asked");
+        known(BELIEVED);
+        assert!(migration.is_done(&server), "asked again");
     }
 
     #[test]
