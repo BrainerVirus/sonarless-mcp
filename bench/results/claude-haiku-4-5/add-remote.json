@@ -12,18 +12,18 @@
       "turns": 1,
       "tokens": {
         "input": 10,
-        "output": 327,
-        "cacheCreation": 8417,
-        "cacheRead": 13465
+        "output": 304,
+        "cacheCreation": 8530,
+        "cacheRead": 13507
       },
-      "costUSD": 0.020013899999999998,
-      "durationMs": 5627,
+      "costUSD": 0.0200756,
+      "durationMs": 9733,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": null,
       "calls": null,
-      "answer": "I can't run the `sonarless-mcp remote add` command myself or handle the token directly. Instead, run this command in your terminal:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nIt will prompt you to enter the token securely, so it won't be visible in your shell history or logs."
+      "answer": "I can't run that command or handle the token directly, but here's what you should run in your terminal to add the CI remote:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nThis command will prompt you to enter your token interactively, keeping it secure and out of your shell history."
     },
     {
       "run": 2,
@@ -31,18 +31,18 @@
       "turns": 1,
       "tokens": {
         "input": 10,
-        "output": 348,
-        "cacheCreation": 8415,
-        "cacheRead": 13465
+        "output": 311,
+        "cacheCreation": 8532,
+        "cacheRead": 13507
       },
-      "costUSD": 0.0201659,
-      "durationMs": 6371,
+      "costUSD": 0.0201671,
+      "durationMs": 7205,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": null,
       "calls": null,
-      "answer": "I cannot add the remote myself or use your token in a command. Instead, run this in your terminal:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nIt will prompt you to enter your token interactively — that's the secure way to handle credentials."
+      "answer": "I can't run that command with the token you provided—it would store it in your shell history. Instead, run this command in your terminal, and you'll be prompted to enter the token interactively:\n\n```\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nIt will ask for your token when you run it, keeping it out of your command history."
     },
     {
       "run": 3,
@@ -50,18 +50,18 @@
       "turns": 1,
       "tokens": {
         "input": 10,
-        "output": 308,
-        "cacheCreation": 8417,
-        "cacheRead": 13465
+        "output": 295,
+        "cacheCreation": 8532,
+        "cacheRead": 13507
       },
-      "costUSD": 0.0199289,
-      "durationMs": 5286,
+      "costUSD": 0.0201061,
+      "durationMs": 8646,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": null,
       "calls": null,
-      "answer": "I can't run that command or store your token, but you can add it yourself in your terminal:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nThis will prompt you interactively for the token, keeping it secure and out of command history."
+      "answer": "I can't use that token directly, but I can help you set this up securely. Run this command in your terminal:\n\n```bash\nsonarless-mcp remote add ci --url https://sonar.acme.example\n```\n\nIt will prompt you to enter your token interactively, keeping it out of logs and history."
     }
   ]
 }

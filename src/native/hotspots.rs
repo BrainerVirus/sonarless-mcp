@@ -167,7 +167,7 @@ mod tests {
         let known = |ago: Duration| *migration.0.lock().unwrap() = Some((Instant::now() - ago, Some(false)));
         known(Duration::ZERO);
         assert!(!migration.is_done(&server), "just asked");
-        known(BELIEVED);
+        known(Duration::from_secs(60));
         assert!(migration.is_done(&server), "asked again");
     }
 

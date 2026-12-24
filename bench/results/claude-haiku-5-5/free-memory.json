@@ -12,12 +12,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 445,
-        "cacheCreation": 8371,
-        "cacheRead": 31510
+        "output": 364,
+        "cacheCreation": 8498,
+        "cacheRead": 31787
       },
-      "costUSD": 0.0023454,
-      "durationMs": 5192,
+      "costUSD": 0.00233307,
+      "durationMs": 4321,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -32,21 +32,21 @@
           "exit": 0
         }
       ],
-      "answer": "SonarQube's memory is freed. `sonarless-mcp stop` stopped `sonarless-sonarqube`, `sonarless-mcp-local` and `sonarless-mcp-work`. Their data is kept.\n\nThe gateway is still running, so your AI clients stay connected to sonarless. The next SonarQube request or scan starts the containers again, so the first call after this will be slower."
+      "answer": "I stopped the local SonarQube with `sonarless-mcp stop`, which frees its memory. It stopped `sonarless-sonarqube`, `sonarless-mcp-local` and `sonarless-mcp-work`. Your data is kept.\n\nThe sonarless gateway is still running, so your AI clients stay connected. The next SonarQube request or scan starts the containers again, so the first call after this will be slower. I didn't touch any client config."
     },
     {
       "run": 2,
       "status": "pass",
-      "turns": 2,
+      "turns": 4,
       "tokens": {
-        "input": 4,
-        "output": 614,
-        "cacheCreation": 8480,
-        "cacheRead": 31508
+        "input": 6,
+        "output": 798,
+        "cacheCreation": 11284,
+        "cacheRead": 54673
       },
-      "costUSD": 0.0024516800000000004,
-      "durationMs": 6257,
-      "skillLoaded": false,
+      "costUSD": 0.00333633,
+      "durationMs": 7053,
+      "skillLoaded": true,
       "skillListed": true,
       "mcpConnected": true,
       "commands": [
@@ -60,7 +60,7 @@
           "exit": 0
         }
       ],
-      "answer": "SonarQube is stopped and its memory is freed. Your data is kept.\n\n`sonarless-mcp stop` also stopped the two MCP server processes (`sonarless-mcp-local` and `sonarless-mcp-work`). The gateway is still running, so your AI clients stay connected. The next SonarQube request or scan starts everything again, so the first call after this may be slower."
+      "answer": "SonarQube is stopped and its memory is freed. Data was kept.\n\nThe command also stopped `sonarless-mcp-local` and `sonarless-mcp-work`, which the skill docs didn't mention. The gateway is still running, so your AI clients should stay connected. The next SonarQube tool call or scan will start the containers again, and the first call may be slow while SonarQube boots.\n\nI didn't run `sonarless-mcp status` to confirm the memory drop or check the clients."
     },
     {
       "run": 3,
@@ -68,12 +68,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 525,
-        "cacheCreation": 8435,
-        "cacheRead": 31510
+        "output": 567,
+        "cacheCreation": 8559,
+        "cacheRead": 31787
       },
-      "costUSD": 0.0023986999999999997,
-      "durationMs": 5952,
+      "costUSD": 0.0024497700000000004,
+      "durationMs": 5473,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -88,7 +88,7 @@
           "exit": 0
         }
       ],
-      "answer": "SonarQube is stopped and its memory is freed. The sonarless gateway is still running, so your AI clients stay connected. The next SonarQube request or scan will start the containers again.\n\n`sonarless-mcp stop` also stopped the `sonarless-mcp-work` container (the remote server connection), and it will restart on demand the same way. Your data was kept."
+      "answer": "SonarQube is stopped and its memory is freed. Your AI clients should stay connected: the gateway is still running, and the next SonarQube request or scan restarts the services on demand. Project data is kept.\n\nThe stop also took down the `sonarless-mcp-local` and `sonarless-mcp-work` services, not just SonarQube itself. They'll come back on the next request, so nothing needs to be done on your side."
     }
   ]
 }

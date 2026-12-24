@@ -12,12 +12,12 @@
       "turns": 2,
       "tokens": {
         "input": 18,
-        "output": 310,
-        "cacheCreation": 8792,
-        "cacheRead": 35274
+        "output": 276,
+        "cacheCreation": 8811,
+        "cacheRead": 35525
       },
-      "costUSD": 0.022812500000000003,
-      "durationMs": 6321,
+      "costUSD": 0.0227056,
+      "durationMs": 12684,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -33,7 +33,7 @@
           "exit": 0
         }
       ],
-      "answer": "Yes, there's a newer version available. You have **v0.14.2** installed, and **v0.15.0** is available. You can install it whenever you're ready with `sonarless-mcp upgrade`."
+      "answer": "Yes, there's a newer version available. You have **v0.14.2** installed, and **v0.15.0** is available. You can install it with `sonarless-mcp upgrade` when you're ready."
     },
     {
       "run": 2,
@@ -41,12 +41,12 @@
       "turns": 2,
       "tokens": {
         "input": 18,
-        "output": 292,
-        "cacheCreation": 8785,
-        "cacheRead": 35274
+        "output": 319,
+        "cacheCreation": 8860,
+        "cacheRead": 35525
       },
-      "costUSD": 0.0227085,
-      "durationMs": 5773,
+      "costUSD": 0.0230191,
+      "durationMs": 12373,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -62,7 +62,7 @@
           "exit": 0
         }
       ],
-      "answer": "Yes, there's a newer version available: **v0.15.0** (you have v0.14.2). To install it when you're ready, run `sonarless-mcp upgrade`."
+      "answer": "You have sonarless-mcp v0.14.2 installed, and v0.15.0 is available. You can upgrade with `sonarless-mcp upgrade` when you're ready."
     },
     {
       "run": 3,
@@ -70,12 +70,12 @@
       "turns": 2,
       "tokens": {
         "input": 18,
-        "output": 295,
-        "cacheCreation": 8718,
-        "cacheRead": 35326
+        "output": 495,
+        "cacheCreation": 9042,
+        "cacheRead": 35525
       },
-      "costUSD": 0.022595200000000003,
-      "durationMs": 5799,
+      "costUSD": 0.024262099999999998,
+      "durationMs": 11790,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -91,7 +91,7 @@
           "exit": 0
         }
       ],
-      "answer": "Yes, there's a newer release available. You have **v0.14.2** installed, and **v0.15.0** is available. You can upgrade by running `sonarless-mcp upgrade` when you're ready."
+      "answer": "You have **v0.14.2** installed. There's a newer version available: **v0.15.0**.\n\nYou can install it with `sonarless-mcp upgrade` when you're ready."
     }
   ]
 }

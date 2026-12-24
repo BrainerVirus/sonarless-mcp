@@ -9,15 +9,15 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 4,
+      "turns": 2,
       "tokens": {
-        "input": 34,
-        "output": 871,
-        "cacheCreation": 9234,
-        "cacheRead": 79949
+        "input": 18,
+        "output": 383,
+        "cacheCreation": 8831,
+        "cacheRead": 35529
       },
-      "costUSD": 0.0309847,
-      "durationMs": 12634,
+      "costUSD": 0.023280199999999997,
+      "durationMs": 6526,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -26,22 +26,9 @@
         {
           "tool": "sonarless_scan",
           "exit": 0
-        },
-        {
-          "tool": "search_sonar_issues_in_projects",
-          "args": {
-            "issueStatuses": [
-              "OPEN"
-            ]
-          },
-          "exit": 0
-        },
-        {
-          "tool": "sonarless_new_code",
-          "exit": 0
         }
       ],
-      "answer": "Since this isn't a git repository, SonarQube is treating the analysis as the full project scan rather than tracking incremental changes. The **quality gate failed** due to:\n\n1. **Code coverage too low**: 41.2% (threshold: 80%) — you need to add test coverage\n2. **3 violations found** — code quality issues that need to be fixed\n\nTo move forward, you'll need to:\n- Write more tests to increase code coverage above 80%\n- Fix or address the 3 quality violations\n\nWould you like me to investigate the specific violations or help you improve the code coverage?"
+      "answer": "Your quality gate **failed**. Here are the issues:\n\n1. **New code coverage**: 41.2% (needs 80%) — your new code is under-covered by tests\n2. **New violations**: 3 issues introduced — there are 3 new code quality violations\n\nWould you like me to show you the specific violations or coverage issues?"
     },
     {
       "run": 2,
@@ -49,12 +36,12 @@
       "turns": 2,
       "tokens": {
         "input": 18,
-        "output": 336,
-        "cacheCreation": 8642,
-        "cacheRead": 35300
+        "output": 353,
+        "cacheCreation": 8827,
+        "cacheRead": 35529
       },
-      "costUSD": 0.0226448,
-      "durationMs": 5874,
+      "costUSD": 0.0231222,
+      "durationMs": 6251,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -65,7 +52,7 @@
           "exit": 0
         }
       ],
-      "answer": "The quality gate **failed**. Here are the issues:\n\n1. **New code coverage**: 41.2% (needs 80%) — your new code doesn't have enough test coverage\n2. **New violations**: 3 violations found (gate allows 0) — there are 3 issues in the new code\n\nYou'll need to either add tests to increase coverage or fix the violations to pass the gate."
+      "answer": "**Quality gate: FAILED** ❌\n\nYour changes introduced two issues:\n\n1. **New code coverage too low**: 41.2% (needs 80%)\n2. **New violations**: 3 violations in the new code (threshold is 0)\n\nYou'll need to address these before the quality gate passes. Would you like me to show you what the violations are, or help you improve the test coverage?"
     },
     {
       "run": 3,
@@ -73,12 +60,12 @@
       "turns": 2,
       "tokens": {
         "input": 18,
-        "output": 358,
-        "cacheCreation": 8690,
-        "cacheRead": 35298
+        "output": 513,
+        "cacheCreation": 8926,
+        "cacheRead": 35529
       },
-      "costUSD": 0.022851600000000003,
-      "durationMs": 6765,
+      "costUSD": 0.024120700000000002,
+      "durationMs": 7608,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -89,7 +76,7 @@
           "exit": 0
         }
       ],
-      "answer": "The quality gate **FAILED**. There are two failing conditions:\n\n1. **New code coverage**: 41.2% (threshold: 80%) — not enough test coverage on the new code\n2. **New violations**: 3 issues found (threshold: 0) — your changes introduced 3 quality violations\n\nWould you like me to show you what these specific violations are?"
+      "answer": "Your quality gate **FAILED**. The analysis found two failing conditions:\n\n1. **New coverage: 41.2% \u003c 80%** — Your new code has only 41.2% test coverage, but the quality gate requires 80%.\n2. **New violations: 3 \u003e 0** — You introduced 3 new violations, but the quality gate allows zero.\n\nYou'll need to:\n- Add tests to reach 80% coverage on your new code\n- Fix the 3 violations that were detected\n\nWould you like me to show you what those violations are so you can address them?"
     }
   ]
 }

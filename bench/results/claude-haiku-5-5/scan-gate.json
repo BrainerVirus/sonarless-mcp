@@ -9,15 +9,15 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 3,
+      "turns": 5,
       "tokens": {
-        "input": 6,
-        "output": 519,
-        "cacheCreation": 8393,
-        "cacheRead": 51335
+        "input": 8,
+        "output": 793,
+        "cacheCreation": 9572,
+        "cacheRead": 72297
       },
-      "costUSD": 0.0025848500000000005,
-      "durationMs": 5328,
+      "costUSD": 0.0031669699999999994,
+      "durationMs": 7362,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -36,9 +36,23 @@
             "server": "local"
           },
           "exit": 0
+        },
+        {
+          "tool": "get_project_quality_gate_status",
+          "args": {
+            "server": "local"
+          },
+          "exit": 0
+        },
+        {
+          "tool": "list_branches",
+          "args": {
+            "server": "local"
+          },
+          "exit": 0
         }
       ],
-      "answer": "The quality gate **fails** on the local scan of `demo-app`. It has two failing conditions:\n\n- **New code coverage is 41.2%**, below the 80% threshold.\n- **New violations: 3**, above the allowed 0.\n\nThe issue search returned no open issues, so I couldn't identify the three new violations from it. They may be issues the search doesn't surface, such as ones tied to the new-code period, so I haven't confirmed where they are. The coverage gap is probably the bigger item: the scan ran without tests, and the coverage figure depends on them. To get real coverage numbers, I can rerun the scan with tests enabled."
+      "answer": "**The quality gate failed.** The scan finished in 52s on project `demo-app` with two failing conditions:\n\n- **New code coverage is 41.2%**, below the 80% required.\n- **New violations: 3**, above the allowed 0.\n\nI tried to get more detail, but the follow-up queries don't agree with the scan. The issue search returned no open issues, and the gate-status query returned OK with no conditions. The only analyzed branch is `main`, so the gate result may be cached or from a different analysis. I didn't dig further into why they disagree. The scan result is the one I'd trust, since it reported both failing conditions directly. To see the three violations and the uncovered lines, the next step is to re-run the scan, or check the project dashboard on the local SonarQube."
     },
     {
       "run": 2,
@@ -46,12 +60,12 @@
       "turns": 3,
       "tokens": {
         "input": 6,
-        "output": 568,
-        "cacheCreation": 8449,
-        "cacheRead": 51335
+        "output": 525,
+        "cacheCreation": 8630,
+        "cacheRead": 51901
       },
-      "costUSD": 0.00262005,
-      "durationMs": 6359,
+      "costUSD": 0.00264091,
+      "durationMs": 5640,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -72,7 +86,7 @@
           "exit": 0
         }
       ],
-      "answer": "The quality gate **fails**. The local scan of `demo-app` finished in 52s with two failing conditions:\n\n1. **New code coverage is 41.2%**, below the required 80%.\n2. **New violations: 3**, where the gate allows 0.\n\nI tried to list the open issues behind the 3 new violations, but the issue query returned none. That doesn't match the gate result, so I can't tell you which issues they are from here. The likely cause is that the issue query isn't scoped to the new-code period the gate uses, but I haven't confirmed that.\n\nThe coverage shortfall probably needs tests for the changed lines. I can look at the coverage measures for the new code, or try the issue query with a different scope, if you want to narrow down the three violations."
+      "answer": "The quality gate **fails** on the local scan of `demo-app`. It has two failing conditions:\n\n- **New code coverage: 41.2%**, below the 80% threshold.\n- **New violations: 3**, above the allowed 0.\n\nThe issue search returned no open issues, which doesn't match the 3 new violations. The scan may not have indexed them yet, or they may sit in a state the search isn't returning. I didn't dig further. The coverage gap is the clearer problem: new code has about 41% test coverage, so the new code needs more tests."
     },
     {
       "run": 3,
@@ -80,12 +94,12 @@
       "turns": 3,
       "tokens": {
         "input": 6,
-        "output": 462,
-        "cacheCreation": 8375,
-        "cacheRead": 51335
+        "output": 495,
+        "cacheCreation": 8575,
+        "cacheRead": 51905
       },
-      "costUSD": 0.00255275,
-      "durationMs": 6692,
+      "costUSD": 0.00261495,
+      "durationMs": 5582,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -106,7 +120,7 @@
           "exit": 0
         }
       ],
-      "answer": "The quality gate **fails** on the local scan of `demo-app`.\n\nFailing conditions:\n- **New coverage: 41.2%**, below the 80% threshold.\n- **New violations: 3**, above the allowed 0.\n\nThe issue search returned no open issues, which doesn't match the 3 new violations. I haven't resolved that mismatch. The scan may have been recorded against a different branch view than the search uses, so the 3 violations may not be visible through the issue tools yet. I can check the quality gate status or the new-code measures next if you want the specific violations."
+      "answer": "The quality gate **fails**. The local scan of `demo-app` finished in 52 seconds with two failing conditions:\n\n- **New code coverage is 41.2%**, below the 80% required.\n- **New violations: 3**, above the allowed 0.\n\nI tried to list the individual issues behind the 3 new violations, but the open-issues search returned none. So I can't tell you which lines or rules they are from here. The gate result and the issue search disagree, and I haven't worked out why.\n\nNext steps I can take:\n- Re-query the issues with the `new_violations` filter, or check the issue list on the local SonarQube web UI.\n- Pull the coverage measures per file to see which changed files lack tests."
     }
   ]
 }

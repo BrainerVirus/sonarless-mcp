@@ -12,12 +12,12 @@
       "turns": 3,
       "tokens": {
         "input": 4,
-        "output": 658,
-        "cacheCreation": 8745,
-        "cacheRead": 31457
+        "output": 802,
+        "cacheCreation": 8851,
+        "cacheRead": 31770
       },
-      "costUSD": 0.0025274700000000004,
-      "durationMs": 7353,
+      "costUSD": 0.0026238,
+      "durationMs": 5507,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -29,9 +29,6 @@
             "issueStatuses": [
               "OPEN"
             ],
-            "projectKeys": [
-              "demo-app"
-            ],
             "server": "work"
           },
           "exit": 0
@@ -42,15 +39,12 @@
             "issueStatuses": [
               "OPEN"
             ],
-            "projectKeys": [
-              "demo-app"
-            ],
             "server": "local"
           },
           "exit": 0
         }
       ],
-      "answer": "CI and your local SonarQube both report one issue on `src/payment.ts` that matches, plus one local-only finding.\n\n**Shared (in both):**\n- `typescript:S1854` (MAJOR), `src/payment.ts:2`: \"Remove this useless assignment to variable \"fee\".\"\n\n**Local only:**\n- `typescript:S1481` (MINOR), `src/payment.ts:4`: \"Remove the declaration of the unused 'unused' variable.\"\n\n**CI only:** none.\n\nThe local-only issue is likely the reason for the gap. CI's default branch is `develop`, and I didn't check whether the local scan covers the same code, so if `unused` is on a line CI doesn't analyze, the difference may come from the branch rather than the rules. Let me know if you want me to check the branch or run a fresh local scan."
+      "answer": "Local SonarQube reports two open issues and CI reports one. The difference is one rule.\n\n| | Rule | Severity | Location | CI | Local |\n|---|---|---|---|---|---|\n| Shared | `typescript:S1854` (useless assignment to `fee`) | MAJOR | `src/payment.ts:2` | Yes | Yes |\n| Local only | `typescript:S1481` (unused `unused` variable) | MINOR | `src/payment.ts:4` | No | Yes |\n\nThe S1481 issue is the only difference. CI doesn't report it, so either CI's rule set doesn't enable S1481 or CI analyzed a different version of `payment.ts`. I haven't checked which. The remote's default branch is `develop`, and I didn't confirm that CI's last analysis covers your current working copy.\n\nTo find out which, I can run `sonarless_remote_sync` (copies CI's quality profile and new-code settings to local) and then `sonarless_scan`. If S1481 disappears after that, the gap is a rule-set difference. If it stays, check whether the file differs on the CI branch."
     },
     {
       "run": 2,
@@ -58,12 +52,12 @@
       "turns": 3,
       "tokens": {
         "input": 4,
-        "output": 896,
-        "cacheCreation": 8661,
-        "cacheRead": 31457
+        "output": 787,
+        "cacheCreation": 8891,
+        "cacheRead": 31770
       },
-      "costUSD": 0.00263067,
-      "durationMs": 10412,
+      "costUSD": 0.0026248,
+      "durationMs": 5916,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -90,7 +84,7 @@
           "exit": 0
         }
       ],
-      "answer": "**CI and local agree on one issue and differ on another.**\n\n| Issue | Rule | Location | CI (`work`) | Local |\n|---|---|---|---|---|\n| Useless assignment to `fee` | typescript:S1854 (MAJOR) | src/payment.ts:2 | Yes | Yes |\n| Unused variable `unused` | typescript:S1481 (MINOR) | src/payment.ts:4 | No | Yes |\n\nCI reports 1 open issue and local reports 2. The local-only one is the unused `unused` variable on line 4.\n\nThe likely causes are:\n- **Different code.** The remote analyzed a different branch (`develop` by default) or an older commit than your working copy. If line 4 was added or changed after CI's last scan, that explains it.\n- **Different rules.** CI may run a rule set that doesn't include S1481, or the local server may have a different profile.\n\nTo check the rules, I can run `sonarless_remote_sync` to copy CI's quality gate and rule sets to the local server, then `sonarless_scan` to rescan. That takes a few minutes. I can also check whether `src/payment.ts` on the remote differs from your working copy if you tell me which branch CI scanned."
+      "answer": "CI and your local SonarQube agree on one of the two issues. Local has one extra.\n\n| Rule | Location | Severity | Message | CI (remote `work`) | Local |\n|---|---|---|---|---|---|\n| `typescript:S1854` | `src/payment.ts:2` | MAJOR | Remove this useless assignment to variable \"fee\" | Yes | Yes |\n| `typescript:S1481` | `src/payment.ts:4` | MINOR | Remove the declaration of the unused 'unused' variable | No | Yes |\n\nThe local-only issue is the unused `unused` variable on line 4. I didn't check why CI doesn't report it. The likely reasons are that CI analyzed a different revision or branch (the remote default is `develop`), or that the local scan is newer than the last CI run. I can check the branch CI analyzed with `list_branches` if you want to confirm."
     },
     {
       "run": 3,
@@ -98,12 +92,12 @@
       "turns": 3,
       "tokens": {
         "input": 4,
-        "output": 780,
-        "cacheCreation": 8660,
-        "cacheRead": 31457
+        "output": 834,
+        "cacheCreation": 8856,
+        "cacheRead": 31770
       },
-      "costUSD": 0.00257147,
-      "durationMs": 10145,
+      "costUSD": 0.0026413,
+      "durationMs": 5716,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -130,7 +124,7 @@
           "exit": 0
         }
       ],
-      "answer": "Local has one more issue than CI. Both report the same `fee` issue, but local also flags an unused variable that CI doesn't.\n\n| | Rule | Severity | Location | Message |\n|---|---|---|---|---|\n| **Both** | `typescript:S1854` | MAJOR | `src/payment.ts:2` | Remove this useless assignment to variable \"fee\". |\n| **Local only** | `typescript:S1481` | MINOR | `src/payment.ts:4` | Remove the declaration of the unused 'unused' variable. |\n\nThe likely reason is that the two servers analyzed different code. CI's `work` server defaults to the `develop` branch, while local reflects your working copy as last scanned. If the `unused` variable is in your working copy but not in `develop`, that explains the gap. It could also be a rule-set difference, since CI may not run S1481 on this project.\n\nTo check, I can run `sonarless_remote_sync` and then `sonarless_scan` so local uses CI's rules and quality gate, or query the remote with a specific branch if you tell me which one CI built."
+      "answer": "CI and your local SonarQube disagree on one issue. Both are open on `demo-app`, and both flag the same `src/payment.ts:2` problem.\n\n| Source | Rule | Severity | Location | Message |\n|---|---|---|---|---|\n| CI (remote, `work`) | `typescript:S1854` | MAJOR | `src/payment.ts:2` | Remove this useless assignment to variable \"fee\". |\n| Local | `typescript:S1854` | MAJOR | `src/payment.ts:2` | Remove this useless assignment to variable \"fee\". |\n| Local only | `typescript:S1481` | MINOR | `src/payment.ts:4` | Remove the declaration of the unused 'unused' variable. |\n\nThe shared issue matches exactly. The difference is the S1481 unused-variable issue, which only your local server reports. CI doesn't have it, so CI's analysis is missing it, or the local scan is using different rules or a different new-code scope than CI. I haven't checked which.\n\nTo see whether local will match CI's gate and rules, I can run `sonarless_remote_sync` from `work` and then `sonarless_scan`. That copies CI's quality gate, rule sets and new-code definition over your local server, replacing its current settings. Tell me if you want that."
     }
   ]
 }

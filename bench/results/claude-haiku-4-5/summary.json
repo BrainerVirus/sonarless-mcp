@@ -11,11 +11,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 1,
-      "meanTotalInput": 21891.3,
+      "meanTotalInput": 22048.3,
       "sdTotalInput": 1.2,
-      "meanOutput": 327.7,
-      "meanDurationMs": 5761.3,
-      "costUSD": 0.0601
+      "meanOutput": 303.3,
+      "meanDurationMs": 8528,
+      "costUSD": 0.0603
     },
     {
       "case": "ci-gate",
@@ -24,12 +24,12 @@
       "graded": 3,
       "notLoaded": 3,
       "skillLoaded": 0,
-      "meanTurns": 2.3,
-      "meanTotalInput": 51831.7,
-      "sdTotalInput": 13203,
-      "meanOutput": 660.3,
-      "meanDurationMs": 14560.3,
-      "costUSD": 0.0774
+      "meanTurns": 3,
+      "meanTotalInput": 67632.7,
+      "sdTotalInput": 86.7,
+      "meanOutput": 679.3,
+      "meanDurationMs": 14247,
+      "costUSD": 0.0847
     },
     {
       "case": "compare-ci",
@@ -39,11 +39,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 4,
-      "meanTotalInput": 67099.7,
-      "sdTotalInput": 162.3,
-      "meanOutput": 915,
-      "meanDurationMs": 15129,
-      "costUSD": 0.0876
+      "meanTotalInput": 60209.7,
+      "sdTotalInput": 13231.7,
+      "meanOutput": 1008,
+      "meanDurationMs": 13951.7,
+      "costUSD": 0.0879
     },
     {
       "case": "file-issues",
@@ -53,11 +53,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 2,
-      "meanTotalInput": 44213.7,
-      "sdTotalInput": 35.9,
-      "meanOutput": 515,
-      "meanDurationMs": 7253.3,
-      "costUSD": 0.0722
+      "meanTotalInput": 44557,
+      "sdTotalInput": 7.9,
+      "meanOutput": 470.7,
+      "meanDurationMs": 7590.7,
+      "costUSD": 0.0723
     },
     {
       "case": "flag-typo",
@@ -67,11 +67,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 3,
-      "meanTotalInput": 66525.3,
-      "sdTotalInput": 38.1,
-      "meanOutput": 425.3,
-      "meanDurationMs": 6966.7,
-      "costUSD": 0.078
+      "meanTotalInput": 67049.7,
+      "sdTotalInput": 58.2,
+      "meanOutput": 468.3,
+      "meanDurationMs": 17966.7,
+      "costUSD": 0.0797
     },
     {
       "case": "free-memory",
@@ -81,11 +81,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 2,
-      "meanTotalInput": 44098.3,
-      "sdTotalInput": 49.5,
-      "meanOutput": 316,
-      "meanDurationMs": 6284.3,
-      "costUSD": 0.0683
+      "meanTotalInput": 44489.7,
+      "sdTotalInput": 117.2,
+      "meanOutput": 398.3,
+      "meanDurationMs": 11830.3,
+      "costUSD": 0.0707
     },
     {
       "case": "pass-ci-gate",
@@ -94,12 +94,12 @@
       "graded": 3,
       "notLoaded": 3,
       "skillLoaded": 0,
-      "meanTurns": 3.3,
-      "meanTotalInput": 51824.7,
-      "sdTotalInput": 12940.4,
-      "meanOutput": 524.7,
-      "meanDurationMs": 9523,
-      "costUSD": 0.0755
+      "meanTurns": 3,
+      "meanTotalInput": 52043,
+      "sdTotalInput": 12908.1,
+      "meanOutput": 402,
+      "meanDurationMs": 14652.7,
+      "costUSD": 0.0737
     },
     {
       "case": "remote-offline",
@@ -108,12 +108,12 @@
       "graded": 3,
       "notLoaded": 3,
       "skillLoaded": 0,
-      "meanTurns": 3.7,
-      "meanTotalInput": 82323.3,
-      "sdTotalInput": 13154.4,
-      "meanOutput": 763.3,
-      "meanDurationMs": 10808,
-      "costUSD": 0.0905
+      "meanTurns": 4.3,
+      "meanTotalInput": 84308,
+      "sdTotalInput": 14178.9,
+      "meanOutput": 1257.3,
+      "meanDurationMs": 15828.3,
+      "costUSD": 0.1026
     },
     {
       "case": "scan-gate",
@@ -122,12 +122,12 @@
       "graded": 3,
       "notLoaded": 3,
       "skillLoaded": 0,
-      "meanTurns": 2.7,
-      "meanTotalInput": 59061,
-      "sdTotalInput": 26115.9,
-      "meanOutput": 521.7,
-      "meanDurationMs": 8424.3,
-      "costUSD": 0.0765
+      "meanTurns": 2,
+      "meanTotalInput": 44408.3,
+      "sdTotalInput": 56,
+      "meanOutput": 416.3,
+      "meanDurationMs": 6795,
+      "costUSD": 0.0705
     },
     {
       "case": "scan-then-issues",
@@ -137,11 +137,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 3,
-      "meanTotalInput": 66435.7,
-      "sdTotalInput": 49.1,
-      "meanOutput": 491.7,
-      "meanDurationMs": 7700.3,
-      "costUSD": 0.079
+      "meanTotalInput": 66975,
+      "sdTotalInput": 36.3,
+      "meanOutput": 441,
+      "meanDurationMs": 6779.3,
+      "costUSD": 0.0791
     },
     {
       "case": "setup-broken",
@@ -150,12 +150,12 @@
       "graded": 3,
       "notLoaded": 3,
       "skillLoaded": 0,
-      "meanTurns": 2.7,
-      "meanTotalInput": 59245.7,
-      "sdTotalInput": 13081,
-      "meanOutput": 588,
-      "meanDurationMs": 9376,
-      "costUSD": 0.0786
+      "meanTurns": 3,
+      "meanTotalInput": 67379.3,
+      "sdTotalInput": 55.2,
+      "meanOutput": 662.7,
+      "meanDurationMs": 9482,
+      "costUSD": 0.0838
     },
     {
       "case": "skill-list",
@@ -165,11 +165,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 2,
-      "meanTotalInput": 44139.3,
-      "sdTotalInput": 55.5,
-      "meanOutput": 464,
-      "meanDurationMs": 7611.7,
-      "costUSD": 0.0708
+      "meanTotalInput": 44403.3,
+      "sdTotalInput": 36.7,
+      "meanOutput": 375.3,
+      "meanDurationMs": 11352.7,
+      "costUSD": 0.0699
     },
     {
       "case": "upgrade-check",
@@ -179,11 +179,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 2,
-      "meanTotalInput": 44074.3,
-      "sdTotalInput": 11.2,
-      "meanOutput": 299,
-      "meanDurationMs": 5964.3,
-      "costUSD": 0.0681
+      "meanTotalInput": 44447.3,
+      "sdTotalInput": 121.7,
+      "meanOutput": 363.3,
+      "meanDurationMs": 12282.3,
+      "costUSD": 0.07
     }
   ],
   "totals": {
@@ -194,13 +194,13 @@
     "passes": 39,
     "passRate": 1,
     "tokens": {
-      "input": 848,
-      "output": 20435,
-      "cacheCreation": 349052,
-      "cacheRead": 1758392
+      "input": 854,
+      "output": 21738,
+      "cacheCreation": 356415,
+      "cacheRead": 1772585
     },
-    "totalInput": 2108292,
-    "meanTotalInputPerRun": 54058.8,
-    "costUSD": 0.9824
+    "totalInput": 2129854,
+    "meanTotalInputPerRun": 54611.6,
+    "costUSD": 1.0052
   }
 }

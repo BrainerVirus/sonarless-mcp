@@ -57,8 +57,8 @@ bytes):
 
 | Model | Runs passed | Cases passed | Skill loaded | Mean input tokens/run | Cost |
 | --- | --- | --- | --- | --- | --- |
-| claude-haiku-5-5 | 39/39 | 13/13 | 0/39 | 53,676 | $0.10 |
-| claude-haiku-4-5 | 39/39 | 13/13 | 0/39 | 54,059 | $0.98 |
+| claude-haiku-5-5 | 39/39 | 13/13 | 0/39 | 55,038 | $0.11 |
+| claude-haiku-4-5 | 39/39 | 13/13 | 0/39 | 54,612 | $1.01 |
 
 ### How it got there (claude-haiku-4-5)
 
@@ -78,7 +78,8 @@ bytes):
 | the row above with the workspace line, on Claude Code 2.1.357 (6342 bytes) | 1 per case | 7/13 | 7/13 | 0/13 | 110,845 | $0.51 |
 | the essentials in the server instructions, errors that name the tool (6687 bytes) | 3 per case | 35/39 | 12/13 | 0/39 | 85,464 | $1.22 |
 | + tool texts that do not read like shell commands | 3 per case | 33/39 | 12/13 | 0/39 | 83,036 | $1.21 |
-| **shipped**: + three tools loaded upfront (6723 bytes) | 3 per case | 39/39 | 13/13 | 0/39 | 54,059 | $0.98 |
+| + three tools loaded upfront (6723 bytes) | 3 per case | 39/39 | 13/13 | 0/39 | 54,059 | $0.98 |
+| **shipped**: + the tool texts of sonarqube-mcp 1.35 (6723 bytes) | 3 per case | 39/39 | 13/13 | 0/39 | 54,612 | $1.01 |
 
 `bench/results/claude-haiku-4-5/` holds the current runs (the last row),
 `bench/results/variants/skill-retro-before/` the skill before the stop and
@@ -107,6 +108,12 @@ the same tool on server local": 3/3, both in its own run and in the full one.
 In that full run `compare-ci` failed 0/3 (Haiku scripted made-up CLI
 commands for issues instead of the MCP tools); a re-run of the case alone
 passed 3/3, which the stored results hold, so it was variance.
+
+With the tool texts of sonarqube-mcp 1.35, which send agents from hotspots to
+issues, `remote-offline` first failed 2 of 3 on Haiku 4.5: it searched the issues
+of the unreachable server, and the fake answered "none" instead of failing. Now
+the fake fails every call to that server, and the case takes hotspots or issues
+from the local one: 3/3 on both models.
 
 At the time, `compare` against the baseline exited 0 with no case marked: every case passes
 in the stored results (the baseline was a single run per case).

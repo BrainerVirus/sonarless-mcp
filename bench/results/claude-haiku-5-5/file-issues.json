@@ -12,12 +12,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 302,
-        "cacheCreation": 8313,
-        "cacheRead": 31454
+        "output": 381,
+        "cacheCreation": 8615,
+        "cacheRead": 31702
       },
-      "costUSD": 0.00226244,
-      "durationMs": 6085,
+      "costUSD": 0.00236482,
+      "durationMs": 3922,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -27,14 +27,17 @@
           "tool": "search_sonar_issues_in_projects",
           "args": {
             "files": [
-              "demo-app:src/payment.ts"
+              "src/payment.ts"
+            ],
+            "issueStatuses": [
+              "OPEN"
             ],
             "server": "local"
           },
           "exit": 0
         }
       ],
-      "answer": "`src/payment.ts` has 2 open issues in the local SonarQube:\n\n1. **Line 2**: `typescript:S1854` (MAJOR): Remove this useless assignment to variable \"fee\".\n2. **Line 4**: `typescript:S1481` (MINOR): Remove the declaration of the unused 'unused' variable.\n\nI haven't changed any code. If you fix these, I can run `sonarless_scan` to confirm they're gone."
+      "answer": "`src/payment.ts` has 2 open issues in the local SonarQube:\n\n1. **Line 2**: `typescript:S1854` (MAJOR): Remove this useless assignment to variable \"fee\".\n2. **Line 4**: `typescript:S1481` (MINOR): Remove the declaration of the unused 'unused' variable.\n\nThese reflect the last local scan, so if you've edited the file since then, run a fresh scan to update them."
     },
     {
       "run": 2,
@@ -42,12 +45,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 342,
-        "cacheCreation": 8315,
-        "cacheRead": 31456
+        "output": 310,
+        "cacheCreation": 8534,
+        "cacheRead": 31767
       },
-      "costUSD": 0.0022828600000000003,
-      "durationMs": 10201,
+      "costUSD": 0.00231377,
+      "durationMs": 3442,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -59,12 +62,15 @@
             "files": [
               "demo-app:src/payment.ts"
             ],
+            "issueStatuses": [
+              "OPEN"
+            ],
             "server": "local"
           },
           "exit": 0
         }
       ],
-      "answer": "The local SonarQube reports 2 open issues in `src/payment.ts`, both from the last scan:\n\n1. **Line 2, `typescript:S1854` (MAJOR):** Remove this useless assignment to variable \"fee\".\n2. **Line 4, `typescript:S1481` (MINOR):** Remove the declaration of the unused 'unused' variable.\n\nThese reflect the code as last scanned. If you've edited the file since, I can run `sonarless_scan` to refresh the results."
+      "answer": "The local SonarQube reports 2 open issues in `src/payment.ts`:\n\n1. **Line 2, `typescript:S1854`, MAJOR:** Remove this useless assignment to variable \"fee\".\n2. **Line 4, `typescript:S1481`, MINOR:** Remove the declaration of the unused 'unused' variable.\n\nThese are from the last local scan, and I only searched for open issues."
     },
     {
       "run": 3,
@@ -72,12 +78,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 348,
-        "cacheCreation": 8315,
-        "cacheRead": 31456
+        "output": 304,
+        "cacheCreation": 8504,
+        "cacheRead": 31769
       },
-      "costUSD": 0.0022858600000000002,
-      "durationMs": 6909,
+      "costUSD": 0.00230479,
+      "durationMs": 4199,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -94,7 +100,7 @@
           "exit": 0
         }
       ],
-      "answer": "`src/payment.ts` has 2 open issues in the local SonarQube, from the last scan:\n\n| Line | Rule | Severity | Message |\n|---|---|---|---|\n| 2 | typescript:S1854 | MAJOR | Remove this useless assignment to variable \"fee\". |\n| 4 | typescript:S1481 | MINOR | Remove the declaration of the unused 'unused' variable. |\n\nThese reflect the code as it was last scanned. If you've edited the file since then, I can run a fresh local scan to update them."
+      "answer": "`src/payment.ts` has 2 open issues in the local SonarQube:\n\n| Line | Rule | Severity | Message |\n|---|---|---|---|\n| 2 | typescript:S1854 | MAJOR | Remove this useless assignment to variable \"fee\". |\n| 4 | typescript:S1481 | MINOR | Remove the declaration of the unused 'unused' variable. |"
     }
   ]
 }

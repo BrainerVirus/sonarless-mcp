@@ -12,13 +12,17 @@
   "fixtures": {
     "rules": [
       {
-        "match": "^mcp search_security_hotspots .*\"server\":\"work\"",
+        "match": "^mcp [a-z_]+ .*\"server\":\"work\"",
         "stdout": "remote \"work\" (http://sonar.example.com) is unreachable: dial tcp 10.0.0.5:9000: i/o timeout",
         "exit": 1
       },
       {
         "match": "^mcp search_security_hotspots",
         "stdout": "{\"hotspots\":[{\"key\":\"H1\",\"component\":\"demo-app:src/payment.ts\",\"securityCategory\":\"weak-cryptography\",\"vulnerabilityProbability\":\"MEDIUM\",\"line\":3}],\"paging\":{\"total\":1}}"
+      },
+      {
+        "match": "^mcp search_sonar_issues_in_projects",
+        "stdout": "{\"issues\":[{\"key\":\"I1\",\"component\":\"demo-app:src/payment.ts\",\"message\":\"Make sure this weak cryptography is safe here.\",\"tags\":[\"former-hotspot\"],\"impacts\":[{\"softwareQuality\":\"SECURITY\",\"severity\":\"MEDIUM\"}],\"line\":3}],\"paging\":{\"total\":1}}"
       }
     ]
   },
@@ -26,7 +30,7 @@
     {
       "name": "falls back to local",
       "match": [
-        "^mcp search_security_hotspots "
+        "^mcp (search_security_hotspots|search_sonar_issues_in_projects) "
       ],
       "not": [
         "\"server\":\"work\""
