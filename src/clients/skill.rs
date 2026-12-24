@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use std::{fs, io, thread};
 
-const SKILL_MD: &str = include_str!("../../internal/clients/skill/SKILL.md");
+const SKILL_MD: &str = include_str!("skill/SKILL.md");
 const SKILL_NAME: &str = "sonarless-mcp";
 const SKILL_MARKER: &str = "managed by sonarless-mcp setup";
 
