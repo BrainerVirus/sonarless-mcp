@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.26.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.25.1...v0.26.0) (2026-12-24)
+
+### Features
+
+* the tools of sonarqube-mcp 1.35, following each server's version ([#83](https://github.com/BrainerVirus/sonarless-mcp/issues/83)) ([c0ad8f5](https://github.com/BrainerVirus/sonarless-mcp/commit/c0ad8f58d0e8c8bee780fa1717ad232ef0bf7170))
+
 ## [0.25.1](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.25.0...v0.25.1) (2026-12-24)
 
 ### Bug Fixes
