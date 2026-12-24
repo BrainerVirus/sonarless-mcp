@@ -64,20 +64,21 @@ command yet: in zsh run `rehash`, in bash `hash -r`; fish notices on its own;
 Warp reads PATH only when a tab starts, so open a new tab. The installer
 detects your shell and terminal and prints the one that applies.
 
-## With Go
+## With Cargo
 
 ```sh
-go install github.com/BrainerVirus/sonarless-mcp/cmd/sonarless-mcp@latest
+cargo install --locked --git https://github.com/BrainerVirus/sonarless-mcp
 sonarless-mcp setup
 ```
 
-This is a development build: it carries no
-[release signature verifier](upgrading.md#the-verifier-helper), so it never
-upgrades itself. `sonarless-mcp upgrade` prints the `go install` command for
-the latest release (or the one named by `--version`), changes nothing and
-exits 1; the
-Go module proxy and checksum database vouch for the source instead. To switch
-to a self-upgrading release binary, run the installer above.
+This is a development build: it never upgrades itself. `sonarless-mcp upgrade`
+prints the `cargo install` command for the latest release (or the one named by
+`--version`), changes nothing and exits 1. To switch to a self-upgrading
+release binary, run the installer above.
+
+Up to v0.24 sonarless-mcp was a Go program and `go install` built it; that no
+longer works for newer releases. A copy installed that way does not upgrade
+itself: run the installer above, and delete the old one from `$(go env GOPATH)/bin`.
 
 ## Uninstall
 

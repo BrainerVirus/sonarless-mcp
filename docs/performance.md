@@ -439,7 +439,7 @@ before any docker call if not.
 
 ```sh
 export PERF_DIR=$(mktemp -d)
-go build -buildvcs=false -o "$PERF_DIR/sonarless-mcp" ./cmd/sonarless-mcp
+cargo build --release --locked && cp target/release/sonarless-mcp "$PERF_DIR/"
 mkdir "$PERF_DIR/repo"           # scans write .scannerwork: scan a copy
 git -C <repo> archive HEAD | tar -x -C "$PERF_DIR/repo"
 (
