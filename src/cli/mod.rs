@@ -29,8 +29,9 @@ use crate::mcp::Container;
 use crate::project::{self, Project};
 use crate::sonar::{Log, Server};
 use anyhow::{Result, anyhow};
-use clap::{Arg, ArgMatches, Command};
+use clap::{Arg, ArgAction, ArgMatches, Command};
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -97,13 +98,16 @@ pub fn root() -> Command {
         .long_about(long)
         .version(crate::version())
         .arg_required_else_help(true)
+        .args_override_self(true) // the last one wins, as in the Go CLI
         .subcommand_required(true)
         .max_term_width(100)
         .subcommands(VERBS.iter().map(|v| (v.command)()))
 }
 
 pub fn main() {
-    let matches = match root().try_get_matches() {
+    let root = root();
+    let args = go_switches(&root, std::env::args_os().collect());
+    let matches = match root.try_get_matches_from(args) {
         Ok(m) => m,
         Err(e) => std::process::exit(hints::usage_error(e)),
     };
@@ -120,6 +124,39 @@ pub fn main() {
         eprintln!("error: {e:#}");
         std::process::exit(e.downcast_ref::<Exit>().map_or(1, |e| e.status));
     }
+}
+
+/// Rewrites `--switch=true` and `--switch=false`, which the Go CLI took and
+/// scripts may use, to the switch or nothing: clap's switches take no value.
+fn go_switches(root: &Command, args: Vec<OsString>) -> Vec<OsString> {
+    let mut command = root;
+    let mut out: Vec<OsString> = Vec::with_capacity(args.len());
+    let mut args = args.into_iter();
+    out.extend(args.next());
+    while let Some(arg) = args.next() {
+        if arg == "--" {
+            out.push(arg);
+            break;
+        }
+        let word = arg.to_str().unwrap_or_default();
+        if let Some(sub) = command.find_subcommand(word) {
+            command = sub;
+        }
+        let switch = word.split_once('=').filter(|(flag, _)| {
+            let is_switch = |a: &Arg| {
+                a.get_long().is_some_and(|long| flag.strip_prefix("--") == Some(long))
+                    && matches!(a.get_action(), ArgAction::SetTrue)
+            };
+            command.get_arguments().any(is_switch)
+        });
+        match switch {
+            Some((flag, "1" | "t" | "T" | "true" | "TRUE" | "True")) => out.push(flag.into()),
+            Some((flag, "0" | "f" | "F" | "false" | "FALSE" | "False")) => out.retain(|a| a != flag),
+            _ => out.push(arg),
+        }
+    }
+    out.extend(args);
+    out
 }
 
 /// What most commands need.
@@ -232,4 +269,25 @@ pub fn installed_exe() -> Result<PathBuf> {
 /// The parsed value of an optional string argument.
 pub fn text<'a>(args: &'a ArgMatches, name: &str) -> Option<&'a str> {
     args.get_one::<String>(name).map(String::as_str)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn switches_take_gos_values() {
+        let root = super::root();
+        for (given, want) in [
+            ("setup --yes=true", "setup --yes"),
+            ("setup --yes=false", "setup"),
+            ("setup --yes --yes=0", "setup"),
+            ("setup --yes=maybe", "setup --yes=maybe"),
+            ("setup --clients=true", "setup --clients=true"),
+            ("scan -- --yes=false", "scan -- --yes=false"),
+        ] {
+            let args = |line: &str| line.split(' ').map(Into::into).collect::<Vec<std::ffi::OsString>>();
+            let line = |l: &str| args(&format!("sonarless-mcp {l}"));
+            assert_eq!(super::go_switches(&root, line(given)), line(want));
+        }
+        root.debug_assert();
+    }
 }
