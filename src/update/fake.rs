@@ -251,6 +251,8 @@ fn run_marker(exe: &Path, args: &[&str]) -> Ran {
 
 /// An installed binary, a GitHub with releases, and an upgrader wired to both.
 pub struct Fixture {
+    /// Deleted when dropped.
+    #[cfg_attr(windows, allow(dead_code))]
     pub dir: tempfile::TempDir,
     pub up: Upgrader,
     pub logged: Arc<Mutex<String>>,

@@ -3,6 +3,7 @@ use super::testing::{Answer, Http, Request};
 use super::*;
 use crate::config;
 use crate::files::replace;
+#[cfg(unix)]
 use crate::idle::procs::{KIND_SCAN, Proc};
 use crate::native::{self, Engine};
 use serde_json::Map;

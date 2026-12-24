@@ -71,6 +71,7 @@ jobs:
         if: runner.os == 'Linux'
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+        if: ${{ !cancelled() }} # a lint failure must not hide what a platform breaks
       # The maintainer tools (scripts/, bench/) are Go.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

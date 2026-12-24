@@ -43,6 +43,7 @@ fn gh_token(mut gh: Command) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::time::Instant;
 
     #[test]

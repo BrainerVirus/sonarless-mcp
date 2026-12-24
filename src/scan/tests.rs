@@ -4,7 +4,9 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(unix)]
+use std::sync::Mutex;
 use tempfile::TempDir;
 
 /// Answers one request path (with its query) with a status and a body.
@@ -52,6 +54,7 @@ fn sonar(gate: Option<&'static str>) -> u16 {
     }))
 }
 
+#[cfg_attr(windows, allow(dead_code))] // the Unix tests read all of it
 struct Bench {
     dir: TempDir,
     cfg: Arc<Config>,
@@ -130,10 +133,12 @@ impl Bench {
         (args.into_inner().join("\n"), result)
     }
 
+    #[cfg(unix)]
     fn output(&self) -> String {
         String::from_utf8(self.out.clone()).unwrap()
     }
 
+    #[cfg(unix)]
     fn log(&self) -> PathBuf {
         output::log_path(&self.cfg, "app")
     }

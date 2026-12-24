@@ -3,6 +3,7 @@
 use crate::config::Config;
 use crate::files;
 use anyhow::Result;
+#[cfg(unix)]
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
