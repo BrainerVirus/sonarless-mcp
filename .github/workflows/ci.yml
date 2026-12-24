@@ -76,9 +76,7 @@ jobs:
         if: runner.os == 'Linux'
       - run: cargo clippy --locked --all-targets -- -D warnings
         if: runner.os != 'Windows' # the lint-windows job
-      - run: cargo test --locked
-        env:
-          CARGO_LOG: cargo::core::compiler::fingerprint=info # TEMPORARY
+      - run: cargo test --locked -v
         if: ${{ !cancelled() }} # a lint failure must not hide what a platform breaks
 
   # Lints the Windows code on Linux, in a third of the time.
