@@ -12,12 +12,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 348,
-        "cacheCreation": 8291,
-        "cacheRead": 31464
+        "output": 319,
+        "cacheCreation": 8326,
+        "cacheRead": 31502
       },
-      "costUSD": 0.00228264,
-      "durationMs": 15217,
+      "costUSD": 0.00227552,
+      "durationMs": 4513,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -33,7 +33,7 @@
           "exit": 0
         }
       ],
-      "answer": "No, not all of them. I ran `sonarless-mcp skill list`, which is read-only, and changed nothing.\n\n- **`~/.claude/skills`**: version 0.14.2, current. Auto-updates are on.\n- **`~/.config/opencode/skills`**: version 0.12.0, **stale**. Auto-updates are on.\n\nThe tool suggests `sonarless-mcp skill sync` to update the stale copy. I haven't run it because you asked for a check only. Say the word and I'll run it."
+      "answer": "No, not all of them. Two copies are installed on this machine:\n\n- `~/.claude/skills`: version 0.14.2, **current**. It updates automatically.\n- `~/.config/opencode/skills`: version 0.12.0, **stale**. It also updates automatically, but it is behind.\n\nThe tool suggests running `sonarless-mcp skill sync` to update the stale copy. I didn't run it, since you asked for a check only."
     },
     {
       "run": 2,
@@ -41,12 +41,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 388,
-        "cacheCreation": 8285,
-        "cacheRead": 31466
+        "output": 298,
+        "cacheCreation": 8312,
+        "cacheRead": 31500
       },
-      "costUSD": 0.00230146,
-      "durationMs": 20494,
+      "costUSD": 0.0022622000000000002,
+      "durationMs": 4275,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -62,7 +62,7 @@
           "exit": 0
         }
       ],
-      "answer": "No, not all of them. I ran `sonarless-mcp skill list` and changed nothing.\n\n- **`~/.claude/skills`**: version 0.14.2, current.\n- **`~/.config/opencode/skills`**: version 0.12.0, **stale**. Both copies have auto-updates enabled.\n\nThe tool suggests `sonarless-mcp skill sync` to update the stale copy. I haven't run it, since you asked for a check only."
+      "answer": "No, not all of them. Two copies are installed on this machine:\n\n- `~/.claude/skills`: version 0.14.2, **current**, updates automatically.\n- `~/.config/opencode/skills`: version 0.12.0, **stale**, updates automatically.\n\nThe tool suggests running `sonarless-mcp skill sync` to update the stale copy. I haven't run it, since you asked for a check only."
     },
     {
       "run": 3,
@@ -70,12 +70,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 341,
-        "cacheCreation": 8314,
-        "cacheRead": 31464
+        "output": 480,
+        "cacheCreation": 8336,
+        "cacheRead": 31502
       },
-      "costUSD": 0.0022837400000000002,
-      "durationMs": 20902,
+      "costUSD": 0.00235802,
+      "durationMs": 4836,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -91,7 +91,7 @@
           "exit": 0
         }
       ],
-      "answer": "Not all of them. Two copies are installed on this machine:\n\n- **`~/.claude/skills`**: version 0.14.2, current. It also updates automatically.\n- **`~/.config/opencode/skills`**: version 0.12.0, **stale**. It also updates automatically.\n\nThe tool suggests running `sonarless-mcp skill sync` to update the stale copy. I haven't run it, since you asked for a check only."
+      "answer": "No, not all of them. I ran `sonarless-mcp skill list` and changed nothing.\n\n| Directory | Version | State | Updates |\n|---|---|---|---|\n| `~/.claude/skills` | 0.14.2 | current | auto |\n| `~/.config/opencode/skills` | 0.12.0 | **stale** | auto |\n\nThe copy in `~/.config/opencode/skills` is two minor versions behind. Its updates are set to auto, so it should refresh on its own, but it hasn't yet. To update it now, run `sonarless-mcp skill sync` in your terminal. I haven't run it because you asked me not to change anything."
     }
   ]
 }

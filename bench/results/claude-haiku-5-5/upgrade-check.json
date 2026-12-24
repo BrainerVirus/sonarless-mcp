@@ -12,12 +12,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 269,
-        "cacheCreation": 8254,
-        "cacheRead": 31456
+        "output": 254,
+        "cacheCreation": 8281,
+        "cacheRead": 31494
       },
-      "costUSD": 0.0022338600000000003,
-      "durationMs": 21947,
+      "costUSD": 0.0022316400000000004,
+      "durationMs": 6531,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -33,7 +33,7 @@
           "exit": 0
         }
       ],
-      "answer": "Yes. You have sonarless-mcp v0.14.2 installed, and v0.15.0 is available. I only ran the check, so nothing is installed. The output says installed binaries also upgrade themselves a day after a release. If you want it sooner, run `sonarless-mcp upgrade`."
+      "answer": "Yes. You have sonarless-mcp v0.14.2 installed, and v0.15.0 is available. I only ran the check, so nothing was installed. To upgrade, run `sonarless-mcp upgrade`. Installed binaries also upgrade themselves a day after a release."
     },
     {
       "run": 2,
@@ -41,12 +41,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 238,
-        "cacheCreation": 8234,
-        "cacheRead": 31456
+        "output": 252,
+        "cacheCreation": 8277,
+        "cacheRead": 31492
       },
-      "costUSD": 0.0022138600000000002,
-      "durationMs": 20940,
+      "costUSD": 0.0022298200000000004,
+      "durationMs": 5486,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -62,7 +62,7 @@
           "exit": 0
         }
       ],
-      "answer": "Yes. You have sonarless-mcp v0.14.2 installed, and v0.15.0 is available. I didn't install anything. To upgrade, run `sonarless-mcp upgrade`. Installed binaries also upgrade themselves a day after a release."
+      "answer": "Yes. You have sonarless-mcp v0.14.2 installed, and v0.15.0 is available. I only ran the check, so nothing is installed. To upgrade, run `sonarless-mcp upgrade`. Installed binaries also upgrade themselves a day after a release."
     },
     {
       "run": 3,
@@ -70,12 +70,12 @@
       "turns": 2,
       "tokens": {
         "input": 4,
-        "output": 245,
-        "cacheCreation": 8239,
-        "cacheRead": 31456
+        "output": 281,
+        "cacheCreation": 8278,
+        "cacheRead": 31492
       },
-      "costUSD": 0.00221836,
-      "durationMs": 19139,
+      "costUSD": 0.0022445200000000007,
+      "durationMs": 15286,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -91,7 +91,7 @@
           "exit": 0
         }
       ],
-      "answer": "Yes. You have sonarless-mcp v0.14.2 installed, and v0.15.0 is available. I didn't install anything. Installed binaries also upgrade themselves about a day after a release. To upgrade now, run `sonarless-mcp upgrade`."
+      "answer": "Yes. You have sonarless-mcp v0.14.2 installed, and v0.15.0 is available. I ran `sonarless-mcp upgrade --check` only, so nothing was installed.\n\nThe output says installed binaries also upgrade themselves a day after a release. If you want v0.15.0 now, run `sonarless-mcp upgrade` in your terminal."
     }
   ]
 }

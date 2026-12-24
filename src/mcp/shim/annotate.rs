@@ -26,12 +26,15 @@ const SCAN_NOTE: &str = "\n\nThe local server knows the code as last scanned: af
 const SYNC_NOTE: &str = " To see whether code will pass a remote's quality gate, run sonarless_remote_sync, then \
                          sonarless_scan.";
 
-const TERMINAL_NOTE: &str = "\n\nOnly these need the terminal, correct as written: `sonarless-mcp stop` frees SonarQube's \
-                             memory (never stop its containers with docker), `sonarless-mcp upgrade --check` looks for \
-                             a newer sonarless-mcp, `sonarless-mcp skill list` shows which installed copies of its \
-                             agent skill are out of date. When the user names a command, run that one. Tokens never go \
-                             through you, even when the user pastes one: to add a remote, give the user \
-                             `sonarless-mcp remote add <name> --url <url>` to run; it asks for the token.";
+const TOKEN_NOTE: &str = "\n\nNever put a SonarQube token in a command, a file or an answer, even when the user pastes \
+                          one, and never run `sonarless-mcp remote add` yourself. To add a remote, give the user \
+                          `sonarless-mcp remote add <name> --url <url>` to run in their own terminal; it asks for the \
+                          token.";
+
+const TERMINAL_NOTE: &str = "\n\nFor the terminal, correct as written: `sonarless-mcp stop` frees SonarQube's memory \
+                             (never stop its containers with docker), `sonarless-mcp upgrade --check` looks for a newer \
+                             sonarless-mcp, `sonarless-mcp skill list` shows which installed copies of its agent skill \
+                             are out of date. When the user names a command, run that one.";
 
 /// The tools Claude Code loads at the start of a session; it finds the others with a
 /// search first, after which small models often type a tool's name into the shell.
@@ -80,6 +83,7 @@ impl Shim {
             if local.iter().any(|t| t.definition["name"] == "sonarless_remote_sync") {
                 note += SYNC_NOTE;
             }
+            note += TOKEN_NOTE;
             note += TERMINAL_NOTE;
         }
         let Ok(mut r) = serde_json::from_str::<Map<String, Value>>(result.get()) else {

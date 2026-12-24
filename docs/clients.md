@@ -81,10 +81,11 @@ which queries SonarQube.
   told (`notifications/tools/list_changed`) when the rest appear.
 - Tools that take a `projectKey` default to the workspace's project (when that
   project exists on the server), and the agent is told which project it is.
-- Claude Code loads three tools at the start of a session, `sonarless_scan`,
-  `sonarless_remote_sync` and `search_sonar_issues_in_projects`, and finds the
-  others when it needs them. That costs roughly 1,000 tokens per session;
-  `"alwaysLoad": false` in the server's Claude Code entry turns it off.
+- Claude Code loads `sonarless_scan`, `search_sonar_issues_in_projects` and, when
+  remotes exist, `sonarless_remote_sync` at the start of a session, and finds the
+  other tools when it needs them. That costs roughly 1,000 tokens per session;
+  `"alwaysLoad": false` in the server's Claude Code entry turns it off, and
+  `setup` keeps that setting.
 
 ### Gateway token and autostart
 

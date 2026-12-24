@@ -561,6 +561,7 @@ impl Client {
         let name = if foreign { ALT_SERVER_NAME } else { SERVER_NAME };
         match make(name, sections.len() > 1) {
             Entry::Claude(args) => {
+                let args = keep_always_load(args, json::entry(&self.file(e), "mcpServers", name));
                 let _ = claude_remove(e, name);
                 let args: Vec<_> = ["mcp"].into_iter().chain(args.iter().map(String::as_str)).collect();
                 (e.run)("claude", &args)?;
@@ -608,6 +609,29 @@ enum Entry {
 
 fn claude_remove(e: &Env, name: &str) -> Result<()> {
     (e.run)("claude", &["mcp", "remove", "-s", "user", name]).map(drop)
+}
+
+/// `claude mcp add` arguments that keep the user's choice of loading the server's
+/// tools upfront, which registering again would drop.
+fn keep_always_load(args: Vec<String>, before: Option<String>) -> Vec<String> {
+    let before: Option<Value> = before.and_then(|b| serde_json::from_str(&b).ok());
+    let Some(choice) = before.as_ref().and_then(|b| b.get("alwaysLoad")) else {
+        return args;
+    };
+    let (name, mut entry) = match &args[..] {
+        [add, _, _, name, _, exe, rest @ ..] if add == "add" => {
+            (name, json!({"type": "stdio", "command": exe, "args": rest}))
+        }
+        [_, _, _, name, entry] => match serde_json::from_str(entry) {
+            Ok(entry) => (name, entry),
+            Err(_) => return args,
+        },
+        _ => return args,
+    };
+    entry["alwaysLoad"] = choice.clone();
+    ["add-json", "-s", "user", name, &entry.to_string()]
+        .map(Into::into)
+        .to_vec()
 }
 
 /// Whether opencode uses its v2 layout: servers under `mcp.servers` (not directly
@@ -1101,6 +1125,23 @@ env_http_headers = { "X-Sonarless-Workspace" = "PWD" }
         h.set_vars(&[("COPILOT_HOME", h.env.home.join("copilot").display().to_string())]);
         Client::Vscode.register(&h.env, EXE).unwrap();
         assert!(h.read("copilot/mcp-config.json").contains("\"stdio\""));
+    }
+
+    #[test]
+    fn registering_again_keeps_the_choice_of_loading_tools_upfront() {
+        let h = Home::new("linux");
+        let entry = r#"{"mcpServers":{"sonarqube":{"command":"/old/sonarless-mcp","alwaysLoad":false}}}"#;
+        h.write(".claude.json", entry);
+        Client::Claude.register(&h.env, EXE).unwrap();
+        let want = r#"claude mcp add-json -s user sonarqube {"type":"stdio","command":"/opt/bin/sonarless-mcp","args":["mcp"],"alwaysLoad":false}"#;
+        assert_eq!(h.calls.borrow().last().unwrap(), want);
+        let direct = r#"{"type":"http","url":"u"}"#;
+        let args = ["add-json", "-s", "user", "sonarqube", direct]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(keep_always_load(args.clone(), None), args);
+        let kept = keep_always_load(args, Some(r#"{"alwaysLoad":true}"#.into()));
+        assert_eq!(kept[4], r#"{"type":"http","url":"u","alwaysLoad":true}"#);
     }
 
     #[cfg(unix)]

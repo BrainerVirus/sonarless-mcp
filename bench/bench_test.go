@@ -486,7 +486,7 @@ func TestGivenTheRealServerTheFakeSaysTheSame(t *testing.T) {
 		return strings.NewReplacer(`\"`, `"`, `\n`, "\n").Replace(text)
 	}
 	annotate := source("../src/mcp/shim/annotate.rs")
-	for _, name := range []string{"LEAD", "REMOTES_NOTE", "SCAN_NOTE", "SYNC_NOTE", "TERMINAL_NOTE"} {
+	for _, name := range []string{"LEAD", "REMOTES_NOTE", "SCAN_NOTE", "SYNC_NOTE", "TOKEN_NOTE", "TERMINAL_NOTE"} {
 		_, rest, ok := strings.Cut(annotate, "const "+name+": &str = \"")
 		text, _, ended := strings.Cut(rest, "\";\n")
 		if !ok || !ended || !strings.Contains(fakeInstructions, text) {

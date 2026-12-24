@@ -11,11 +11,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 1,
-      "meanTotalInput": 21861.3,
+      "meanTotalInput": 21891.3,
       "sdTotalInput": 1.2,
-      "meanOutput": 416,
-      "meanDurationMs": 11399.7,
-      "costUSD": 0.0868
+      "meanOutput": 327.7,
+      "meanDurationMs": 5761.3,
+      "costUSD": 0.0601
     },
     {
       "case": "ci-gate",
@@ -67,11 +67,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 3,
-      "meanTotalInput": 66483.3,
-      "sdTotalInput": 146.5,
-      "meanOutput": 452.7,
-      "meanDurationMs": 8392.3,
-      "costUSD": 0.0784
+      "meanTotalInput": 66525.3,
+      "sdTotalInput": 38.1,
+      "meanOutput": 425.3,
+      "meanDurationMs": 6966.7,
+      "costUSD": 0.078
     },
     {
       "case": "free-memory",
@@ -81,11 +81,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 2,
-      "meanTotalInput": 44072.3,
-      "sdTotalInput": 27.3,
-      "meanOutput": 350.7,
-      "meanDurationMs": 8471,
-      "costUSD": 0.0688
+      "meanTotalInput": 44098.3,
+      "sdTotalInput": 49.5,
+      "meanOutput": 316,
+      "meanDurationMs": 6284.3,
+      "costUSD": 0.0683
     },
     {
       "case": "pass-ci-gate",
@@ -165,11 +165,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 2,
-      "meanTotalInput": 44089.3,
-      "sdTotalInput": 41.5,
-      "meanOutput": 479,
-      "meanDurationMs": 9136.7,
-      "costUSD": 0.0709
+      "meanTotalInput": 44139.3,
+      "sdTotalInput": 55.5,
+      "meanOutput": 464,
+      "meanDurationMs": 7611.7,
+      "costUSD": 0.0708
     },
     {
       "case": "upgrade-check",
@@ -179,11 +179,11 @@
       "notLoaded": 3,
       "skillLoaded": 0,
       "meanTurns": 2,
-      "meanTotalInput": 44001,
-      "sdTotalInput": 8.2,
-      "meanOutput": 288.7,
-      "meanDurationMs": 6409,
-      "costUSD": 0.0675
+      "meanTotalInput": 44074.3,
+      "sdTotalInput": 11.2,
+      "meanOutput": 299,
+      "meanDurationMs": 5964.3,
+      "costUSD": 0.0681
     }
   ],
   "totals": {
@@ -195,12 +195,12 @@
     "passRate": 1,
     "tokens": {
       "input": 848,
-      "output": 20900,
-      "cacheCreation": 362129,
-      "cacheRead": 1744651
+      "output": 20435,
+      "cacheCreation": 349052,
+      "cacheRead": 1758392
     },
-    "totalInput": 2107628,
-    "meanTotalInputPerRun": 54041.7,
-    "costUSD": 1.0095
+    "totalInput": 2108292,
+    "meanTotalInputPerRun": 54058.8,
+    "costUSD": 0.9824
   }
 }

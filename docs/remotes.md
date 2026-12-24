@@ -34,9 +34,9 @@ correct the server's redirect or the remote's URL.
 `remote import <name>` looks for a SonarQube MCP entry that is not
 sonarless-mcp but has `SONARQUBE_URL` and `SONARQUBE_TOKEN` (such as a
 Docker-based `sonarqube` server) and adds it as a remote. It reads VS Code's
-user `mcp.json`, `~/.cursor/mcp.json` (Grok Build) and
-`~/.config/opencode/opencode.json`, no other client's file. The client entry is
-left as is.
+user `mcp.json`, `~/.cursor/mcp.json` (Grok Build) and opencode's
+`opencode.json` (in `~/.config/opencode` or `$XDG_CONFIG_HOME/opencode`), no
+other client's file. The client entry is left as is.
 
 ## Asking about a remote
 

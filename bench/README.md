@@ -57,8 +57,8 @@ bytes):
 
 | Model | Runs passed | Cases passed | Skill loaded | Mean input tokens/run | Cost |
 | --- | --- | --- | --- | --- | --- |
-| claude-haiku-5-5 | 39/39 | 13/13 | 0/39 | 52,541 | $0.10 |
-| claude-haiku-4-5 | 39/39 | 13/13 | 0/39 | 54,042 | $1.01 |
+| claude-haiku-5-5 | 39/39 | 13/13 | 0/39 | 53,676 | $0.10 |
+| claude-haiku-4-5 | 39/39 | 13/13 | 0/39 | 54,059 | $0.98 |
 
 ### How it got there (claude-haiku-4-5)
 
@@ -78,7 +78,7 @@ bytes):
 | the row above with the workspace line, on Claude Code 2.1.357 (6342 bytes) | 1 per case | 7/13 | 7/13 | 0/13 | 110,845 | $0.51 |
 | the essentials in the server instructions, errors that name the tool (6687 bytes) | 3 per case | 35/39 | 12/13 | 0/39 | 85,464 | $1.22 |
 | + tool texts that do not read like shell commands | 3 per case | 33/39 | 12/13 | 0/39 | 83,036 | $1.21 |
-| **shipped**: + three tools loaded upfront (6723 bytes) | 3 per case | 39/39 | 13/13 | 0/39 | 54,042 | $1.01 |
+| **shipped**: + three tools loaded upfront (6723 bytes) | 3 per case | 39/39 | 13/13 | 0/39 | 54,059 | $0.98 |
 
 `bench/results/claude-haiku-4-5/` holds the current runs (the last row),
 `bench/results/variants/skill-retro-before/` the skill before the stop and
@@ -152,6 +152,12 @@ changed that. The server now marks `sonarless_scan`, `sonarless_remote_sync` and
 per run. It costs roughly 1,000 tokens in every Claude Code session (800 to 1,100 measured
 here, where the tools' definitions are a little shorter), so a tool
 joins the list only when a measurement asks for it.
+
+The token rule has its own paragraph for a reason: at the end of the list of
+terminal commands, one Haiku 4.5 run of three piped the pasted token into
+`sonarless-mcp remote add` (which refuses it). On its own, `add-remote` passed 13 of 13
+runs. That last change re-ran the five cases about terminal commands, the
+others keep their results from just before.
 
 ## What a run does
 
