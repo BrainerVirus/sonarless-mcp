@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
+#[cfg(unix)]
 use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(unix)]
@@ -34,6 +35,7 @@ pub fn serve(mut answer: Answer) -> u16 {
 }
 
 /// The calls a scan makes after the scanner ends; no `gate` fails its read.
+#[cfg(unix)]
 fn sonar(gate: Option<&'static str>) -> u16 {
     serve(Box::new(move |url| {
         let path = url.split('?').next().unwrap();
