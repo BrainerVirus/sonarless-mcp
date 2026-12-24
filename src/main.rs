@@ -19,8 +19,6 @@ mod update;
 /// The running version: a release's, or "dev".
 pub fn version() -> &'static str {
     env!("SONARLESS_BUILD_VERSION")
-        .filter(|v| !v.is_empty())
-        .unwrap_or("dev")
 }
 
 fn main() {
