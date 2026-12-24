@@ -108,7 +108,14 @@ fn read(root: &Command, args: &[String]) -> Reading {
             Ok(line) if line.is_set("version") && at_root => Found::Version,
             Ok(_) if at_root => Found::Help,
             Ok(line) => match wrong_count(command, &path, &line.words) {
-                Some(message) => usage(message),
+                Some((message, extra)) => match (usage(message), extra) {
+                    // Go does not say which word is too many.
+                    (Found::Error { message, hint }, Some(extra)) if hint.starts_with("Run ") => Found::Error {
+                        message,
+                        hint: format!("unexpected argument: {extra}\n{hint}"),
+                    },
+                    (found, _) => found,
+                },
                 None => wrong_flags(command, &line).map_or(Found::Nothing, |message| Found::Error {
                     message,
                     hint: String::new(),
@@ -331,8 +338,9 @@ impl<'a> Line<'a> {
     }
 }
 
-/// Says that the command takes another number of arguments.
-fn wrong_count(command: &Command, path: &str, words: &[&str]) -> Option<String> {
+/// Says that the command takes another number of arguments, with the first one too
+/// many when the message does not name it.
+fn wrong_count<'a>(command: &Command, path: &str, words: &[&'a str]) -> Option<(String, Option<&'a str>)> {
     let (mut min, mut max) = (0, 0usize);
     for a in command.get_positionals() {
         let (low, high) = a.get_num_args().map_or((1, 1), |n| (n.min_values(), n.max_values()));
@@ -343,12 +351,13 @@ fn wrong_count(command: &Command, path: &str, words: &[&str]) -> Option<String> 
     if (min..=max).contains(&received) {
         return None;
     }
-    Some(match (min, max) {
-        (_, 0) => format!("unknown command {:?} for {path:?}", words[0]),
+    let message = match (min, max) {
+        (_, 0) => return Some((format!("unknown command {:?} for {path:?}", words[0]), None)),
         _ if min == max => format!("accepts {max} arg(s), received {received}"),
         (0, _) => format!("accepts at most {max} arg(s), received {received}"),
         _ => format!("accepts between {min} and {max} arg(s), received {received}"),
-    })
+    };
+    Some((message, words.get(max).copied()))
 }
 
 /// Says that a required flag is missing or that two exclude each other.
@@ -488,7 +497,8 @@ mod tests {
         }
     }
 
-    /// Answers of the Go CLI (v0.24) to the same command lines.
+    /// Answers of the Go CLI (v0.24) to the same command lines, which did not name an
+    /// unexpected argument.
     #[test]
     fn errors_read_as_the_go_ones() {
         let root = crate::cli::root();
@@ -510,7 +520,11 @@ mod tests {
             ("remote --bogus", "unknown flag: --bogus", " remote"),
             ("remote -x add", "unknown shorthand flag: 'x' in -x", " remote"),
             ("remote add", "accepts 1 arg(s), received 0", " remote add"),
-            ("remote add x y", "accepts 1 arg(s), received 2", " remote add"),
+            (
+                "remote add x y",
+                "accepts 1 arg(s), received 2\nunexpected argument: y",
+                " remote add",
+            ),
             ("remote add --url", "flag needs an argument: --url", " remote add"),
             (
                 "remote add x --token-stdin 12",
@@ -519,7 +533,7 @@ mod tests {
             ),
             (
                 "remote sync a b c",
-                "accepts between 1 and 2 arg(s), received 3",
+                "accepts between 1 and 2 arg(s), received 3\nunexpected argument: c",
                 " remote sync",
             ),
             (
@@ -535,18 +549,26 @@ mod tests {
             ),
             ("doctor --=x", "bad flag syntax: --=x", " doctor"),
             ("doctor --help --bogus", "unknown flag: --bogus", " doctor"),
-            ("scan a b", "accepts at most 1 arg(s), received 2", " scan"),
+            (
+                "scan a b",
+                "accepts at most 1 arg(s), received 2\nunexpected argument: b",
+                " scan",
+            ),
             ("scan -D", "flag needs an argument: 'D' in -D", " scan"),
             (
                 "scan --tests=12",
                 "invalid argument \"12\" for \"--tests\" flag: must be true or false\n--tests takes no value",
                 " scan",
             ),
-            ("config a b", "accepts at most 1 arg(s), received 2", " config"),
+            (
+                "config a b",
+                "accepts at most 1 arg(s), received 2\nunexpected argument: b",
+                " config",
+            ),
             ("config set A", "accepts 2 arg(s), received 1", " config set"),
             (
                 "config set A --project B",
-                "accepts 2 arg(s), received 3",
+                "accepts 2 arg(s), received 3\nunexpected argument: B",
                 " config set",
             ),
             (
