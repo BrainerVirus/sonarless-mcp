@@ -6,6 +6,10 @@ rust-version = "1.100"
 license = "MIT"
 publish = false
 
+[features]
+# The skill bench's parser (src/cli/parse_only.rs). Never in a release.
+parse-only = []
+
 [dependencies]
 anyhow = "1.0.105"
 base64 = "0.23"

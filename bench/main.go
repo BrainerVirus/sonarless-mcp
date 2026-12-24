@@ -93,7 +93,7 @@ func runMain(args []string) int {
 	casesDir := fl.String("cases", "bench/cases", "directory of case files")
 	only := fl.String("case", "", "comma-separated case ids to run (default all)")
 	out := fl.String("out", "", "results directory (default bench/results/<model>)")
-	skillDir := fl.String("skill", filepath.Join("internal", "clients", "skill"), "skill directory installed in each world")
+	skillDir := fl.String("skill", filepath.Join("src", "clients", "skill"), "skill directory installed in each world")
 	noSkill := fl.Bool("no-skill", false, "control: the same worlds without the skill (default --out bench/results/no-skill/<model>)")
 	jobs := fl.Int("jobs", 3, "runs in parallel")
 	budget := fl.Int("budget-runs", 30, "most claude runs this invocation starts")
@@ -165,6 +165,19 @@ func runMain(args []string) int {
 		queue = queue[:*budget]
 	}
 	fmt.Fprintf(os.Stderr, "bench: %s, %d cases, %d runs to start (%d over --budget-runs)\n", *model, len(cases), len(queue), skipped)
+
+	if len(queue) > 0 {
+		dir, err := os.MkdirTemp("", "sonarless-bench-parser-")
+		if err == nil {
+			defer os.RemoveAll(dir)
+			r.parser = filepath.Join(dir, parserFile)
+			err = buildApp(".", r.parser, "parse-only")
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "bench:", err)
+			return 1
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

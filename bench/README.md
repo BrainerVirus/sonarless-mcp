@@ -1,12 +1,13 @@
 # Skill bench
 
-The agent skill in `internal/clients/skill/` has to work on small models while
+The agent skill in `src/clients/skill/` has to work on small models while
 costing as few tokens as possible. The bench measures both on a real model:
 each case gives Claude Code a SonarQube task in a throwaway project with the
 skill installed, and grades which `sonarless-mcp` commands and MCP tools it
-used. It needs a Claude Code login, spends subscription usage and never runs
-in CI (`go test ./...` only runs its unit tests, which grade canned calls and
-never start a model).
+used. It needs a Claude Code login and a Rust toolchain (rustup), spends
+subscription usage and never runs in CI (`go test ./...` only runs its unit
+tests, which build the app with cargo and grade canned calls but never start a
+model).
 
 ## Run it
 
@@ -83,7 +84,7 @@ it.
 
 `remote-offline` failed (1/3) because Haiku answers from the MCP server
 instructions without loading the skill, and asked instead of falling back.
-The fake server sends the shim's own remotes note (`mcp.RemotesNote`), which
+The fake server sends the shim's own remotes note (`remotesNote` in `bench/fakemcp.go`), which
 now says "do not ask; in the same reply say it is unreachable and answer with
 the same tool on server local": 3/3, both in its own run and in the full one.
 In that full run `compare-ci` failed 0/3 (Haiku scripted made-up CLI
@@ -127,7 +128,7 @@ Each run gets a temp dir with two parts:
 - `harness/`, outside the project: `bin/sonarless-mcp` (the fake),
   `case.json` (its fixtures), `mcp.json` (the fake registered as the
   `sonarqube` stdio MCP server, as `setup --stdio` registers the real one) and
-  `calls.jsonl` (its log).
+  `calls.jsonl` (its log), and `parse-only/`, the parser the fake asks.
 
 Then, in `project/`, with the prompt on stdin:
 
@@ -160,9 +161,11 @@ by mistake could not touch your containers. A run where the model ran
 
 `harness/bin/sonarless-mcp` is the bench binary itself (it acts as
 sonarless-mcp when run under that name). It parses each command line with the
-real command tree (`internal/cli.NewRootCommand`, built but never executed):
-an unknown command or flag fails with the real message, exit 1 and the same
-flag hint (`did you mean --fail-on-gate?`), and `--help` prints the real help.
+real command tree: the bench first builds the Rust app with its `parse-only`
+feature (`src/cli/parse_only.rs`, into `target/bench`), which prints what it
+understood as JSON and has no code path that runs a command. An unknown command
+or flag fails with the real message, exit status and flag hint, and `--help`
+prints the real help.
 It never runs a command: a call is answered from the case's `fixtures.rules`
 (regex on the call line, first match wins), then from built-in replies (scan
 passes the gate, `upgrade --check` finds v0.15.0, `skill list` shows one stale

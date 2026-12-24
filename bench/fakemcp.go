@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
-
-	"github.com/BrainerVirus/sonarless-mcp/internal/mcp"
 )
 
 // The fake SonarQube MCP server: `sonarless-mcp mcp` in a world. It speaks
@@ -15,11 +13,17 @@ import (
 // answers each call from the case's fixtures, then from canned results. It
 // reaches no SonarQube, docker or network.
 
+// remotesNote follows the `server` choices in the real server's instructions of
+// a workspace with remotes, word for word.
+const remotesNote = " Use the local server by default (the current working copy); query a remote one only when the user asks" +
+	" about CI or remote results. Remotes can be offline (e.g. VPN not connected): if one is unreachable, do not ask;" +
+	" in the same reply say it is unreachable and answer with the same tool on server \"local\"."
+
 const fakeInstructions = "SonarQube MCP server." +
 	"\n\nThis workspace is SonarQube project \"demo-app\" (detected from sonar-project.properties); tools default projectKey to it." +
 	"\n\nEvery tool takes an optional `server` argument: \"local\" = the local SonarQube, scanned from your working copy (`sonarless-mcp scan`);" +
 	" \"work\" = remote SonarQube http://sonar.example.com (branch develop by default)." +
-	mcp.RemotesNote +
+	remotesNote +
 	"\n\nsonarless-mcp also provides its own tools (sonarless_status, sonarless_doctor, sonarless_feedback_draft, sonarless_project, sonarless_scan" +
 	", sonarless_remote_sync when remotes exist) to check and diagnose the setup, scan this workspace and align local rules with CI."
 
@@ -181,7 +185,7 @@ func handleMCP(harness string, c *Case, m rpcMsg) (any, map[string]any) {
 		return map[string]any{
 			"protocolVersion": p.ProtocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "sonarless-mcp", "version": "0.14.2"},
+			"serverInfo":      map[string]any{"name": "sonarless-mcp", "version": fakeVersion},
 			"instructions":    fakeInstructions,
 		}, nil
 	case "ping":

@@ -14,6 +14,8 @@ mod mcp;
 mod mcp_config;
 mod new_code;
 pub mod notice;
+#[cfg(feature = "parse-only")]
+pub mod parse_only;
 mod remote;
 mod scan;
 mod scrub;

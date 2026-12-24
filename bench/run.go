@@ -75,6 +75,7 @@ type runner struct {
 	model   string
 	skill   string // "" for the no-skill control
 	fake    string // this executable, copied in as <harness>/bin/sonarless-mcp
+	parser  string // the app built with parse-only, copied in as <harness>/<parserFile>
 	timeout time.Duration
 	keep    bool
 	logDir  string // scrubbed transcripts, not committed
@@ -208,7 +209,7 @@ func lastLine(s string) string {
 }
 
 func (r *runner) makeWorld(c *Case, project, harness string) error {
-	for _, d := range []string{filepath.Join(project, ".claude", "skills"), filepath.Join(harness, "bin"), filepath.Join(harness, "home")} {
+	for _, d := range []string{filepath.Join(project, ".claude", "skills"), filepath.Join(harness, "bin"), filepath.Join(harness, "home"), filepath.Join(harness, filepath.Dir(parserFile))} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
 			return err
 		}
@@ -236,6 +237,9 @@ func (r *runner) makeWorld(c *Case, project, harness string) error {
 	}
 	fake := filepath.Join(harness, "bin", "sonarless-mcp")
 	if err := os.WriteFile(filepath.Join(harness, "mcp.json"), mcpConfig(fake), 0o600); err != nil {
+		return err
+	}
+	if err := copyFile(r.parser, filepath.Join(harness, parserFile), 0o700); err != nil {
 		return err
 	}
 	return copyFile(r.fake, fake, 0o700)
