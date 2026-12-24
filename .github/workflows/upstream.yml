@@ -1,7 +1,7 @@
 name: upstream
 
 # Daily: check the upstreams sonarless-mcp wraps (SonarQube, the scanner
-# image, Go, the SonarQube MCP server, GoReleaser, cosign), smoke-test the
+# image, Rust, the SonarQube MCP server, GoReleaser, cosign), smoke-test the
 # candidate pins live, then open or update the deps/upstream PR (auto-merged
 # when CI is green) or a break issue, plus review issues for what needs a
 # human. The smoke test runs every day even with nothing to bump, so a break
@@ -33,9 +33,6 @@ jobs:
       issues: write # labels, review, break and tool drift issues
     env:
       DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '--dry-run=false' }}
-      # After check --apply bumps the go line, the build and the later
-      # `go run`s need that toolchain, which setup-go did not install.
-      GOTOOLCHAIN: auto
     steps:
       - name: require AUTOMATION_TOKEN
         env:
@@ -51,7 +48,8 @@ jobs:
         with:
           token: ${{ secrets.AUTOMATION_TOKEN }}
           fetch-depth: 0
-      # This job holds write tokens, so it restores no cache.
+      # For scripts/upstream itself. This job holds write tokens, so it restores
+      # no cache.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -72,10 +70,10 @@ jobs:
           UPSTREAM_ISSUES_TOKEN: ${{ github.token }}
           RUNNER_TEMP_DIR: ${{ runner.temp }}
         run: go run ./scripts/upstream check --apply --plan "$RUNNER_TEMP_DIR/plan.json" "$DRY_RUN"
+      # rustup is on every runner and installs the toolchain rust-toolchain.toml
+      # names on this first cargo call: the bumped one after check --apply.
       - name: build
-        env:
-          RUNNER_TEMP_DIR: ${{ runner.temp }}
-        run: go build -o "$RUNNER_TEMP_DIR/sonarless-mcp" ./cmd/sonarless-mcp
+        run: cargo build --release --locked
       # Candidate pins when there are bumps, the current ones otherwise; the
       # MCP image is always :latest.
       - name: smoke
@@ -84,7 +82,7 @@ jobs:
           SONARLESS_SONARQUBE_VERSION: ${{ steps.check.outputs.sonarqube_version }}
           SONARLESS_SCANNER_IMAGE: ${{ steps.check.outputs.scanner_image }}
           RUNNER_TEMP_DIR: ${{ runner.temp }}
-        run: go run ./scripts/upstream smoke --binary "$RUNNER_TEMP_DIR/sonarless-mcp" --report "$RUNNER_TEMP_DIR/smoke.json" --drift "$RUNNER_TEMP_DIR/drift.json"
+        run: go run ./scripts/upstream smoke --binary target/release/sonarless-mcp --report "$RUNNER_TEMP_DIR/smoke.json" --drift "$RUNNER_TEMP_DIR/drift.json"
       # Runs after a failed smoke too: that is what opens the break issue.
       - name: publish
         if: ${{ always() && steps.check.outcome == 'success' }}

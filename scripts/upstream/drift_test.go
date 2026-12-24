@@ -12,9 +12,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/BrainerVirus/sonarless-mcp/internal/config"
-	"github.com/BrainerVirus/sonarless-mcp/internal/mcp/native"
 )
 
 // Invented tools: none of these exist upstream.
@@ -24,6 +21,16 @@ const (
 	fakeGamma = `{"name":"gamma_tool","title":"Gamma","description":"Does gamma.","inputSchema":{"type":"object","properties":{"page":{"type":"integer"}}},"annotations":{"readOnlyHint":true}}`
 	fakeDelta = `{"name":"delta_tool","title":"Delta","description":"Does delta.","inputSchema":{"type":"object","properties":{"id":{"type":"string"}}},"annotations":{"readOnlyHint":false}}`
 )
+
+// repoNative is what the real repo's native engine serves, so its patterns
+// stay in step with the Rust source.
+var repoNative = sync.OnceValue(func() nativeEngine {
+	n, err := readNative(filepath.Join("..", ".."))
+	if err != nil {
+		panic(err)
+	}
+	return n
+})
 
 func raws(ss ...string) []json.RawMessage {
 	out := make([]json.RawMessage, len(ss))
@@ -131,12 +138,12 @@ func TestRenderDrift(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := DriftReport{Image: "sonarsource/sonarqube-mcp:latest", Digest: "sha256:0123abcd", Version: "9.9.0.1",
-		Toolsets: "issues,projects", ToolToolset: map[string]string{"delta_tool": "issues", "omega_tool": "sources"}}
+		Toolsets: "issues,projects", native: repoNative(), ToolToolset: map[string]string{"delta_tool": "issues", "omega_tool": "sources"}}
 	body := renderDrift(d, r)
 	for _, want := range []string{
 		"`sonarsource/sonarqube-mcp:latest` (`sha256:0123abcd`)",
 		"Upstream server version: `9.9.0.1`",
-		"sonarqube-mcp " + native.UpstreamVersion,
+		"sonarqube-mcp " + repoNative().Version,
 		"### Added tools (3)",
 		"| `delta_tool` | `issues` | not served; `SONARLESS_MCP_ENGINE=java` serves it |",
 		"| `omega_tool` | `sources` | no native tools in this toolset",
@@ -167,7 +174,7 @@ func TestRenderDrift(t *testing.T) {
 // upstreamWith is the embedded tools.json plus invented tools, reversed, as
 // a fresh upstream would list it.
 func upstreamWith(extra ...string) []json.RawMessage {
-	base := native.Tools()
+	base := repoNative().Tools
 	var out []json.RawMessage
 	for i := len(base) - 1; i >= 0; i-- {
 		out = append(out, base[i])
@@ -177,7 +184,7 @@ func upstreamWith(extra ...string) []json.RawMessage {
 
 func driftReport(extra ...string) *DriftReport {
 	return &DriftReport{Image: "sonarsource/sonarqube-mcp:latest", Digest: "sha256:aaaa", Version: "9.9.0.1",
-		Toolsets: driftToolsets, Tools: upstreamWith(extra...), ToolToolset: map[string]string{"omega_tool": "issues"}}
+		Toolsets: repoNative().Toolsets, native: repoNative(), Tools: upstreamWith(extra...), ToolToolset: map[string]string{"omega_tool": "issues"}}
 }
 
 func driftIssues(f *fakeGH) []map[string]any {
@@ -334,14 +341,19 @@ func TestPickDigest(t *testing.T) {
 }
 
 func TestDriftContainerJoinsTheSmokeInstance(t *testing.T) {
-	t.Setenv("SONARLESS_HOME", t.TempDir())
-	t.Setenv("SONARLESS_INSTANCE", smokeInstance)
-	cfg, _, err := config.Load("")
+	cfg, err := readFile(filepath.Join("..", ".."), configFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Network() != driftNetwork || cfg.ServerURLInNetwork() != driftSonarURL {
-		t.Errorf("config names %s %s, drift uses %s %s", cfg.Network(), cfg.ServerURLInNetwork(), driftNetwork, driftSonarURL)
+	// driftNetwork and driftSonarURL spell out what these make of the instance.
+	for _, name := range []string{
+		"pub fn network(&self) -> &str {\n        self.get(INSTANCE)\n",
+		`format!("{}-server", self.get(INSTANCE))`,
+		`format!("http://{}:9000", self.server_container())`,
+	} {
+		if !strings.Contains(cfg, name) {
+			t.Errorf("%s no longer has %q: drift uses %s %s", configFile, name, driftNetwork, driftSonarURL)
+		}
 	}
 	if !ownedBy(smokeInstance, driftContainer) {
 		t.Error("cleanupInstance must match the drift container")
@@ -451,18 +463,18 @@ func TestCaptureDrift(t *testing.T) {
 	}
 	d := &fakeDocker{}
 	srv := fakeMCP(t, d, map[string][]json.RawMessage{
-		driftToolsets:  upstreamWith(`{"name":"omega_tool"}`),
-		"projects":     raws(`{"name":"search_my_sonarqube_projects"}`),
-		"coverage":     raws(`{"name":"search_my_sonarqube_projects"}`),
-		"duplications": raws(`{"name":"search_my_sonarqube_projects"}`, `{"name":"omega_tool"}`),
+		repoNative().Toolsets: upstreamWith(`{"name":"omega_tool"}`),
+		"projects":            raws(`{"name":"search_my_sonarqube_projects"}`),
+		"coverage":            raws(`{"name":"search_my_sonarqube_projects"}`),
+		"duplications":        raws(`{"name":"search_my_sonarqube_projects"}`, `{"name":"omega_tool"}`),
 	})
 	defer srv.Close()
-	r := captureDrift(context.Background(), driftOptions{Home: home, Port: 19236, Image: "sonarsource/sonarqube-mcp:latest",
+	r := captureDrift(context.Background(), driftOptions{Native: repoNative(), Home: home, Port: 19236, Image: "sonarsource/sonarqube-mcp:latest",
 		Log: &strings.Builder{}, Docker: d, BaseURL: srv.URL})
 	if r.Error != "" {
 		t.Fatal(r.Error)
 	}
-	if r.Version != "9.9.0.1" || r.Digest != "sha256:feed" || len(r.Tools) != len(native.Tools())+1 {
+	if r.Version != "9.9.0.1" || r.Digest != "sha256:feed" || len(r.Tools) != len(repoNative().Tools)+1 {
 		t.Errorf("report %s %s %d tools", r.Version, r.Digest, len(r.Tools))
 	}
 	if fmt.Sprint(r.ToolToolset) != "map[omega_tool:duplications]" {

@@ -12,15 +12,12 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"github.com/BrainerVirus/sonarless-mcp/internal/config"
-	"github.com/BrainerVirus/sonarless-mcp/internal/mcp/native"
 )
 
 // The drift capture runs the upstream image beside the smoke instance's
 // SonarQube: sonarqube-mcp checks the server at startup and lists tools by
 // its edition, so it needs a real one. The names are the smoke instance's
-// (config.Network and config.ServerContainer); the container's name keeps
+// (network and server_container in src/config.rs); the container's name keeps
 // the instance's prefix, so cleanupInstance removes a leftover.
 const (
 	driftContainer = smokeInstance + "-drift"
@@ -84,6 +81,7 @@ func namesOf(tools []json.RawMessage) []string {
 
 // driftOptions configures a live capture. Docker and BaseURL are for tests.
 type driftOptions struct {
+	Native  nativeEngine
 	Home    string // the smoke instance's SONARLESS_HOME (its token file)
 	Port    int    // host port of the capture container
 	Image   string
@@ -129,7 +127,7 @@ func pickDigest(image, out string) string {
 // toolsets and, for tools tools.json lacks, finds their toolsets. It always
 // removes its container.
 func captureDrift(ctx context.Context, o driftOptions) DriftReport {
-	r := DriftReport{Image: o.Image, Toolsets: driftToolsets}
+	r := DriftReport{Image: o.Image, Toolsets: o.Native.Toolsets, native: o.Native}
 	if o.Docker == nil {
 		o.Docker = execRunner{}
 	}
@@ -170,18 +168,18 @@ func captureDrift(ctx context.Context, o driftOptions) DriftReport {
 		return listToolsHTTP(ctx, o.BaseURL+"/mcp", token)
 	}
 
-	r.Version, r.Tools, err = list(ctx, driftToolsets)
+	r.Version, r.Tools, err = list(ctx, o.Native.Toolsets)
 	if err != nil {
 		r.Error = err.Error()
 		return r
 	}
-	added, err := addedTools(native.Tools(), r.Tools)
+	added, err := addedTools(o.Native.Tools, r.Tools)
 	if err != nil {
 		r.Error = err.Error()
 		return r
 	}
 	if len(added) > 0 {
-		r.ToolToolset, err = attributeToolsets(ctx, added, config.NativeToolsets, list)
+		r.ToolToolset, err = attributeToolsets(ctx, added, o.Native.toolsets(), list)
 		if err != nil {
 			r.Note = err.Error()
 		}

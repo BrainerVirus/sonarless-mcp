@@ -406,7 +406,7 @@ func runSmoke(ctx context.Context, o smokeOptions) SmokeResult {
 	res.Passed = true
 	fmt.Fprintf(o.Log, "smoke: passed (%d issues)\n", n)
 	if o.Drift != nil {
-		*o.Drift = captureDrift(ctx, driftOptions{Home: home, Port: o.DriftPort, Image: res.MCPImage, Log: o.Log})
+		*o.Drift = captureDrift(ctx, driftOptions{Native: o.Drift.native, Home: home, Port: o.DriftPort, Image: res.MCPImage, Log: o.Log})
 	}
 	return res
 }

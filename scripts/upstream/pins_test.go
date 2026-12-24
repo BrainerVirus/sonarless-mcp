@@ -12,15 +12,19 @@ func fakeRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	files := map[string]string{
-		configFile: `var Keys = []Key{
-	{Name: SonarQubeVersion, Default: "26.6.0.123539-community", Help: "SonarQube image tag"},
-	{Name: ScannerImage, Default: "sonarsource/sonar-scanner-cli:12.4", Project: true, Help: "sonar-scanner CLI image"},
-}
+		configFile: `pub const KEYS: &[Key] = &[
+    key(
+        SONARQUBE_VERSION,
+        "26.6.0.123539-community",
+        "SonarQube image tag",
+    ),
+    project_key(SCANNER_IMAGE, "sonarsource/sonar-scanner-cli:12.4", "sonar-scanner CLI image"),
+];
 `,
 		configDoc: "SONARLESS_SONARQUBE_VERSION=26.6.0.123539-community\n" +
 			"| `SONARLESS_SONARQUBE_VERSION` | `26.6.0.123539-community` | tag |\n" +
 			"| `SONARLESS_SCANNER_IMAGE` | `sonarsource/sonar-scanner-cli:12.4` | image |\n",
-		goModFile: "module example.com/x\n\ngo 1.27.4\n\nrequire (\n)\n",
+		toolchainFile: "[toolchain]\nchannel = \"1.100.1\"\ncomponents = [\"clippy\"]\n",
 		releaseFile: `      - uses: sigstore/cosign-installer@abc # v4.1.2
         with:
           cosign-release: v3.1.4
@@ -47,7 +51,7 @@ func TestReadPins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Go: "1.27.4", GoReleaser: "v2.19.0", Cosign: "v3.1.4"}
+	want := Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Rust: "1.100.1", GoReleaser: "v2.19.0", Cosign: "v3.1.4"}
 	if p != want {
 		t.Errorf("pins = %+v, want %+v", p, want)
 	}
@@ -68,13 +72,13 @@ func TestApplyBumps(t *testing.T) {
 	bumps := []Bump{
 		{Item: itemSonarQube, From: "26.6.0.123539-community", To: "26.12.0.136340-community"},
 		{Item: itemScanner, From: "12.4", To: "12.5"},
-		{Item: itemGo, From: "1.27.4", To: "1.27.5"},
+		{Item: itemRust, From: "1.100.1", To: "1.100.2"},
 	}
 	changed, err := applyBumps(root, bumps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(changed, ",") != "internal/config/config.go,docs/configuration.md,go.mod" {
+	if strings.Join(changed, ",") != "src/config.rs,docs/configuration.md,rust-toolchain.toml" {
 		t.Errorf("changed = %v", changed)
 	}
 	if got := strings.Join(filesFor(bumps), ","); got != strings.Join(changed, ",") {
@@ -84,7 +88,7 @@ func TestApplyBumps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p != candidatePins(Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Go: "1.27.4", GoReleaser: "v2.19.0", Cosign: "v3.1.4"}, bumps) {
+	if p != candidatePins(Pins{SonarQube: "26.6.0.123539-community", Scanner: "12.4", Rust: "1.100.1", GoReleaser: "v2.19.0", Cosign: "v3.1.4"}, bumps) {
 		t.Errorf("pins after apply = %+v", p)
 	}
 	doc, _ := readFile(root, configDoc)
@@ -99,7 +103,7 @@ func TestApplyBumps(t *testing.T) {
 
 func TestApplyBumpsRefusesStalePinsAndSigning(t *testing.T) {
 	root := fakeRepo(t)
-	if _, err := applyBumps(root, []Bump{{Item: itemGo, From: "1.26.0", To: "1.26.1"}}); err == nil {
+	if _, err := applyBumps(root, []Bump{{Item: itemRust, From: "1.99.0", To: "1.99.1"}}); err == nil {
 		t.Error("a bump whose From is not pinned must fail")
 	}
 	for _, item := range []string{itemGoReleaser, itemCosign, itemMCPServer} {

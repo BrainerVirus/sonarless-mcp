@@ -9,7 +9,7 @@ import (
 const (
 	itemSonarQube  = "sonarqube"
 	itemScanner    = "sonar-scanner-cli"
-	itemGo         = "go"
+	itemRust       = "rust"
 	itemMCPServer  = "sonarqube-mcp-server"
 	itemGoReleaser = "goreleaser"
 	itemCosign     = "cosign"
@@ -23,8 +23,8 @@ const (
 	// minor are bumped automatically; a minor also opens an "interesting
 	// addition" review issue; a major only opens a review issue.
 	policyImage policy = iota
-	// policyToolchain: the go line in go.mod. Patch is bumped; minor and major
-	// open a review issue.
+	// policyToolchain: the channel in rust-toolchain.toml. Patch is bumped;
+	// minor and major open a review issue.
 	policyToolchain
 	// policyNotice: an unpinned upstream (the MCP image is :latest). A new
 	// minor or major line opens an "interesting addition" review issue.
@@ -80,7 +80,7 @@ type Decision struct {
 var displayName = map[string]string{
 	itemSonarQube:  "SonarQube Community Build",
 	itemScanner:    "sonar-scanner-cli",
-	itemGo:         "Go",
+	itemRust:       "Rust",
 	itemMCPServer:  "SonarQube MCP server",
 	itemGoReleaser: "GoReleaser",
 	itemCosign:     "cosign",
@@ -164,7 +164,7 @@ func decide(s source) Decision {
 				d.Reviews = append(d.Reviews, Review{
 					Item: s.Item, Version: m.line(),
 					Title: fmt.Sprintf("%s %s: toolchain upgrade needs review", name, m.line()),
-					Body:  reviewBody(s, byRaw[m.raw], "a new "+k.String()+" release", "Only patch releases of the `go` line in go.mod are bumped automatically. Bump it by hand after reading the release notes, and check `go vet`, the tests and the release build."),
+					Body:  reviewBody(s, byRaw[m.raw], "a new "+k.String()+" release", "Only patch releases of the `channel` in rust-toolchain.toml are bumped automatically. Bump it by hand (and `rust-version` in Cargo.toml) after reading the release notes, and check `cargo clippy`, the tests and the release build."),
 				})
 				parts = append(parts, "review "+m.line()+" ("+k.String()+": human only)")
 			}
@@ -186,7 +186,7 @@ func majorReview(s source, r release, m version) Review {
 	return Review{
 		Item: s.Item, Version: m.line(),
 		Title: fmt.Sprintf("%s %s: major upgrade needs review", name, m.line()),
-		Body:  reviewBody(s, r, "a new major release", "Majors are never bumped automatically. Read the notes for breaking changes, then bump the default in `internal/config/config.go` and `docs/configuration.md` by hand."),
+		Body:  reviewBody(s, r, "a new major release", "Majors are never bumped automatically. Read the notes for breaking changes, then bump the default in `src/config.rs` and `docs/configuration.md` by hand."),
 	}
 }
 

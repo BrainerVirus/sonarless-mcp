@@ -7,11 +7,9 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
-
-	"github.com/BrainerVirus/sonarless-mcp/internal/config"
-	"github.com/BrainerVirus/sonarless-mcp/internal/mcp/native"
 )
 
 // DriftReport is what `smoke --drift` writes and `publish --drift` reads: the
@@ -29,6 +27,8 @@ type DriftReport struct {
 	Note        string            `json:"note,omitempty"`    // a toolset lookup that failed
 	Skipped     string            `json:"skipped,omitempty"` // why nothing was captured
 	Error       string            `json:"error,omitempty"`
+
+	native nativeEngine // what this checkout serves
 }
 
 // toolChange is one tool whose definition differs.
@@ -277,20 +277,15 @@ const driftTitle = "sonarqube-mcp tools differ from the native engine's tools.js
 
 var reDriftFingerprint = regexp.MustCompile(`<!-- upstream-tool-drift fingerprint=([0-9a-f]+) -->`)
 
-// nativeToolset reports whether the native engine has tools for toolset.
-func nativeToolset(ts string) bool {
-	return ts != "" && len(native.Unsupported(ts)) == 0
-}
-
 // renderDrift is the drift issue's body, without the key marker. It holds
 // nothing run-specific, so a rerun on the same image renders the same text.
 func renderDrift(d toolDrift, r DriftReport) string {
 	var b strings.Builder
 	fp := d.fingerprint(r.ToolToolset)
 	fmt.Fprintf(&b, "The latest `%s` lists tools that differ from what the native MCP engine serves "+
-		"(`internal/mcp/native/tools.json`, sonarqube-mcp %s). Found by the daily `upstream` workflow; "+
+		"(`src/native/tools.json`, sonarqube-mcp %s). Found by the daily `upstream` workflow; "+
 		"this issue is updated in place while the difference lasts and closes itself once tools.json matches again.\n\n",
-		r.Image, native.UpstreamVersion)
+		r.Image, r.native.Version)
 	fmt.Fprintf(&b, "- Upstream image: `%s`", r.Image)
 	if r.Digest != "" {
 		fmt.Fprintf(&b, " (`%s`)", r.Digest)
@@ -308,14 +303,14 @@ func renderDrift(d toolDrift, r DriftReport) string {
 			label, today := "unknown", "not served; `SONARLESS_MCP_ENGINE=java` serves it"
 			if ts != "" {
 				label = "`" + ts + "`"
-				if !nativeToolset(ts) {
+				if !slices.Contains(r.native.toolsets(), ts) {
 					today = "no native tools in this toolset: listing it in `SONARLESS_MCP_TOOLSETS` uses java"
 				}
 			}
 			fmt.Fprintf(&b, "| `%s` | %s | %s |\n", n, label, today)
 		}
 		b.WriteString("\nA new tool in a toolset the native engine already serves is not served by default until it is " +
-			"implemented in `internal/mcp/native`; the java engine serves it now.\n")
+			"implemented in `src/native`; the java engine serves it now.\n")
 		if r.Note != "" {
 			fmt.Fprintf(&b, "\nToolset lookup: %s\n", r.Note)
 		}
@@ -338,8 +333,8 @@ func renderDrift(d toolDrift, r DriftReport) string {
 	writeChanges("Changed tools", "Input schema, annotations or other fields differ: native callers may be validated or hinted differently.\n\n", d.Changed)
 	writeChanges("Text-only changes (low priority)", "Only titles or descriptions differ.\n\n", d.TextOnly)
 
-	b.WriteString("\n### To resolve\n\nImplement or adjust the tools in `internal/mcp/native` (and its toolset map), " +
-		"re-capture `tools.json` from the upstream `tools/list` and bump `native.UpstreamVersion`. " +
+	b.WriteString("\n### To resolve\n\nImplement or adjust the tools in `src/native` (and its toolset map), " +
+		"re-capture `tools.json` from the upstream `tools/list` and bump `UPSTREAM_VERSION`. " +
 		"See docs/automation.md.\n\n")
 	fmt.Fprintf(&b, "<!-- upstream-tool-drift fingerprint=%s -->", fp)
 	return b.String()
@@ -372,7 +367,7 @@ func (g *github) reportDrift(all []issue, r *DriftReport, runURL string) error {
 	case r.Error != "":
 		return fmt.Errorf("tool drift check failed: %s", r.Error)
 	}
-	d, err := diffTools(native.Tools(), r.Tools)
+	d, err := diffTools(r.native.Tools, r.Tools)
 	if err != nil {
 		return fmt.Errorf("tool drift: %w", err)
 	}
@@ -434,7 +429,3 @@ func latestIssue(all []issue, k key, state string) *issue {
 	}
 	return best
 }
-
-// driftToolsets is what the capture lists: what the java engine gets by
-// default, so a toolset sonarless-mcp leaves out (dependency-risks) is no drift.
-var driftToolsets = config.DefaultMCPToolsets
