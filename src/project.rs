@@ -150,6 +150,22 @@ pub fn find_root(dir: &Path) -> PathBuf {
     strong.or_else(weak).copied().or(git_root).unwrap_or(&dir).into()
 }
 
+/// Whether a project root is only where a program happened to start: the home
+/// folder or the root of a disk, unless it is set up as a project. A client that
+/// runs one process for every project names such a folder for all of them.
+pub fn is_nobodys(root: &Path) -> bool {
+    is_nobodys_at(root, crate::config::home_dir().as_deref())
+}
+
+fn is_nobodys_at(root: &Path, home: Option<&Path>) -> bool {
+    let real = |p: &Path| crate::files::real_path(p).unwrap_or_else(|_| clean(p));
+    let at_home = home.is_some_and(|home| !home.as_os_str().is_empty() && real(home) == real(root));
+    let set_up = ["sonar-project.properties", ".sonarless.env"]
+        .iter()
+        .any(|f| root.join(f).exists());
+    (at_home || root.parent().is_none()) && !set_up
+}
+
 /// The absolute path without `.` and `..` (Go's filepath.Abs).
 pub fn clean(p: &Path) -> PathBuf {
     let mut out = PathBuf::new();
@@ -709,5 +725,17 @@ mod tests {
         assert_eq!(key(r#"{"name":"a","sonar":{"projectKey":"k","x":null}}"#).unwrap(), "k");
         assert_eq!(key(r#"{"name":"a","sonar":{"exclusions":["dist"]}}"#), None);
         assert_eq!(key(r#"{"name":5}"#), None);
+    }
+
+    #[test]
+    fn the_home_folder_is_no_project_unless_set_up_as_one() {
+        let home = tempfile::tempdir().unwrap();
+        let (at, app) = (home.path(), home.path().join("app"));
+        std::fs::create_dir(&app).unwrap();
+        assert!(super::is_nobodys_at(at, Some(at)) && super::is_nobodys_at(&at.join("app/.."), Some(at)));
+        assert!(super::is_nobodys_at(at.ancestors().last().unwrap(), Some(at)));
+        assert!(!super::is_nobodys_at(&app, Some(at)) && !super::is_nobodys_at(&app, None));
+        std::fs::write(at.join("sonar-project.properties"), "").unwrap();
+        assert!(!super::is_nobodys_at(at, Some(at)));
     }
 }

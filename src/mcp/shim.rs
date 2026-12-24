@@ -24,7 +24,7 @@ pub use backend::{Backend, Endpoint};
 
 pub use message::{Message, decode_messages, tool_error};
 
-pub use workspace::take_workspace_arg;
+pub use workspace::{WORKSPACE_ARG, take_workspace_arg};
 
 use crate::config::Config;
 use crate::project::Project;

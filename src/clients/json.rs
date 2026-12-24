@@ -215,6 +215,13 @@ fn lookup(text: &str, path: &[&str]) -> Option<String> {
     }
 }
 
+/// Why a file that mentions `name` cannot be read as JSON, if it cannot.
+pub fn unreadable(file: &Path, name: &str) -> Option<anyhow::Error> {
+    let text = read(file).ok().filter(|text| text.contains(name))?;
+    parse(&text).err()?;
+    parse_file(file, &text).err()
+}
+
 /// The raw JSON of section.name, if present.
 pub fn entry(file: &Path, section: &str, name: &str) -> Option<String> {
     lookup(&read(file).ok()?, &path_of(section, name))

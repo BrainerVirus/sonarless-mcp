@@ -1200,6 +1200,11 @@ impl Machine<'_> {
             {
                 return Some(register(format!("{label}'s entry runs {first}, not {exe}")));
             }
+            if client.names_one_workspace_for_all(&entry) {
+                return Some(register(format!(
+                    "{label}'s entry names the folder {label} was started in as every project's"
+                )));
+            }
             let how = if stdio {
                 "stdio bridge"
             } else {
@@ -1996,6 +2001,25 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("PASS  client.cursor"), "{out}");
+    }
+
+    #[test]
+    fn an_opencode_entry_with_one_folder_for_all_projects_is_rewritten() {
+        let f = Fixture::new(FakeDocker::default());
+        let url = f.cfg.gateway_url();
+        f.home.write(
+            ".config/opencode/opencode.json",
+            &format!(
+                r#"{{"mcp": {{"sonarqube": {{"url": "{url}", "x": "sonarless-mcp",
+                "headers": {{"X-Sonarless-Workspace": "{{env:PWD}}"}}}}}}}}"#
+            ),
+        );
+        expect(
+            f.report().check("client.opencode"),
+            Warn,
+            "names the folder opencode was started in as every project's",
+            "sonarless-mcp setup --clients opencode, then restart opencode",
+        );
     }
 
     #[test]

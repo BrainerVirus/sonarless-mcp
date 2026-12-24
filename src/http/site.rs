@@ -86,7 +86,17 @@ impl Site {
             if status < 307 {
                 (method, body) = (Method::GET, None);
             }
-            trusted = trusted && keeps_credentials(&first, &at, &next);
+            trusted = trusted && keeps_credentials(&first, &next);
+            if trusted && exposes(&at, &next) {
+                return Err(Error::Other(
+                    format!(
+                        "{} redirects from https to {next}, where the token would travel unencrypted; correct the \
+                         server's redirect or the remote's URL",
+                        at.authority().map_or("", |a| a.as_str())
+                    )
+                    .into(),
+                ));
+            }
             at = next;
         }
         Err(Error::TooManyRedirects)
@@ -97,15 +107,19 @@ fn same_server(a: &Uri, b: &Uri) -> bool {
     a.scheme() == b.scheme() && a.authority() == b.authority()
 }
 
-/// Whether credentials meant for `first` may go along from `from` to `to`: never
-/// to another domain, nor (unlike Go) from https to http.
-fn keeps_credentials(first: &Uri, from: &Uri, to: &Uri) -> bool {
+/// Whether a redirect leaves encryption behind.
+fn exposes(from: &Uri, to: &Uri) -> bool {
+    from.scheme_str() == Some("https") && to.scheme_str() != Some("https")
+}
+
+/// Whether credentials meant for `first` may go along to `to`: never to another
+/// domain.
+fn keeps_credentials(first: &Uri, to: &Uri) -> bool {
     let name = |uri: &Uri| uri.host().unwrap_or_default().to_ascii_lowercase();
     let (first, host) = (name(first), name(to));
     let is_name = !host.contains(':') && host.parse::<std::net::Ipv4Addr>().is_err();
     let below = || is_name && host.strip_suffix(&first).is_some_and(|sub| sub.ends_with('.'));
-    let exposed = from.scheme_str() == Some("https") && to.scheme_str() != Some("https");
-    !first.is_empty() && (host == first || below()) && !exposed
+    !first.is_empty() && (host == first || below())
 }
 
 /// Where the Location header leads from `url`.
@@ -127,7 +141,33 @@ pub fn location(url: &Uri, headers: &HeaderMap) -> Option<Uri> {
         let dir = url.path().rsplit_once('/').map_or("", |(dir, _)| dir);
         format!("{scheme}://{server}{dir}/{to}")
     };
-    absolute.parse().ok().filter(|to: &Uri| to.host().is_some())
+    let to: Uri = absolute.parse().ok().filter(|to: &Uri| to.host().is_some())?;
+    let query = to.query().map(|q| format!("?{q}")).unwrap_or_default();
+    let path = without_dots(to.path());
+    format!("{}://{}{path}{query}", to.scheme_str()?, to.authority()?)
+        .parse()
+        .ok()
+}
+
+/// A path with its `.` and `..` segments resolved (RFC 3986, 5.2.4).
+fn without_dots(path: &str) -> String {
+    let mut kept: Vec<&str> = vec![];
+    let segments: Vec<&str> = path.split('/').skip(1).collect();
+    for (i, segment) in segments.iter().enumerate() {
+        let last = i + 1 == segments.len();
+        match *segment {
+            "." | ".." => {
+                if *segment == ".." {
+                    kept.pop();
+                }
+                if last {
+                    kept.push(""); // the directory keeps its slash
+                }
+            }
+            segment => kept.push(segment),
+        }
+    }
+    format!("/{}", kept.join("/"))
 }
 
 #[cfg(test)]
@@ -201,26 +241,23 @@ mod tests {
 
     #[test]
     fn credentials_stay_with_the_host_they_are_for() {
-        for (first, from, to, kept) in [
-            ("http://sonar.corp", "http://sonar.corp", "https://sonar.corp/x", true),
-            (
-                "http://sonar.corp",
-                "http://sonar.corp",
-                "http://Sonar.corp:9000/x",
-                true,
-            ),
-            ("http://corp.test", "http://corp.test", "https://sonar.corp.test", true),
-            ("http://corp.test", "http://corp.test", "https://evilcorp.test", false),
-            ("https://sonar.corp", "https://sonar.corp", "http://sonar.corp", false),
-            ("https://sonar.corp", "https://sonar.corp", "https://sso.corp", false),
-            ("http://0.0.1", "http://0.0.1", "http://10.0.0.1", false),
+        let uri = |s: &str| s.parse::<Uri>().unwrap();
+        for (first, to, kept) in [
+            ("http://sonar.corp", "https://sonar.corp/x", true),
+            ("http://sonar.corp", "http://Sonar.corp:9000/x", true),
+            ("http://corp.test", "https://sonar.corp.test", true),
+            ("http://corp.test", "https://evilcorp.test", false),
+            ("https://sonar.corp", "https://sso.corp", false),
+            ("http://0.0.1", "http://10.0.0.1", false),
         ] {
-            let uri = |s: &str| s.parse::<Uri>().unwrap();
-            assert_eq!(
-                keeps_credentials(&uri(first), &uri(from), &uri(to)),
-                kept,
-                "{first} -> {to}"
-            );
+            assert_eq!(keeps_credentials(&uri(first), &uri(to)), kept, "{first} -> {to}");
+        }
+        for (from, to, exposed) in [
+            ("https://a.test", "http://a.test", true),
+            ("https://a.test", "https://a.test", false),
+            ("http://a.test", "http://a.test", false),
+        ] {
+            assert_eq!(exposes(&uri(from), &uri(to)), exposed, "{from} -> {to}");
         }
     }
 
@@ -233,6 +270,9 @@ mod tests {
             ("/x?y#z", "https://a.test/x?y"),
             ("x/y", "https://a.test/dir/x/y"),
             ("?n=1", "https://a.test/dir/page?n=1"),
+            ("../x/./y?a=../b", "https://a.test/x/y?a=../b"),
+            ("/../a/b/..", "https://a.test/a/"),
+            ("https://b.test", "https://b.test/"),
         ] {
             let headers = HeaderMap::from_iter([(ureq::http::header::LOCATION, to.parse().unwrap())]);
             assert_eq!(location(&from, &headers).unwrap().to_string(), want);

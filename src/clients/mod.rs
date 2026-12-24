@@ -289,16 +289,15 @@ impl Direct {
 
     /// Reads the token from the file ({file:} takes an absolute path; forward
     /// slashes work on Windows too). OAuth is on by default for remote servers, so
-    /// it is turned off.
+    /// it is turned off. It names no workspace: one opencode process serves every
+    /// project, and `{env:PWD}` is the folder that process was started in, so the
+    /// gateway asks for a `workspace` tool argument instead.
     pub fn opencode(&self, v2: bool) -> Value {
         let mut file = self.token_file.to_string_lossy().into_owned();
         if cfg!(windows) {
             file = file.replace('\\', "/");
         }
-        let headers = json!({
-            "Authorization": format!("Bearer {{file:{file}}}"),
-            WORKSPACE_HEADER: "{env:PWD}",
-        });
+        let headers = json!({"Authorization": format!("Bearer {{file:{file}}}")});
         if v2 {
             json!({"headers": headers, "oauth": false, "type": "remote", "url": self.url})
         } else {
@@ -482,9 +481,24 @@ impl Client {
     pub fn configured(self, e: &Env) -> bool {
         match self {
             Self::Claude => e.has("claude") && ours_among(|n| self.registered(e, "", n)).is_some(),
-            Self::Vscode => self.entry(e).is_some() || vscode_legacy_entry(e).is_some(),
-            _ => self.entry(e).is_some(),
+            Self::Vscode => self.entry(e).is_some() || vscode_legacy_entry(e).is_some() || self.unreadable(e).is_some(),
+            _ => self.entry(e).is_some() || self.unreadable(e).is_some(),
         }
+    }
+
+    /// Why an entry cannot be looked up in a config that names sonarless-mcp: it is
+    /// not plain JSON (a comment, say).
+    fn unreadable(self, e: &Env) -> Option<anyhow::Error> {
+        match self {
+            Self::Claude | Self::Codex => None,
+            _ => json::unreadable(&self.file(e), "sonarless-mcp"),
+        }
+    }
+
+    /// Whether the entry names the folder opencode was started in as the workspace
+    /// of every project, as setup wrote it up to 0.25.0.
+    pub fn names_one_workspace_for_all(self, entry: &str) -> bool {
+        self == Self::Opencode && entry.contains(WORKSPACE_HEADER) && entry.contains("env:PWD")
     }
 
     /// The raw text of the registered entry that launches sonarless-mcp (what
@@ -560,6 +574,9 @@ impl Client {
 
     /// Unregisters sonarless-mcp; other servers are left as they are.
     pub fn remove(self, e: &Env) -> Result<()> {
+        if let Some(why) = self.unreadable(e) {
+            return Err(why);
+        }
         for section in self.sections(e) {
             for name in NAMES {
                 if !self.registered(e, section, name).is_some_and(|v| ours(&v)) {
@@ -889,6 +906,10 @@ env_http_headers = { "X-Sonarless-Workspace" = "PWD" }
         ] {
             assert!(opencode.contains(want), "{want} not in {opencode}");
         }
+        assert!(
+            !opencode.contains(WORKSPACE_HEADER),
+            "one process serves every project: {opencode}"
+        );
         let vscode = h.read(".copilot/mcp-config.json");
         assert!(
             vscode.contains("\"Bearer ${SONARLESS_MCP_TOKEN}\"") && !vscode.contains(WORKSPACE_HEADER),
@@ -1038,6 +1059,24 @@ env_http_headers = { "X-Sonarless-Workspace" = "PWD" }
             Client::Opencode.remove(&h.env).unwrap();
             assert!(!Client::Opencode.configured(&h.env));
         }
+    }
+
+    #[test]
+    fn an_entry_that_cannot_be_read_is_not_reported_as_removed() {
+        let h = Home::new("linux");
+        let file = ".config/opencode/opencode.json";
+        let text = "{\n  // mine\n  \"mcp\": {\"sonarqube\": {\"command\": [\"/b/sonarless-mcp\", \"mcp\"]}}\n}\n";
+        h.write(file, text);
+        assert!(
+            Client::Opencode.configured(&h.env),
+            "the gateway would be removed under it"
+        );
+        let refused = Client::Opencode.remove(&h.env).unwrap_err().to_string();
+        assert!(refused.contains("by hand"), "{refused}");
+        assert_eq!(h.read(file), text);
+        h.write(file, "{ // nothing of ours\n}");
+        Client::Opencode.remove(&h.env).unwrap();
+        assert!(!Client::Opencode.configured(&h.env));
     }
 
     #[test]

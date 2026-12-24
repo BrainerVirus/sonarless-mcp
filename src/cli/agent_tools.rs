@@ -6,13 +6,13 @@ use super::status::{self, or_none, scan_line};
 use super::{Env, doctor, feedback, scan as scan_command};
 use crate::config::{self, AGENT_TOOLS, Config};
 use crate::mcp::gateway::{GatewayState, since};
-use crate::mcp::shim::LocalTool;
+use crate::mcp::shim::{LocalTool, WORKSPACE_ARG};
 use crate::remote::{self, LOCAL, Remote, Resolution};
 use crate::scan::{GATE_FAILED, Options, run_gate};
 use crate::sonar::Client;
 use crate::sonar::api::status_of;
 use crate::sonar::sync::Report;
-use crate::{docker, gofmt, idle};
+use crate::{docker, gofmt, idle, project};
 use anyhow::{Result, anyhow, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -159,8 +159,25 @@ pub fn agent_tools(e: &Env) -> Vec<LocalTool> {
     tools
 }
 
-/// Whether a client that named no workspace gets the tool.
-pub fn needs_no_workspace(tool: &LocalTool) -> bool {
+/// The tool for a client that named no workspace: one about a project requires the
+/// `workspace` argument, and a call with it is answered by that project's session.
+pub fn asking_for_workspace(mut tool: LocalTool) -> LocalTool {
+    if needs_no_workspace(&tool) {
+        return tool;
+    }
+    let mut required = vec![json!(WORKSPACE_ARG)];
+    if let Some(Value::Array(own)) = tool.definition["inputSchema"].get("required") {
+        required.extend(own.iter().cloned());
+    }
+    tool.definition["inputSchema"]["required"] = json!(required);
+    let name = arg(&tool.definition, "name").to_owned();
+    tool.run = Arc::new(move |_| {
+        bail!("{name} works on one project: pass `{WORKSPACE_ARG}`, the absolute path of the project directory")
+    });
+    tool
+}
+
+fn needs_no_workspace(tool: &LocalTool) -> bool {
     [STATUS, DOCTOR, FEEDBACK]
         .iter()
         .any(|name| tool.definition["name"] == *name)
@@ -340,6 +357,12 @@ fn project_text(e: &Env) -> String {
 }
 
 fn scan_text(e: &Env, args: &Value) -> Result<String> {
+    if project::is_nobodys(&e.project.root) {
+        bail!(
+            "{} is not a project, so it was not scanned: run `sonarless-mcp scan <dir>` with the project's directory",
+            e.project.root.display()
+        );
+    }
     let scanner = Some(args["scanner"].as_str().unwrap_or_default()).filter(|s| !s.is_empty());
     let mut log = vec![];
     idle::touch(&e.cfg);
@@ -580,6 +603,24 @@ mod tests {
         assert_eq!(tools.iter().filter(|t| needs_no_workspace(t)).count(), 3);
         Arc::make_mut(&mut e.cfg).set_for_test(AGENT_TOOLS, "false");
         assert!(agent_tools(&e).is_empty());
+
+        let asking: Vec<_> = tools.into_iter().map(asking_for_workspace).collect();
+        let named = |name: &str| asking.iter().find(|t| t.definition["name"] == name).unwrap();
+        assert_eq!(asking.len(), 7);
+        assert_eq!(named(STATUS).definition["inputSchema"]["required"], Value::Null);
+        assert_eq!(
+            named("sonarless_scan").definition["inputSchema"]["required"],
+            json!(["workspace"])
+        );
+        assert_eq!(
+            named("sonarless_remote_sync").definition["inputSchema"]["required"],
+            json!(["workspace", "remote"])
+        );
+        let refused = (named("sonarless_scan").run)(&json!({})).unwrap_err().to_string();
+        assert!(
+            refused.starts_with("sonarless_scan works on one project: pass `workspace`"),
+            "{refused}"
+        );
     }
 
     #[test]

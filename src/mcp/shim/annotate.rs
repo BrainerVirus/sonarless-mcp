@@ -78,7 +78,11 @@ impl Shim {
             .project
             .as_ref()
             .filter(|_| self.default_backend().project_key().is_some());
-        let default = project.map(|p| format!(" (Defaults to this workspace's project {:?}.)", p.key));
+        let default = match project {
+            Some(p) => Some(format!(" (Defaults to this workspace's project {:?}.)", p.key)),
+            None if self.ask_workspace => Some(" (Defaults to the project in `workspace`.)".into()),
+            None => None,
+        };
         let server = self.servers().map(|(names, help)| {
             let default = &names[0];
             json!({

@@ -101,7 +101,7 @@ fn session(ws: &str) -> Result<Shim> {
     );
     shim.local = agent_tools::agent_tools(&e);
     if !known {
-        shim.local.retain(agent_tools::needs_no_workspace);
+        shim.local = shim.local.into_iter().map(agent_tools::asking_for_workspace).collect();
     }
     // After a remotes.json change: the backends a new session would get.
     let ws = ws.to_owned();
