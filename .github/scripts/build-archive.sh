@@ -31,8 +31,8 @@ case "$(uname -sm)/$archive" in
   "Linux x86_64/linux_amd64" | "Darwin arm64/darwin_arm64")
     said=$("$pack/sonarless-mcp" version)
     echo "$said"
-    version="^sonarless-mcp version ${SONARLESS_BUILD_VERSION:-dev} \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$"
-    grep -qE "$version" <<< "$said"
+    grep -qF "sonarless-mcp version ${SONARLESS_BUILD_VERSION:-dev} (" <<< "$said"
+    grep -qE '^sonarless-mcp version .* \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$' <<< "$said"
     grep -qE '^commit [0-9a-f]{7,}$' <<< "$said"
     ;;
 esac

@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
-# Writes dist/checksums.txt. Fails when an archive is missing or is not the one
-# its build job made: BUILT_CHECKSUMS is build.yml's output.
+# Writes dist/checksums.txt. Fails when an archive is missing, is not the one its
+# build job made (BUILT_CHECKSUMS is build.yml's output) or is one too many: a
+# release publishes every archive in dist/.
 set -euo pipefail
 cd dist
+rm -f checksums.txt
+files=(*)
+if [ ${#files[@]} != 6 ]; then
+  echo "::error::dist/ holds ${files[*]}, not the six archives" >&2
+  exit 1
+fi
 sum=(sha256sum)
 command -v sha256sum > /dev/null || sum=(shasum -a 256)
 for archive in linux_amd64.tar.gz linux_arm64.tar.gz darwin_amd64.tar.gz \
