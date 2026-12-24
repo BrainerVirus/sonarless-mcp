@@ -42,12 +42,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The last optimization across all crates is most of a build's time.
+      # Optimizing is most of a build's time.
       - name: quick build
         if: ${{ !inputs.release }}
         run: |
           echo CARGO_PROFILE_RELEASE_LTO=off >> "$GITHUB_ENV"
           echo CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 >> "$GITHUB_ENV"
+          echo CARGO_PROFILE_RELEASE_OPT_LEVEL=1 >> "$GITHUB_ENV"
       # Never for a release: that build is signed.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
         if: ${{ !inputs.release }}

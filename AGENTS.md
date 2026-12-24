@@ -18,7 +18,7 @@ go vet ./... && go test ./...         # after changing scripts/ or bench/
 git config core.hooksPath .githooks   # once per clone: local commit-msg check
 ```
 
-CI runs the tests on Linux, macOS and Windows. Join paths with `Path`, never
+CI runs `cargo test` on Linux, macOS and Windows, and the Go tools' tests on the first two. Join paths with `Path`, never
 with `/`, and guard platform-only code with `#[cfg(unix)]` / `#[cfg(windows)]`.
 
 ## Finding your way
