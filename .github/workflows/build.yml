@@ -46,9 +46,11 @@ jobs:
       - name: quick build
         if: ${{ !inputs.release }}
         run: |
-          echo CARGO_PROFILE_RELEASE_LTO=off >> "$GITHUB_ENV"
-          echo CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 >> "$GITHUB_ENV"
-          echo CARGO_PROFILE_RELEASE_OPT_LEVEL=1 >> "$GITHUB_ENV"
+          {
+            echo CARGO_PROFILE_RELEASE_LTO=off
+            echo CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+            echo CARGO_PROFILE_RELEASE_OPT_LEVEL=1
+          } >> "$GITHUB_ENV"
       # Never for a release: that build is signed.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 # zizmor: ignore[cache-poisoning]
         if: ${{ !inputs.release }}

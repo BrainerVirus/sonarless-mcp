@@ -132,13 +132,6 @@ jobs:
     with:
       version: 0.0.0-snapshot
 
-  # TEMPORARY: the real release build, removed before the merge.
-  release-build:
-    uses: ./.github/workflows/build.yml
-    with:
-      version: 0.0.0-rehearsal
-      release: true
-
   # Installs the snapshot with the real install scripts, so install.sh and
   # install.ps1 are exercised on every OS they target.
   installers:
