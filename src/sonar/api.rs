@@ -53,7 +53,7 @@ impl Client {
         Self {
             base_url: base_url.into(),
             auth,
-            agent: http::within(limit),
+            agent: http::within(base_url, limit),
         }
     }
 

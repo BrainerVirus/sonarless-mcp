@@ -1,6 +1,9 @@
 //! Reads and writes values the way Go does: files, labels and messages of the Go
 //! versions of sonarless-mcp use these forms, and both have to understand them.
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::{
+    Timestamp,
+    tz::{Offset, TimeZone},
+};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// How Go writes a time that was never set.
@@ -66,7 +69,10 @@ pub fn rfc3339_nano(t: SystemTime) -> String {
         return ZERO_TIME.into();
     };
     let zone = TimeZone::system();
-    t.display_with_offset(zone.to_offset(t)).to_string()
+    match zone.to_offset(t) {
+        Offset::UTC => t.to_string(), // "Z", like Go, not "+00:00"
+        offset => t.display_with_offset(offset).to_string(),
+    }
 }
 
 /// `t` in local time as RFC 3339, to the second.
@@ -126,7 +132,7 @@ mod tests {
         let t = parse_rfc3339("2026-12-24T00:10:28.123456789-03:00").unwrap();
         assert_eq!(t, parse_rfc3339("2026-12-24T03:10:28.123456789Z").unwrap());
         assert_eq!(parse_rfc3339(&rfc3339_nano(t)), Some(t));
-        assert_eq!(rfc3339(t).len(), "2026-12-24T00:10:28-03:00".len());
+        assert!(!rfc3339(t).contains('.') && !rfc3339(t).ends_with("+00:00"));
         assert_eq!(parse_rfc3339("0001-01-01T00:00:00Z"), None);
     }
 }

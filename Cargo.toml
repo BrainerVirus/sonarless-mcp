@@ -33,7 +33,7 @@ sigstore-types = "0.18"
 sigstore-verify = "0.18"
 tar = { version = "0.4.47", default-features = false }
 tokio = { version = "1.55", default-features = false, features = ["net", "rt", "signal", "sync", "time"] }
-ureq = { version = "3.6", default-features = false, features = ["gzip", "platform-verifier", "rustls-no-provider"] }
+ureq = { version = "3.6", default-features = false, features = ["gzip", "platform-verifier", "rustls-no-provider", "socks-proxy"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]

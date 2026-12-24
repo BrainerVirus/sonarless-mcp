@@ -211,21 +211,18 @@ impl Container {
     /// rejects another program on the port, and it logs no auth failure per poll.
     #[allow(dead_code)] // the backends of `mcp` and `serve`
     pub fn alive(&self) -> bool {
-        self.healthy(&http::within(Duration::from_secs(2)))
+        self.healthy(&http::within(&self.url(), Duration::from_secs(2)))
     }
 
     fn healthy(&self, agent: &ureq::Agent) -> bool {
         agent
             .get(format!("http://127.0.0.1:{}/health", self.port))
-            .config()
-            .proxy(None) // ureq would send loopback requests to HTTP_PROXY
-            .build()
             .call()
             .is_ok_and(|r| r.status() == 200)
     }
 
     fn wait_http(&self) -> Result<()> {
-        let agent = http::within(Duration::from_secs(2));
+        let agent = http::within(&self.url(), Duration::from_secs(2));
         let deadline = Instant::now() + START_TIMEOUT;
         while !self.healthy(&agent) {
             if Instant::now() > deadline {

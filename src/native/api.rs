@@ -113,10 +113,13 @@ impl Server {
 
     fn agent(&self) -> &ureq::Agent {
         self.agent.get_or_init(|| {
-            http::agent(http::Limits {
-                total: None,
-                follow_redirects: true,
-            })
+            http::agent_for(
+                &self.base,
+                http::Limits {
+                    total: None,
+                    follow_redirects: true,
+                },
+            )
         })
     }
 }
