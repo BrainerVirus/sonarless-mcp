@@ -124,9 +124,13 @@ pub fn replace(path: &Path, content: &[u8], mode: u32) -> io::Result<()> {
     create_dir(dir)?;
     let tmp = temp_name(dir, ".sonarless-");
     let written = (|| {
-        create_new(&tmp, mode)?.write_all(content)?;
-        if let Ok(old) = fs::metadata(path) {
-            fs::set_permissions(&tmp, old.permissions())?;
+        match fs::metadata(path) {
+            // Private until it has the old file's permissions: it may hold secrets.
+            Ok(old) => {
+                create_private(&tmp, content)?;
+                fs::set_permissions(&tmp, old.permissions())?;
+            }
+            Err(_) => create_new(&tmp, mode)?.write_all(content)?,
         }
         fs::rename(&tmp, path)
     })();
@@ -165,14 +169,20 @@ pub fn sha256_hex(content: &[u8], n: usize) -> String {
     hex(&sha2::Sha256::digest(content)[..n])
 }
 
-/// The program `name` on PATH, as the OS would run it.
+/// The program `name` on PATH, as the OS would run it, but never from a relative
+/// entry of PATH: in a cloned repository that would be the repository's program.
 pub fn look_path(name: &str) -> Option<PathBuf> {
+    look_in(&std::env::var_os("PATH")?, name)
+}
+
+fn look_in(path: &std::ffi::OsStr, name: &str) -> Option<PathBuf> {
     let exts: &[&str] = if cfg!(windows) {
         &[".exe", ".cmd", ".bat", ".com"]
     } else {
         &[""]
     };
-    std::env::split_paths(&std::env::var_os("PATH")?)
+    std::env::split_paths(path)
+        .filter(|dir| dir.is_absolute())
         .flat_map(|dir| exts.iter().map(move |ext| dir.join(format!("{name}{ext}"))))
         .find(|p| executable(p))
 }
@@ -189,6 +199,20 @@ fn executable(p: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_is_never_found_through_a_relative_path_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        create_new(&dir.path().join("tool"), 0o755).unwrap();
+        let there = dir.path().display().to_string();
+        let up = "../".repeat(40) + there.trim_start_matches('/');
+        assert!(Path::new(&up).join("tool").exists());
+        for (path, found) in [(format!("{up}:"), false), (format!(":.:{there}"), true)] {
+            let want = found.then(|| dir.path().join("tool"));
+            assert_eq!(look_in(path.as_ref(), "tool"), want, "{path}");
+        }
+    }
 
     #[test]
     fn a_lock_excludes_until_it_is_dropped() {

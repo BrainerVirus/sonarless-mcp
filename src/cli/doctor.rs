@@ -1345,7 +1345,7 @@ mod tests {
             for port in [config::SERVER_PORT, config::MCP_PORT, config::GATEWAY_PORT] {
                 cfg.set_for_test(port, &closed_port());
             }
-            let exe = root.join("bin/sonarless-mcp");
+            let exe = root.join("bin").join("sonarless-mcp");
             fs::create_dir_all(exe.parent().unwrap()).unwrap();
             fs::write(&exe, "").unwrap();
             Self {

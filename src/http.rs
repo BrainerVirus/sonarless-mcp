@@ -28,7 +28,7 @@ pub fn agent_for(url: &str, limits: Limits) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .tls_config(tls)
-        .proxy(proxy_for(url, env_var).and_then(|p| Proxy::new(&p).ok()))
+        .proxy(proxy_for(url, env_var).and_then(|p| usable(&p)))
         .timeout_global(limits.total)
         .timeout_connect(Some(Duration::from_secs(30)))
         .input_buffer_size(16 << 10)
@@ -40,6 +40,14 @@ pub fn agent_for(url: &str, limits: Limits) -> ureq::Agent {
         config.max_redirects(0).max_redirects_will_error(false)
     };
     config.build().into()
+}
+
+/// The proxy at `address`. An address that is none fails every request, with a
+/// name that says why: going around the proxy would not be what was asked.
+fn usable(address: &str) -> Option<Proxy> {
+    Proxy::new(address)
+        .or_else(|_| Proxy::new("http://the-proxy-setting-in-the-environment-is.invalid:1"))
+        .ok()
 }
 
 /// An agent for `url`'s server whose requests take at most `total`.

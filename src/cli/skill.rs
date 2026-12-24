@@ -534,7 +534,7 @@ mod tests {
         );
 
         h.write("skills/sonarless-mcp/SKILL.md", "mine");
-        let foreign = format!("{dir}/sonarless-mcp holds a skill sonarless-mcp did not install");
+        let foreign = format!("{} holds a skill sonarless-mcp did not install", copy(&dir));
         let refused = format!("{foreign}; remove it or choose another --dir");
         assert_eq!(call(&h, &["install", "--dir", &dir]).2, Some(refused));
         assert_eq!(call(&h, &["uninstall", "--dir", &dir]).2, Some(foreign));
