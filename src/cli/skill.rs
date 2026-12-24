@@ -446,6 +446,11 @@ mod tests {
         (h, dirs)
     }
 
+    /// The copy in a skills directory, as it is printed.
+    fn copy(dir: &str) -> String {
+        std::path::Path::new(dir).join("sonarless-mcp").display().to_string()
+    }
+
     #[test]
     fn list_shows_each_state_and_what_to_do_about_it() {
         let (h, [current, stale, newer, missing]) = home_with_copies();
@@ -466,9 +471,10 @@ mod tests {
             assert!(err.contains(hint), "{hint} not in {err}");
         }
         let (out, ..) = call(&h, &["list", "--json"]);
-        let first = format!(
-            r#"[{{"dir":"{current}","path":"{current}/sonarless-mcp","version":"2.0.0","state":"current","managed":true}},"#
-        );
+        let path = serde_json::to_string(&copy(&current)).unwrap();
+        let current = serde_json::to_string(&current).unwrap();
+        let first =
+            format!(r#"[{{"dir":{current},"path":{path},"version":"2.0.0","state":"current","managed":true}},"#);
         assert!(out.starts_with(&first), "{out}");
     }
 
@@ -476,7 +482,7 @@ mod tests {
     fn list_says_how_to_update_a_copy_in_a_repository() {
         let h = Home::new("linux");
         fs::create_dir_all(h.env.home.join("app/.git")).unwrap();
-        let dir = h.env.home.join("app/skills");
+        let dir = h.env.home.join("app").join("skills");
         skill::install_dir(&dir, "1.0.0").unwrap();
         skill::record(&h.env, std::slice::from_ref(&dir), "1.0.0");
         let (out, err, _) = call(&h, &["list"]);
@@ -490,18 +496,21 @@ mod tests {
         assert_eq!(
             out,
             format!(
-                "updated\t{current}/sonarless-mcp\t2.0.0\nupdated\t{stale}/sonarless-mcp\t2.0.0\n\
-                 kept\t{newer}/sonarless-mcp\t3.0.0\ndropped\t{missing}/sonarless-mcp\t(missing)\n"
+                "updated\t{}\t2.0.0\nupdated\t{}\t2.0.0\nkept\t{}\t3.0.0\ndropped\t{}\t(missing)\n",
+                copy(&current),
+                copy(&stale),
+                copy(&newer),
+                copy(&missing)
             )
         );
         let (out, ..) = call(&h, &["sync", "--force"]);
-        assert!(out.contains(&format!("updated\t{newer}/sonarless-mcp\t2.0.0")) && !out.contains("dropped"));
+        assert!(out.contains(&format!("updated\t{}\t2.0.0", copy(&newer))) && !out.contains("dropped"));
     }
 
     #[test]
     fn install_print_and_uninstall() {
         let mut h = Home::new("linux");
-        let file = h.env.home.join("skills/sonarless-mcp/SKILL.md");
+        let file = h.env.home.join("skills").join("sonarless-mcp").join("SKILL.md");
         let (out, err, failed) = call(&h, &["install", "--dir", "~/x/../skills"]);
         assert_eq!((out, failed), (format!("{}\n", file.display()), None));
         assert!(err.contains("`sonarless-mcp skill list` shows every copy"));
@@ -511,7 +520,7 @@ mod tests {
 
         let dir = h.env.home.join("skills").display().to_string();
         let (_, err, failed) = call(&h, &["uninstall", "--dir", &dir]);
-        assert_eq!((err, failed), (format!("Removed {dir}/sonarless-mcp\n"), None));
+        assert_eq!((err, failed), (format!("Removed {}\n", copy(&dir)), None));
         assert!(!file.exists());
         assert_eq!(call(&h, &["list", "--json"]).0, "[]\n");
         assert!(call(&h, &["uninstall"]).2.unwrap().starts_with("--dir is required"));

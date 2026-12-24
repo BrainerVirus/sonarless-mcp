@@ -256,9 +256,7 @@ fn register(env: &clients::Env, chosen: &[Client], exe: &str, stdio: bool) -> Re
 
 /// The path client configs name.
 pub fn client_exe() -> Result<String> {
-    let exe = super::installed_exe()?.to_string_lossy().into_owned();
-    // Windows resolves links to a verbatim path, which a client may not run.
-    Ok(exe.strip_prefix(r"\\?\").map(Into::into).unwrap_or(exe))
+    Ok(super::installed_exe()?.to_string_lossy().into())
 }
 
 /// Where direct client entries point.

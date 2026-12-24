@@ -214,7 +214,7 @@ fn io_error(what: &str, path: &Path, e: &io::Error) -> anyhow::Error {
 /// link them into place), because replacing the link with a file would detach it
 /// from the managed copy.
 fn target_of(file: &Path) -> Result<PathBuf> {
-    let file = file.canonicalize().unwrap_or_else(|_| file.into());
+    let file = crate::files::real_path(file).unwrap_or_else(|_| file.into());
     if let Some(dir) = file.parent() {
         let mut b = fs::DirBuilder::new();
         b.recursive(true);
@@ -1112,7 +1112,8 @@ env_http_headers = { "X-Sonarless-Workspace" = "PWD" }
             ("/a/b", "../../../c", "/c"),
             ("a", "../../b", "../b"),
         ] {
-            assert_eq!(at(Path::new(dir), under).to_str(), Some(want));
+            let want = want.replace('/', std::path::MAIN_SEPARATOR_STR);
+            assert_eq!(at(Path::new(dir), under).to_str(), Some(&*want));
         }
     }
 }

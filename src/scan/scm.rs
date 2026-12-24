@@ -62,7 +62,7 @@ fn shallow(git_dir: &Path) -> bool {
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
-    let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| clean(p));
+    let real = |p: &Path| crate::files::real_path(p).unwrap_or_else(|_| clean(p));
     let (a, b) = (real(a), real(b));
     if cfg!(windows) {
         return a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase();

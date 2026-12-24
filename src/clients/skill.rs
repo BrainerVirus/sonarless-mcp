@@ -310,7 +310,7 @@ fn managed(e: &Env, dir: &Path) -> bool {
 fn copy_id(dir: &Path) -> (PathBuf, bool) {
     let path = slot(dir);
     let link = path.is_symlink();
-    (path.canonicalize().unwrap_or(path), link)
+    (files::real_path(&path).unwrap_or(path), link)
 }
 
 // --- the registry ---
@@ -772,6 +772,7 @@ mod tests {
         assert!(untouched(&own));
     }
 
+    #[cfg(unix)] // the paths in it are
     #[test]
     fn a_registry_go_wrote_is_read_and_written_back_byte_for_byte() {
         let h = Home::new("linux");

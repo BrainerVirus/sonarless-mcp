@@ -322,7 +322,7 @@ impl Upgrader {
     /// Downloads and verifies a release, runs the new binary's `version` and
     /// swaps it in for the running binary. Any failure leaves it untouched.
     fn install(&self, rel: &Release, allow_unsigned: bool) -> Result<Done, Error> {
-        let exe = resolved(&self.exe);
+        let exe = files::real_path(&self.exe).unwrap_or_else(|_| self.exe.clone());
         let latest = rel.version();
         let _lock = files::lock(&self.cache_dir, "update.lock")
             .map_err(|e| Error::Other(format!("cannot lock {}: {e}", self.cache_dir.display())))?;
@@ -356,19 +356,6 @@ impl Upgrader {
             ))),
             Err(e) => Err(e),
         }
-    }
-}
-
-/// `exe` with symlinks resolved, so an upgrade replaces the binary and not the
-/// link to it.
-fn resolved(exe: &Path) -> PathBuf {
-    let Ok(path) = exe.canonicalize() else {
-        return exe.into();
-    };
-    // Windows answers with a verbatim path (\\?\C:\...), which nobody should read.
-    match path.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
-        Some(plain) if !plain.starts_with("UNC") => plain.into(),
-        _ => path,
     }
 }
 

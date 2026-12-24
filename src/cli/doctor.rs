@@ -530,9 +530,8 @@ impl<'a> Machine<'a> {
 
 /// `path` with symlinks resolved, if it exists.
 fn resolved(path: &Path) -> String {
-    let path = path.canonicalize().unwrap_or_else(|_| path.into());
-    let path = path.to_string_lossy();
-    path.strip_prefix(r"\\?\").unwrap_or(&path).into()
+    let path = files::real_path(path).unwrap_or_else(|_| path.into());
+    path.to_string_lossy().into()
 }
 
 /// "2026-12-24", in local time; Go's zero time when there is none.
@@ -1339,7 +1338,7 @@ mod tests {
         fn new(docker: FakeDocker) -> Self {
             let mut home = Home::new("linux");
             home.env.look = Box::new(|_| None);
-            let root = home.dir.path().canonicalize().unwrap();
+            let root = files::real_path(home.dir.path()).unwrap();
             let mut cfg = Config::for_test(root.join("sonarless"));
             cfg.set_for_test(config::INSTANCE, "doctest");
             cfg.set_for_test(config::MCP_ENGINE, "java"); // the container checks; native has its own test
@@ -1700,7 +1699,7 @@ mod tests {
                 "SONARLESS_INSTANCE",
             ]
             .iter()
-            .filter_map(|k| Some(format!("Environment=\"{k}={}\"\n", env_var(k)?)))
+            .filter_map(|k| Some(format!("Environment=\"{k}={}\"\n", (m.clients.var)(k)?)))
             .collect();
             let exe = m.probes.exe.clone();
             let mut check = |text: String| {
@@ -1917,7 +1916,7 @@ mod tests {
         f.version = "2.0.0";
         f.detect(&["claude"]);
         f.with(|m| {
-            let dir = m.clients.home.join(".claude/skills");
+            let dir = m.clients.home.join(".claude").join("skills");
             let c = m.check_skill();
             expect(
                 &c,

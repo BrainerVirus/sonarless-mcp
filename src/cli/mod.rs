@@ -273,7 +273,7 @@ pub fn ignored_args() -> Arg {
 /// This binary with symlinks resolved: what client configs and services point at.
 pub fn installed_exe() -> Result<PathBuf> {
     let exe = crate::process::current_exe()?;
-    Ok(exe.canonicalize().unwrap_or(exe))
+    Ok(crate::files::real_path(&exe).unwrap_or(exe))
 }
 
 /// The parsed value of an optional string argument.

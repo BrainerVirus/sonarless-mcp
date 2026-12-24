@@ -96,6 +96,16 @@ pub fn chmod(path: &Path, mode: u32) -> io::Result<()> {
     }
 }
 
+/// `path` with its links resolved, as other programs can use it: Windows answers
+/// with a verbatim path (`\\?\C:\...`), which many of them reject.
+pub fn real_path(path: &Path) -> io::Result<PathBuf> {
+    let real = path.canonicalize()?;
+    Ok(match real.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+        Some(drive) if drive.as_bytes().get(1) == Some(&b':') => drive.into(),
+        _ => real,
+    })
+}
+
 /// A name in `dir` no other process or thread uses.
 pub fn temp_name(dir: &Path, prefix: &str) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);

@@ -262,7 +262,7 @@ pub struct Fixture {
 impl Fixture {
     pub fn new(current: &str, releases: &[FakeRelease]) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let bin = dir.path().canonicalize().unwrap().join("bin");
+        let bin = crate::files::real_path(dir.path()).unwrap().join("bin");
         fs::create_dir(&bin).unwrap();
         let exe = bin.join("sonarless-mcp");
         fs::write(&exe, format!("installed {current}")).unwrap();
