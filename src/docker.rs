@@ -1,12 +1,14 @@
 //! A thin wrapper over the docker CLI. Shelling out keeps the binary small and
 //! behaves the same on Linux, macOS and Windows (Docker Desktop), with no daemon
 //! API versioning to track.
+use crate::process;
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::File;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
+use std::time::Duration;
 
 /// A container, network, volume or image that doesn't exist.
 #[derive(Debug)]
@@ -33,7 +35,7 @@ pub fn command<S: AsRef<std::ffi::OsStr>>(args: &[S]) -> Result<Command> {
     {
         bail!("refusing to run {} from a test: put a fake docker on PATH", p.display());
     }
-    let mut c = crate::process::command("docker");
+    let mut c = process::command("docker");
     c.args(args).stdin(Stdio::null());
     Ok(c)
 }
@@ -44,6 +46,16 @@ pub fn run<S: AsRef<str>>(args: &[S]) -> Result<String> {
     let out = command(&args)?
         .output()
         .with_context(|| format!("docker {}", args[0]))?;
+    stdout(args[0], out)
+}
+
+/// `run` for at most `limit`: a daemon that hangs must not hang the caller.
+pub fn run_within(limit: Duration, args: &[&str]) -> Result<String> {
+    let out = process::output_within(command(args)?, limit).with_context(|| format!("docker {}", args[0]))?;
+    stdout(args[0], out)
+}
+
+fn stdout(verb: &str, out: Output) -> Result<String> {
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).trim().into());
     }
@@ -52,8 +64,7 @@ pub fn run<S: AsRef<str>>(args: &[S]) -> Result<String> {
         return Err(NotFound(msg).into());
     }
     bail!(
-        "docker {}: {}",
-        args[0],
+        "docker {verb}: {}",
         if msg.is_empty() { out.status.to_string() } else { msg }
     )
 }

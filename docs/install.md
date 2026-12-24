@@ -71,10 +71,10 @@ cargo install --locked --git https://github.com/BrainerVirus/sonarless-mcp
 sonarless-mcp setup
 ```
 
-This is a development build: it never upgrades itself. `sonarless-mcp upgrade`
-prints the `cargo install` command for the latest release (or the one named by
-`--version`), changes nothing and exits 1. To switch to a self-upgrading
-release binary, run the installer above.
+This is a development build: it never upgrades itself, and
+`sonarless-mcp upgrade` says so and exits 1. Run the `cargo install` line again
+(with `--force`) to update it, or the installer above to switch to a
+self-upgrading release.
 
 Up to v0.24 sonarless-mcp was a Go program and `go install` built it; that no
 longer works for newer releases. A copy installed that way does not upgrade

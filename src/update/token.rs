@@ -3,12 +3,9 @@
 //! public releases. It is only ever sent to the REST API root, never logged or
 //! printed.
 use crate::process;
-use std::io::{self, Read};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::Command;
 use std::sync::OnceLock;
-use std::sync::mpsc::channel;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Bounds `gh auth token`: a token is a convenience, never a wait.
 const GH_TIMEOUT: Duration = Duration::from_secs(1);
@@ -37,59 +34,16 @@ fn resolve(env: impl Fn(&str) -> Option<String>, gh: impl FnOnce() -> Option<Str
 /// The token of the GitHub CLI's github.com login, or none when gh is not
 /// logged in or takes longer than a second.
 fn gh_token(mut gh: Command) -> Option<String> {
-    gh.args(["auth", "token", "--hostname", "github.com"])
-        .stderr(Stdio::null());
-    let (status, out) = output_within(gh, GH_TIMEOUT).ok()?;
-    let token = String::from_utf8(out).ok()?.trim().to_owned();
-    (status.success() && !token.is_empty() && !token.contains(char::is_whitespace)).then_some(token)
-}
-
-/// Runs `cmd` for at most `limit` and returns its status and the first MiB of
-/// its stdout.
-fn output_within(mut cmd: Command, limit: Duration) -> io::Result<(ExitStatus, Vec<u8>)> {
-    let (reader, writer) = io::pipe()?;
-    cmd.stdout(writer);
-    collect(cmd, reader, limit)
-}
-
-/// `output_within` with stderr in the same output.
-pub(super) fn combined_output_within(mut cmd: Command, limit: Duration) -> io::Result<(ExitStatus, Vec<u8>)> {
-    let (reader, writer) = io::pipe()?;
-    cmd.stdout(writer.try_clone()?).stderr(writer);
-    collect(cmd, reader, limit)
-}
-
-fn collect(mut cmd: Command, reader: io::PipeReader, limit: Duration) -> io::Result<(ExitStatus, Vec<u8>)> {
-    let until = Instant::now() + limit;
-    let mut child = cmd.stdin(Stdio::null()).spawn()?;
-    drop(cmd); // its end of the pipe would keep the reader waiting
-    let (done, output) = channel();
-    thread::spawn(move || {
-        let mut out = vec![];
-        let read = reader.take(1 << 20).read_to_end(&mut out);
-        let _ = done.send(read.map(|_| out));
-    });
-    // Waiting on the channel, not the pipe: a grandchild left holding it must not
-    // stall us either.
-    if let Ok(out) = output.recv_timeout(limit) {
-        while Instant::now() < until {
-            if let Some(status) = child.try_wait()? {
-                return Ok((status, out?));
-            }
-            thread::sleep(Duration::from_millis(2));
-        }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    Err(io::Error::new(
-        io::ErrorKind::TimedOut,
-        format!("not finished after {}", crate::gofmt::duration(limit)),
-    ))
+    gh.args(["auth", "token", "--hostname", "github.com"]);
+    let out = process::output_within(gh, GH_TIMEOUT).ok()?;
+    let token = String::from_utf8(out.stdout).ok()?.trim().to_owned();
+    (out.status.success() && !token.is_empty() && !token.contains(char::is_whitespace)).then_some(token)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[test]
     fn the_environment_comes_before_gh() {

@@ -4,7 +4,6 @@
 //! count.
 pub mod autostart;
 pub mod json;
-mod semver;
 pub mod skill;
 mod toml;
 #[path = "../tui.rs"]

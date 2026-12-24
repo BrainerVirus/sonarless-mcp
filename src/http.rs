@@ -42,11 +42,6 @@ pub fn agent_for(url: &str, limits: Limits) -> ureq::Agent {
     config.build().into()
 }
 
-/// `agent_for` GitHub and other public https servers.
-pub fn agent(limits: Limits) -> ureq::Agent {
-    agent_for("https://github.com", limits)
-}
-
 /// An agent for `url`'s server whose requests take at most `total`.
 pub fn within(url: &str, total: Duration) -> ureq::Agent {
     let limits = Limits {

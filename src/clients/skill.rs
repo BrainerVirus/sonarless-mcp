@@ -2,9 +2,9 @@
 //! the registry of those copies with the sync that keeps them at the running
 //! version. The registry is ported from ytrack (github.com/BrainerVirus/youtrack-cli,
 //! internal/skill).
-use super::semver::{is_release, newer};
 use super::{Client, Env, at, io_error, json};
 use crate::files;
+use crate::update::{is_release, newer};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;

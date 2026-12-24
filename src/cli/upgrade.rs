@@ -297,7 +297,7 @@ fn refresh_image(cfg: &Config, stamp: &str) {
     }
     let image = cfg.get(MCP_IMAGE);
     let before = docker::image_id(image);
-    if let Err(e) = docker::run(&["pull", "-q", image]) {
+    if let Err(e) = docker::run_within(UPGRADE_LIMIT, &["pull", "-q", image]) {
         eprintln!("{stamp}pull {image}: {e}");
     } else if docker::image_id(image) != before {
         println!("{stamp}pulled a newer {image}; used from the next MCP start");

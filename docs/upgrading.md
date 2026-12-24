@@ -35,8 +35,8 @@ silently. Restart your AI clients to use the new binary; the gateway restarts
 itself when its binary changes.
 
 A development build (`cargo install`, `cargo build`) never upgrades itself:
-`upgrade` prints the `cargo install` command on stdout instead, changes nothing
-and exits 1.
+`upgrade` says so, changes nothing and exits 1. `upgrade --version v1.2.3`
+replaces it with that signed release.
 
 ### From the Go version
 

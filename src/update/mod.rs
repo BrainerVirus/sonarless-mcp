@@ -118,12 +118,12 @@ pub fn run_binary(exe: &Path, args: &[&str]) -> Ran {
     cmd.args(args)
         .env(config::AUTO_UPDATE, "false")
         .env(config::UPDATE_NOTICE, "false");
-    match token::combined_output_within(cmd, Duration::from_secs(60)) {
-        Ok((status, output)) => Ran {
-            output,
-            error: (!status.success()).then(|| match status.code() {
+    match crate::process::output_within(cmd, Duration::from_secs(60)) {
+        Ok(out) => Ran {
+            output: [out.stdout, out.stderr].concat(),
+            error: (!out.status.success()).then(|| match out.status.code() {
                 Some(code) => format!("exit status {code}"),
-                None => status.to_string(),
+                None => out.status.to_string(),
             }),
         },
         Err(e) => Ran {
