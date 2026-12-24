@@ -6,13 +6,16 @@
 # Environment: BUILT_VERSION, and GITHUB_SHA, the commit this run releases.
 set -eu
 tag="v$BUILT_VERSION"
-if [ -n "$(git ls-remote origin "refs/tags/$tag")" ]; then
+# Assigned first: set -e does not see a lookup fail inside a test.
+found=$(git ls-remote origin "refs/tags/$tag")
+if [ -n "$found" ]; then
   echo "$tag is published."
   exit 0
 fi
-main=$(git ls-remote origin refs/heads/main | cut -f1)
+main=$(git ls-remote origin refs/heads/main)
+main=${main%%[[:space:]]*}
 if [ -n "$main" ] && [ "$main" != "$GITHUB_SHA" ]; then
-  text="$tag was not published: main moved from ${GITHUB_SHA:0:7} to ${main:0:7} during this run. The release run of ${main:0:7} publishes it."
+  text="$tag was not published: main moved from ${GITHUB_SHA:0:7} to ${main:0:7} during this run. The release run of ${main:0:7} should publish these changes."
   echo "::warning title=Nothing was released::$text"
   echo "> [!WARNING]
 > $text" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
