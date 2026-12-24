@@ -615,7 +615,9 @@ fn claude_remove(e: &Env, name: &str) -> Result<()> {
 /// tools upfront, which registering again would drop.
 fn keep_always_load(args: Vec<String>, before: Option<String>) -> Vec<String> {
     let before: Option<Value> = before.and_then(|b| serde_json::from_str(&b).ok());
-    let Some(choice) = before.as_ref().and_then(|b| b.get("alwaysLoad")) else {
+    let choice = before.as_ref().and_then(|b| b.get("alwaysLoad"));
+    // Claude Code refuses anything but true and false.
+    let Some(choice) = choice.filter(|c| c.is_boolean()) else {
         return args;
     };
     let (name, mut entry) = match &args[..] {
@@ -1140,6 +1142,9 @@ env_http_headers = { "X-Sonarless-Workspace" = "PWD" }
             .map(String::from)
             .to_vec();
         assert_eq!(keep_always_load(args.clone(), None), args);
+        for invalid in [r#"{"alwaysLoad":null}"#, r#"{"alwaysLoad":"false"}"#, "[", "0"] {
+            assert_eq!(keep_always_load(args.clone(), Some(invalid.into())), args, "{invalid}");
+        }
         let kept = keep_always_load(args, Some(r#"{"alwaysLoad":true}"#.into()));
         assert_eq!(kept[4], r#"{"type":"http","url":"u","alwaysLoad":true}"#);
     }
