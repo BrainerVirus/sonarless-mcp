@@ -128,10 +128,12 @@ impl Engine {
 
     /// Answers one request with the caller's SonarQube token.
     pub fn answer(&self, token: &str, method: &str, params: Option<&RawValue>) -> Answer {
+        let given = params.is_some();
         let params: Value = params
             .and_then(|p| serde_json::from_str(p.get()).ok())
             .unwrap_or_default();
         match method {
+            "tools/call" if !given => invalid_params("params are missing"),
             "initialize" => Answer::Result(raw(&initialize(&params))),
             "ping" => Answer::Result(raw(&json!({}))),
             "tools/list" => {
@@ -149,7 +151,14 @@ impl Engine {
     /// Runs one tools/call. A protocol problem (unknown tool) is a JSON-RPC
     /// error; everything else is a tool result, isError set on failure.
     fn call(&self, token: &str, mut params: Value) -> Answer {
-        let name = params["name"].as_str().unwrap_or_default().to_owned();
+        if !params.is_object() && !params.is_null() {
+            return invalid_params("params must be an object");
+        }
+        let name = match params.get("name") {
+            Some(Value::String(name)) => name.clone(),
+            None | Some(Value::Null) => String::new(),
+            Some(_) => return invalid_params("name must be a string"),
+        };
         let args = match params.get_mut("arguments").map(Value::take) {
             Some(Value::Object(args)) => Args(args),
             _ => Args(Map::new()),
@@ -171,6 +180,13 @@ impl Engine {
             Some(Err(ToolError::Unauthorized)) => Answer::Unauthorized,
             Some(Err(e)) => tool_result(e.message(), true),
         }
+    }
+}
+
+fn invalid_params(why: &str) -> Answer {
+    Answer::Error {
+        code: -32602,
+        message: format!("Invalid params: {why}"),
     }
 }
 
@@ -201,4 +217,25 @@ fn initialize(params: &Value) -> Value {
         "serverInfo": {"name": SERVER_NAME, "version": format!("{UPSTREAM_VERSION}+sonarless.{}", crate::version())},
         "instructions": INSTRUCTIONS,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_malformed_call_is_not_an_unknown_tool() {
+        let engine = super::Engine::new("http://127.0.0.1:1", "", false);
+        for (params, want) in [
+            (Some(r#"{"name":5}"#), -32602),
+            (Some("[1]"), -32602),
+            (None, -32602),
+            (Some("null"), -32601),
+            (Some(r#"{"name":"nope"}"#), -32601),
+        ] {
+            let params = params.map(|p| serde_json::value::RawValue::from_string(p.into()).unwrap());
+            match engine.answer("t", "tools/call", params.as_deref()) {
+                super::Answer::Error { code, .. } => assert_eq!(code, want, "{params:?}"),
+                _ => panic!("{params:?} was answered"),
+            }
+        }
+    }
 }
