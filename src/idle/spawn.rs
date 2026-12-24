@@ -44,6 +44,7 @@ pub fn detached_exe(exe: &Path, cfg: &Config, log_name: &str, args: &[&str]) -> 
 /// files it opens itself, so an inherited one would otherwise stay open in the
 /// daemon for its whole life.
 #[cfg(unix)]
+#[allow(unsafe_code)]
 fn detach(cmd: &mut Command) {
     use std::os::unix::process::CommandExt;
     let dir = if Path::new("/proc/self/fd").exists() {
@@ -58,20 +59,13 @@ fn detach(cmd: &mut Command) {
             .and_then(|n| n.parse::<i32>().ok())
             .filter(|fd| *fd > 2)
         {
-            // SAFETY: setting a flag on a descriptor; a closed one is an ignored error.
-            unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+            // SAFETY: only a flag is set, and one just closed (the listing's own) is an ignored error.
+            let fd = unsafe { std::os::fd::BorrowedFd::borrow_raw(fd) };
+            let _ = rustix::io::fcntl_setfd(fd, rustix::io::FdFlags::CLOEXEC);
         }
     }
     // SAFETY: setsid is async-signal-safe, all that runs between fork and exec.
-    unsafe {
-        cmd.pre_exec(|| {
-            if libc::setsid() < 0 {
-                Err(std::io::Error::last_os_error())
-            } else {
-                Ok(())
-            }
-        });
-    }
+    unsafe { cmd.pre_exec(|| rustix::process::setsid().map(drop).map_err(Into::into)) };
 }
 
 /// Runs the command without a console, outside the client's process group.
@@ -89,15 +83,15 @@ fn detach(cmd: &mut Command) {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::fd::AsRawFd;
 
     #[test]
     fn a_detached_child_does_not_inherit_inherited_descriptors() {
         let dir = tempfile::tempdir().unwrap();
         let f = File::create(dir.path().join("lock")).unwrap();
         // An inherited descriptor arrives without close-on-exec, like this copy.
-        // SAFETY: duplicating a descriptor this test owns.
-        let copy = unsafe { OwnedFd::from_raw_fd(libc::fcntl(f.as_raw_fd(), libc::F_DUPFD, 100)) };
+        let copy = rustix::io::fcntl_dupfd_cloexec(&f, 100).unwrap();
+        rustix::io::fcntl_setfd(&copy, rustix::io::FdFlags::empty()).unwrap();
         let mut cmd = Command::new("sh");
         cmd.args(["-c", "ls /dev/fd"]);
         detach(&mut cmd);

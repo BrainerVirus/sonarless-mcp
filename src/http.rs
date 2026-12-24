@@ -15,7 +15,8 @@ pub struct Limits {
 
 /// An agent with these limits and sonarless-mcp's user agent.
 pub fn agent(limits: Limits) -> ureq::Agent {
-    static PROVIDER: LazyLock<Arc<rustls::crypto::CryptoProvider>> = LazyLock::new(|| Arc::new(ring_provider()));
+    static PROVIDER: LazyLock<Arc<rustls::crypto::CryptoProvider>> =
+        LazyLock::new(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
     let tls = TlsConfig::builder()
         .root_certs(RootCerts::PlatformVerifier)
         .unversioned_rustls_crypto_provider(PROVIDER.clone())
@@ -34,13 +35,6 @@ pub fn agent(limits: Limits) -> ureq::Agent {
         config.max_redirects(0).max_redirects_will_error(false)
     };
     config.build().into()
-}
-
-/// ring rather than aws-lc: it cross-compiles to every platform a release has.
-/// Its only drawback, no post-quantum key exchange, is what the deprecation says.
-#[allow(deprecated)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
 }
 
 /// An agent whose requests take at most `total`.
@@ -81,35 +75,8 @@ pub fn push_escaped(out: &mut String, s: &str) {
     }
 }
 
-/// Standard base64, for basic auth.
-pub fn base64(b: &[u8]) -> String {
-    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in b.chunks(3) {
-        let n = chunk.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - chunk.len()));
-        for i in 0..4 {
-            let digit = DIGITS[(n >> (18 - 6 * i) & 63) as usize] as char;
-            out.push(if i <= chunk.len() { digit } else { '=' });
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn base64_pads() {
-        for (text, want) in [
-            ("", ""),
-            ("a", "YQ=="),
-            ("ab", "YWI="),
-            ("abc", "YWJj"),
-            ("admin:admin", "YWRtaW46YWRtaW4="),
-        ] {
-            assert_eq!(super::base64(text.as_bytes()), want);
-        }
-    }
-
     #[test]
     fn parameters_are_sorted_and_escaped() {
         assert_eq!(super::encode(&[("q", "a b&ü"), ("p", "1")]), "p=1&q=a+b%26%C3%BC");

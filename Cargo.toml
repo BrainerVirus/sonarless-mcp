@@ -2,34 +2,54 @@
 name = "sonarless-mcp"
 version = "0.0.0" # releases stamp theirs through SONARLESS_BUILD_VERSION (build.rs)
 edition = "2024"
-rust-version = "1.96"
+rust-version = "1.100"
 license = "MIT"
 publish = false
 
 [dependencies]
-anyhow = "1"
-clap = { version = "4.5", default-features = false, features = ["std", "help", "usage", "suggestions", "error-context", "string", "wrap_help"] }
-clap_complete = "4.5"
-crossterm = "0.29"
-flate2 = "1"
-quick-xml = "0.38"
-regex-lite = "0.1"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-rpassword = "7"
+anyhow = "1.0.105"
+base64 = "0.23"
+clap = { version = "4.6.10", default-features = false, features = ["std", "help", "usage", "suggestions", "error-context", "string", "wrap_help"] }
+clap_complete = "4.6.12"
+crossterm = { version = "0.29", default-features = false, features = ["events", "windows"] }
+flate2 = "1.1.11"
+getrandom = "0.4"
+http-body-util = "0.1"
+# The gateway only: one thread, connections as tasks.
+hyper = { version = "1.13", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system"] }
+quick-xml = "0.43"
+regex-lite = "0.1.9"
+rpassword = "7.5"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["arbitrary_precision", "preserve_order", "raw_value"] }
-serde_with = { version = "3", default-features = false, features = ["macros"] }
-sha2 = "0.10"
-tar = { version = "0.4", default-features = false }
-tiny_http = "0.12"
-ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier", "gzip"] }
-zip = { version = "6", default-features = false, features = ["deflate"] }
+serde_with = { version = "3.25", default-features = false, features = ["macros"] }
+sha2 = "0.11"
+# Release signatures, checked during an upgrade only.
+sigstore-trust-root = "0.18"
+sigstore-types = "0.18"
+sigstore-verify = "0.18"
+tar = { version = "0.4.47", default-features = false }
+tokio = { version = "1.55", default-features = false, features = ["net", "rt", "signal", "sync", "time"] }
+ureq = { version = "3.6", default-features = false, features = ["gzip", "platform-verifier", "rustls-no-provider"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+rustix = { version = "1.1", features = ["process"] }
 
 [dev-dependencies]
-tempfile = "3"
+tempfile = "3.27"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+dbg_macro = "warn"
+print_stdout = "allow"
+todo = "warn"
+undocumented_unsafe_blocks = "deny"
 
 [profile.release]
 codegen-units = 1

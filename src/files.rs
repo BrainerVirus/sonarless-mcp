@@ -3,7 +3,7 @@
 //! Unix, LockFileEx on Windows, on the same files), so both exclude each other
 //! while an upgrade is under way.
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -119,27 +119,8 @@ pub fn write_private(path: &Path, content: &[u8]) -> io::Result<()> {
 /// `n` random bytes from the OS, in hex.
 pub fn random_hex(n: usize) -> io::Result<String> {
     let mut b = vec![0; n];
-    #[cfg(unix)]
-    File::open("/dev/urandom")?.read_exact(&mut b)?;
-    #[cfg(windows)]
-    windows_random(&mut b)?;
+    getrandom::fill(&mut b).map_err(io::Error::other)?;
     Ok(hex(&b))
-}
-
-#[cfg(windows)]
-fn windows_random(b: &mut [u8]) -> io::Result<()> {
-    #[link(name = "advapi32")]
-    unsafe extern "system" {
-        /// RtlGenRandom.
-        fn SystemFunction036(buffer: *mut u8, len: u32) -> u8;
-    }
-    // SAFETY: the buffer is valid for its length for the whole call.
-    let ok = unsafe { SystemFunction036(b.as_mut_ptr(), b.len() as u32) };
-    if ok == 0 {
-        Err(io::Error::other("no random bytes from the system"))
-    } else {
-        Ok(())
-    }
 }
 
 pub fn hex(b: &[u8]) -> String {

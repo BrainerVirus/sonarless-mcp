@@ -298,15 +298,14 @@ fn pom_values(text: &str) -> Option<Vec<(String, String)>> {
     loop {
         match reader.read_event().ok()? {
             Event::Start(e) => {
-                path.push(String::from_utf8_lossy(e.local_name().as_ref()).into());
+                path.push(e.local_name().as_ref().to_owned());
                 value.clear();
             }
-            Event::Text(t) => value += &t.decode().ok()?,
+            Event::Text(t) => value += &t,
             Event::GeneralRef(r) => {
-                let name = r.decode().ok()?;
-                value += quick_xml::escape::resolve_predefined_entity(&name).unwrap_or_default();
+                value += quick_xml::escape::resolve_predefined_entity(&r).unwrap_or_default();
             }
-            Event::CData(t) => value += &t.decode().ok()?,
+            Event::CData(t) => value += &t,
             Event::End(_) => {
                 if path.len() > 1 {
                     out.push((path[1..].join("/"), value.trim().into()));

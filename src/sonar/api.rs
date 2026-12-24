@@ -1,6 +1,7 @@
 //! Calls the SonarQube Web API.
 use crate::http;
 use anyhow::{Result, bail};
+use base64::prelude::{BASE64_STANDARD, Engine};
 use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde_json::value::RawValue;
@@ -48,7 +49,7 @@ impl Client {
 
     /// A client whose requests take at most `limit`.
     pub fn within(base_url: &str, user: &str, pass: &str, limit: Duration) -> Self {
-        let auth = (!user.is_empty()).then(|| format!("Basic {}", http::base64(format!("{user}:{pass}").as_bytes())));
+        let auth = (!user.is_empty()).then(|| format!("Basic {}", BASE64_STANDARD.encode(format!("{user}:{pass}"))));
         Self {
             base_url: base_url.into(),
             auth,
