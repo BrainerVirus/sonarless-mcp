@@ -3,6 +3,7 @@ use super::{Env, Verb, dir_arg, skill, text};
 use crate::clients::{self, find_sonarqube_credentials};
 use crate::config::{Config, env_var};
 use crate::docker;
+use crate::http;
 use crate::project::Project;
 use crate::remote::{self, Api, Found, Remote, Resolution};
 use crate::sonar::Client;
@@ -182,7 +183,11 @@ fn update(args: &ArgMatches) -> Result<()> {
 fn save(cfg: &Config, r: Remote, token: &str) -> Result<String> {
     let client = Client::within(r.url.trim_end_matches('/'), token, "", Duration::from_secs(30));
     // Offline or VPN down: save now, verify on first use.
-    let reachable = client.status().map_or_else(|e| status_of(&e).is_some(), |_| true);
+    let status = client.status();
+    if let Some(why) = status.as_ref().err().and_then(http::leaves_https) {
+        bail!(why);
+    }
+    let reachable = status.map_or_else(|e| status_of(&e).is_some(), |_| true);
     if reachable && !client.valid() {
         bail!("{} rejected the token", r.url);
     }

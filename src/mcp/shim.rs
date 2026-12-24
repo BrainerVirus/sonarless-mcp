@@ -96,7 +96,7 @@ pub struct Shim {
     pub project: Option<Project>,
     pub log: Log,
     /// sonarless-mcp's own tools.
-    pub local: Vec<LocalTool>,
+    pub local: Box<dyn Fn() -> Vec<LocalTool> + Send + Sync>,
     /// Served over HTTP by the gateway: a cold start waits longer before it is
     /// answered without SonarQube's tools.
     pub stateless: bool,
@@ -149,7 +149,7 @@ impl Shim {
             cfg,
             project,
             log,
-            local: vec![],
+            local: Box::new(Vec::new),
             stateless: false,
             ask_workspace: false,
             notify: None,
@@ -365,6 +365,9 @@ impl Shim {
             if let Some(note) = &scan_note {
                 r.append(note);
             }
+            if self.ask_workspace && r.is_tool_error() {
+                r.append(&format!("sonarless-mcp: {}", workspace::REMINDER));
+            }
             if !routed.notes.is_empty() {
                 r.append(&format!("sonarless-mcp: {}", routed.notes.join(" ")));
             }
@@ -405,8 +408,8 @@ impl Shim {
         }
     }
 
-    fn local_tool(&self, name: &str) -> Option<&LocalTool> {
-        self.local.iter().find(|t| t.definition["name"] == name)
+    fn local_tool(&self, name: &str) -> Option<LocalTool> {
+        (self.local)().into_iter().find(|t| t.definition["name"] == name)
     }
 
     /// How the first boot ended, waiting for it at most `limit` (none: until it ends).
@@ -468,7 +471,7 @@ impl Shim {
     /// without a client restart: the remote backends are rebuilt, the booted local
     /// one is kept, and clients are told the tool list (its `server` choices)
     /// changed.
-    fn reload_remotes(&self) {
+    pub fn reload_remotes(&self) {
         let Some(reload) = &self.reload else { return };
         let stamp = self.remotes_stamp();
         // Held while the files are read: a request that arrives meanwhile must see

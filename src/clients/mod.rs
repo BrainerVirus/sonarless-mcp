@@ -488,10 +488,12 @@ impl Client {
 
     /// Why an entry cannot be looked up in a config that names sonarless-mcp: it is
     /// not plain JSON (a comment, say).
-    fn unreadable(self, e: &Env) -> Option<anyhow::Error> {
+    pub fn unreadable(self, e: &Env) -> Option<anyhow::Error> {
+        let why = |file: &Path| json::unreadable(file, "sonarless-mcp");
         match self {
             Self::Claude | Self::Codex => None,
-            _ => json::unreadable(&self.file(e), "sonarless-mcp"),
+            Self::Vscode => why(&self.file(e)).or_else(|| why(&vscode_legacy_file(e))),
+            _ => why(&self.file(e)),
         }
     }
 

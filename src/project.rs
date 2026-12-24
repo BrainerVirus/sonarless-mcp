@@ -136,34 +136,49 @@ const WEAK_MARKERS: [&str; 5] = [
 /// The project root for `dir`: the topmost dir between dir and its git root
 /// holding a strong marker (so a Maven/Gradle module resolves to its parent
 /// build), else the nearest dir with any project file, else the git root, else
-/// dir itself.
+/// dir itself. A git repository of the home folder (dotfiles), or around it, is
+/// not the project of what lies in it.
 pub fn find_root(dir: &Path) -> PathBuf {
+    find_root_below(dir, home().as_deref())
+}
+
+fn find_root_below(dir: &Path, home: Option<&Path>) -> PathBuf {
     let dir = clean(dir);
     let git_root = dir.ancestors().find(|d| d.join(".git").exists());
     let chain: Vec<&Path> = match git_root {
-        Some(root) => dir.ancestors().take_while(|d| d.starts_with(root)).collect(),
+        Some(root) => dir
+            .ancestors()
+            .take_while(|d| d.starts_with(root) && !is_nobodys_at(d, home))
+            .collect(),
         None => vec![&dir], // outside git: don't wander up into unrelated dirs
     };
     let has = |d: &Path, markers: &[&str]| markers.iter().any(|m| d.join(m).exists());
     let strong = chain.iter().rev().find(|d| has(d, &STRONG_MARKERS));
     let weak = || chain.iter().find(|d| has(d, &WEAK_MARKERS) || is_dotnet(d));
+    let git_root = git_root.filter(|root| chain.last() == Some(root));
     strong.or_else(weak).copied().or(git_root).unwrap_or(&dir).into()
 }
 
-/// Whether a project root is only where a program happened to start: the home
-/// folder or the root of a disk, unless it is set up as a project. A client that
-/// runs one process for every project names such a folder for all of them.
+/// Whether a folder is only where a program happened to start, and no project: the
+/// home folder, one that contains it, or the root of a disk, unless it is set up
+/// as a project. A client that runs one process for every project names such a
+/// folder for all of them.
 pub fn is_nobodys(root: &Path) -> bool {
-    is_nobodys_at(root, crate::config::home_dir().as_deref())
+    is_nobodys_at(root, home().as_deref())
+}
+
+/// The home folder, from the system when HOME is not set.
+fn home() -> Option<PathBuf> {
+    std::env::home_dir().filter(|home| !home.as_os_str().is_empty())
 }
 
 fn is_nobodys_at(root: &Path, home: Option<&Path>) -> bool {
     let real = |p: &Path| crate::files::real_path(p).unwrap_or_else(|_| clean(p));
-    let at_home = home.is_some_and(|home| !home.as_os_str().is_empty() && real(home) == real(root));
+    let around_home = home.is_some_and(|home| real(home).starts_with(real(root)));
     let set_up = ["sonar-project.properties", ".sonarless.env"]
         .iter()
         .any(|f| root.join(f).exists());
-    (at_home || root.parent().is_none()) && !set_up
+    (around_home || root.parent().is_none()) && !set_up
 }
 
 /// The absolute path without `.` and `..` (Go's filepath.Abs).
@@ -734,8 +749,35 @@ mod tests {
         std::fs::create_dir(&app).unwrap();
         assert!(super::is_nobodys_at(at, Some(at)) && super::is_nobodys_at(&at.join("app/.."), Some(at)));
         assert!(super::is_nobodys_at(at.ancestors().last().unwrap(), Some(at)));
+        assert!(super::is_nobodys_at(at.parent().unwrap(), Some(at)));
         assert!(!super::is_nobodys_at(&app, Some(at)) && !super::is_nobodys_at(&app, None));
         std::fs::write(at.join("sonar-project.properties"), "").unwrap();
         assert!(!super::is_nobodys_at(at, Some(at)));
+    }
+
+    #[test]
+    fn a_repository_of_the_home_folder_is_not_the_project_of_what_lies_in_it() {
+        let around = tempfile::tempdir().unwrap();
+        let around = crate::files::real_path(around.path()).unwrap();
+        let home = around.join("me");
+        let dir = |path: &str| {
+            let dir = home.join(path);
+            std::fs::create_dir_all(&dir).unwrap();
+            dir
+        };
+        let (scripts, deep, app) = (dir("scripts"), dir("app/src/x"), dir("app"));
+        std::fs::write(app.join("package.json"), "{}").unwrap();
+        let root = |dir: &std::path::Path| super::find_root_below(dir, Some(&home));
+        for repository in [&around, &home] {
+            std::fs::create_dir(repository.join(".git")).unwrap();
+            assert_eq!(
+                (root(&scripts), root(&deep), root(&home)),
+                (scripts.clone(), app.clone(), home.clone())
+            );
+        }
+        std::fs::create_dir(app.join("src").join(".git")).unwrap();
+        assert_eq!(root(&deep), app.join("src"));
+        std::fs::write(home.join("sonar-project.properties"), "").unwrap();
+        assert_eq!(root(&scripts), home, "set up as a project");
     }
 }

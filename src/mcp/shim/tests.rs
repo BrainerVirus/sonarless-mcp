@@ -366,10 +366,11 @@ fn listed_tools_document_the_default_and_the_servers() {
 
     push(&s, backend("work", "http://127.0.0.1:1"));
     s.ask_workspace = true;
-    s.local = vec![LocalTool {
+    let tool = LocalTool {
         definition: json!({"name": "sonarless_status", "inputSchema": {"type": "object"}}),
         run: Arc::new(|_| Ok("all good".into())),
-    }];
+    };
+    s.local = Box::new(move || vec![tool.clone()]);
     let tools = listed(&s);
     assert_eq!(
         tools[1]["inputSchema"]["properties"]["server"]["enum"],
@@ -394,7 +395,7 @@ fn listed_tools_document_the_default_and_the_servers() {
 #[test]
 fn local_tools_answer_while_sonarqube_starts() {
     let (mut s, _dir) = shim(vec![backend("local", "http://127.0.0.1:1")]); // never booted
-    s.local = vec![LocalTool {
+    let tool = LocalTool {
         definition: json!({"name": "sonarless_scan"}),
         run: Arc::new(|args| {
             if args["ok"] == true {
@@ -403,7 +404,8 @@ fn local_tools_answer_while_sonarqube_starts() {
                 bail!("no")
             }
         }),
-    }];
+    };
+    s.local = Box::new(move || vec![tool.clone()]);
     assert_eq!(call(&s, "sonarless_scan", json!({"ok": true})), ("done".into(), false));
     assert_eq!(call(&s, "sonarless_scan", json!({})), ("no".into(), true));
 }

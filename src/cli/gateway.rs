@@ -99,10 +99,14 @@ fn session(ws: &str) -> Result<Shim> {
         known.then(|| e.project.clone()),
         stderr_log(),
     );
-    shim.local = agent_tools::agent_tools(&e);
-    if !known {
-        shim.local = shim.local.into_iter().map(agent_tools::asking_for_workspace).collect();
-    }
+    shim.local = Box::new(move || {
+        let tools = agent_tools::agent_tools(&e).into_iter();
+        if known {
+            tools.collect()
+        } else {
+            tools.map(agent_tools::asking_for_workspace).collect()
+        }
+    });
     // After a remotes.json change: the backends a new session would get.
     let ws = ws.to_owned();
     shim.reload = Some(Box::new(move || mcp::backends(&load(&ws)?)));

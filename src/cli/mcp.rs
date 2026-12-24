@@ -48,7 +48,8 @@ fn run(args: &ArgMatches) -> Result<()> {
         Some(env.project.clone()),
         env.server.log.clone(),
     );
-    shim.local = agent_tools::agent_tools(&env);
+    let e = env.clone();
+    shim.local = Box::new(move || agent_tools::agent_tools(&e));
     shim.reload = Some(Box::new(move || self::backends(&env)));
     shim.run(std::io::stdin().lock(), std::io::stdout())
 }

@@ -43,7 +43,7 @@ impl Shim {
         if self.ask_workspace {
             note += &workspace::note();
         }
-        if !self.local.is_empty() {
+        if !(self.local)().is_empty() {
             note += LOCAL_TOOLS_NOTE;
         }
         let Ok(mut r) = serde_json::from_str::<Map<String, Value>>(result.get()) else {
@@ -94,7 +94,8 @@ impl Shim {
         let Ok(mut fields) = serde_json::from_str::<Fields>(result.get()) else {
             return result.to_owned();
         };
-        if default.is_none() && server.is_none() && !self.ask_workspace && self.local.is_empty() {
+        let local = (self.local)();
+        if default.is_none() && server.is_none() && !self.ask_workspace && local.is_empty() {
             return result.to_owned();
         }
         let listed: Vec<&RawValue> = fields
@@ -120,7 +121,7 @@ impl Shim {
             }
             tools.push(raw(&t));
         }
-        for tool in &self.local {
+        for tool in &local {
             let Some(mut t) = tool.definition.as_object().cloned() else {
                 continue;
             };

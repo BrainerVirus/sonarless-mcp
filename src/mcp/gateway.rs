@@ -272,6 +272,9 @@ impl Gateway {
                 "workspace {ws:?} is {what}; pass the absolute path of the project you are working in"
             ))));
         }
+        // The client listens to its own session: keep it, and tell it what changed.
+        own.touch();
+        own.shim.reload_remotes();
         match self.session(&ws) {
             Ok(s) => s.shim.handle(m, out),
             Err(e) => out(m.fail(-32603, format!("sonarless-mcp: {e:#}"))),

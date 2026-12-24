@@ -2,12 +2,34 @@
 //! credentials go along to the same host or a host below it. ureq drops them on
 //! every redirect, which looks like a rejected token.
 use super::agent_for;
+use std::fmt;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use ureq::http::{HeaderMap, Method, Request, Response, Uri};
 use ureq::{Agent, Body, Error};
 
 const MAX_REDIRECTS: usize = 10;
+
+/// A redirect from https to http that would have taken the token along.
+#[derive(Debug)]
+struct LeavesHttps(String);
+
+impl fmt::Display for LeavesHttps {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for LeavesHttps {}
+
+/// What to say when a request failed because the server redirects from https to
+/// http: it is neither unreachable nor rejecting the token.
+pub fn leaves_https(e: &anyhow::Error) -> Option<String> {
+    match e.downcast_ref() {
+        Some(Error::Other(e)) => e.downcast_ref::<LeavesHttps>().map(ToString::to_string),
+        _ => None,
+    }
+}
 
 pub struct Site {
     url: String,
@@ -88,14 +110,11 @@ impl Site {
             }
             trusted = trusted && keeps_credentials(&first, &next);
             if trusted && exposes(&at, &next) {
-                return Err(Error::Other(
-                    format!(
-                        "{} redirects from https to {next}, where the token would travel unencrypted; correct the \
-                         server's redirect or the remote's URL",
-                        at.authority().map_or("", |a| a.as_str())
-                    )
-                    .into(),
-                ));
+                let server = at.authority().map_or("", |a| a.as_str());
+                return Err(Error::Other(Box::new(LeavesHttps(format!(
+                    "{server} redirects from https to {next}, where the token would travel unencrypted; correct the \
+                     server's redirect or the remote's URL"
+                )))));
             }
             at = next;
         }
