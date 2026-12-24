@@ -29,8 +29,11 @@ fn parse(text: &str) -> Result<Object<'_>> {
     if !text.trim_start().starts_with('{') {
         bail!("not a JSON object");
     }
-    serde_json::Deserializer::from_str(text)
-        .deserialize_map(Members)
+    let mut json = serde_json::Deserializer::from_str(text);
+    let object = json.deserialize_map(Members);
+    // What follows the object, a comment say, would be lost when it is written back.
+    object
+        .and_then(|object| json.end().map(|()| object))
         .map_err(|e| anyhow!(reason(text, &e)))
 }
 
@@ -304,6 +307,7 @@ mod tests {
                 "{\n // c\n \"a\":1}",
                 "invalid character '/' looking for beginning of value",
             ),
+            ("{\"a\":1}\n// c", "trailing characters"),
             ("{\"a\":1,\n}", "invalid character ',' looking for beginning of value"),
             ("{\"a\":1 // c\n}", "invalid character '/' after object key:value pair"),
             (

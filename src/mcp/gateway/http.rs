@@ -18,6 +18,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
@@ -37,6 +38,9 @@ const DAILY: Duration = Duration::from_secs(60 * 60);
 const DRAIN: Duration = Duration::from_secs(2 * 60);
 /// How long it waits for connections that ask for nothing.
 const DRAIN_UNUSED: Duration = Duration::from_secs(5);
+/// How long a new connection may take to send its first request.
+const FIRST_REQUEST: Duration = Duration::from_secs(10);
+const MAX_CONNECTIONS: usize = 8192;
 /// How long a pool thread waits for more work before it ends.
 const KEPT_THREAD: Duration = Duration::from_secs(2);
 
@@ -190,6 +194,7 @@ async fn every_hour(run: Arc<impl Fn() + Send + Sync + 'static>) {
 
 /// Serves connections until `end` says to stop, then drains them.
 pub(super) async fn accept(g: Arc<Gateway>, listener: TcpListener, mut end: mpsc::Receiver<End>) -> End {
+    let most = (raise_file_limit() / 2).min(MAX_CONNECTIONS);
     let (stop, stopping) = watch::channel(false);
     let mut connections = JoinSet::new();
     let why = loop {
@@ -201,6 +206,9 @@ pub(super) async fn accept(g: Arc<Gateway>, listener: TcpListener, mut end: mpsc
             Err(why) => break why,
             Ok(Ok((stream, _))) => {
                 while connections.try_join_next().is_some() {}
+                if connections.len() >= most {
+                    continue; // closed at once: files and programs need descriptors too
+                }
                 connections.spawn(connection(g.clone(), stream, stopping.clone()));
             }
             // Out of file descriptors, most likely: some may be free soon.
@@ -219,19 +227,57 @@ pub(super) async fn accept(g: Arc<Gateway>, listener: TcpListener, mut end: mpsc
     why
 }
 
+/// Lets the gateway hold more open files than the usual 1024 or 256, each
+/// connection being one, and returns how many.
+#[cfg(unix)]
+fn raise_file_limit() -> usize {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    // macOS refuses more than OPEN_MAX.
+    const WANTED: u64 = if cfg!(target_os = "macos") { 10_240 } else { 65_536 };
+    let now = getrlimit(Resource::Nofile);
+    let wanted = now.maximum.map_or(WANTED, |most| most.min(WANTED));
+    let current = now.current.unwrap_or(u64::MAX);
+    let raised = Rlimit {
+        current: Some(wanted),
+        maximum: now.maximum,
+    };
+    let limit = if current < wanted && setrlimit(Resource::Nofile, raised).is_ok() {
+        wanted
+    } else {
+        current
+    };
+    usize::try_from(limit).unwrap_or(usize::MAX)
+}
+
+#[cfg(not(unix))]
+fn raise_file_limit() -> usize {
+    usize::MAX
+}
+
 async fn connection(g: Arc<Gateway>, stream: TcpStream, mut stopping: watch::Receiver<bool>) {
     let _ = stream.set_nodelay(true);
     let stopped = stopping.clone();
+    let used = Arc::new(AtomicBool::new(false));
+    let unused = used.clone();
     let service = service_fn(move |r| {
+        used.store(true, Ordering::Relaxed);
         let (g, stopped) = (g.clone(), stopped.clone());
         async move { Ok::<_, Infallible>(respond(g, r, &stopped).await) }
     });
-    // No limit on reading a request's head: hyper's also closes connections kept
-    // alive between requests, under a client about to use one.
+    // Only the first request has to come soon. hyper's own limit would also close
+    // connections kept alive between requests, under a client about to use one.
     let mut served = pin!(http1::Builder::new().serve_connection(TokioIo::new(stream), service));
     let mut stop = pin!(async move { drop(stopping.wait_for(|s| *s).await) });
+    let mut first_request = pin!(sleep(FIRST_REQUEST));
+    let mut waiting = true;
     let mut asked = false;
     let _ = poll_fn(|cx| {
+        if waiting && first_request.as_mut().poll(cx).is_ready() {
+            waiting = false;
+            if !unused.load(Ordering::Relaxed) {
+                return Poll::Ready(Ok(()));
+            }
+        }
         if !asked && stop.as_mut().poll(cx).is_ready() {
             asked = true;
             served.as_mut().graceful_shutdown();

@@ -202,7 +202,20 @@ impl Shim {
         shim.start();
         thread::scope(|requests| {
             shim.read(input, |m| {
-                drop(requests.spawn(move || shim.handle(m, &|m| shim.send(m))))
+                let request = Arc::new(Mutex::new(Some(m)));
+                let theirs = request.clone();
+                let answer = |request: &Mutex<Option<Message>>| {
+                    if let Some(m) = lock(request).take() {
+                        shim.handle(m, &|m| shim.send(m));
+                    }
+                };
+                // An OS out of threads: answer here, before reading on.
+                if thread::Builder::new()
+                    .spawn_scoped(requests, move || answer(&theirs))
+                    .is_err()
+                {
+                    answer(&request);
+                }
             })
         })
     }

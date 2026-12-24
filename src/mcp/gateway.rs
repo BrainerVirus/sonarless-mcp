@@ -37,6 +37,9 @@ const SESSION_TTL: Duration = Duration::from_secs(60 * 60);
 /// How many notifications a stuck event stream holds before it misses some.
 const STREAM_QUEUE: usize = 8;
 
+/// How many messages of one batch are answered at a time.
+const BATCH_THREADS: usize = 32;
+
 /// Builds the shim of a workspace ("" = no workspace known).
 pub type NewSession = Box<dyn Fn(&str) -> Result<Shim> + Send + Sync>;
 
@@ -222,15 +225,20 @@ impl Gateway {
         let requests = calls.iter().filter(|m| m.is_request()).count();
         let replies = Mutex::new(vec![]);
         let collect = |m: Message| lock(&replies).push(m);
-        thread::scope(|scope| {
-            let mut calls = calls.into_iter();
-            let last = calls.next_back(); // on this thread: most POSTs carry one message
-            for m in calls {
-                scope.spawn(|| self.route(&own, m, &collect));
-            }
-            if let Some(m) = last {
+        let helpers = calls.len().min(BATCH_THREADS).saturating_sub(1);
+        let calls = Mutex::new(calls.into_iter());
+        let work = || {
+            loop {
+                let Some(m) = lock(&calls).next() else { break };
                 self.route(&own, m, &collect);
             }
+        };
+        thread::scope(|scope| {
+            for _ in 0..helpers {
+                // Without the thread, the others do its work.
+                let _ = thread::Builder::new().spawn_scoped(scope, work);
+            }
+            work();
         });
         let replies = replies.into_inner().unwrap_or_else(PoisonError::into_inner);
         match &replies[..] {

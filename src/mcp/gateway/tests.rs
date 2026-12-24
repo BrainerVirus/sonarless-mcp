@@ -207,6 +207,27 @@ fn broken_messages_and_batches_are_answered() {
 }
 
 #[test]
+fn a_huge_batch_is_answered_by_a_few_threads() {
+    let busy = Arc::new(AtomicUsize::new(0));
+    let most = Arc::new(AtomicUsize::new(0));
+    let s = serve({
+        let (busy, most) = (busy.clone(), most.clone());
+        move || {
+            most.fetch_max(busy.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+            thread::sleep(Duration::from_millis(5));
+            busy.fetch_sub(1, Ordering::SeqCst);
+            Ok(())
+        }
+    });
+    let call = |id| json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": "show_rule"}});
+    let batch = Value::Array((0..3000).map(call).collect());
+    let (status, body) = s.post(&batch.to_string(), &[]);
+    let answers: Vec<Value> = serde_json::from_str(&body).unwrap();
+    assert_eq!((status, answers.len()), (200, 3000));
+    assert!(most.load(Ordering::SeqCst) <= BATCH_THREADS);
+}
+
+#[test]
 fn each_workspace_has_its_own_session_and_project() {
     let s = serve(up);
     let ws = s.workspace();
