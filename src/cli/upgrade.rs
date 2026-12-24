@@ -194,7 +194,7 @@ fn background_line(res: &Outcome, stamp: &str) -> String {
             let published = res.published_at.and_then(|t| jiff::Timestamp::try_from(t).ok());
             format!(
                 "{stamp}sonarless-mcp {latest} was published at {}; waiting {} before installing it\n",
-                published.map_or("an unknown time".into(), |t| t.to_string()),
+                published.map_or("0001-01-01T00:00:00Z".into(), |t| t.to_string()),
                 gofmt::duration(update::SOAK_PERIOD)
             )
         }

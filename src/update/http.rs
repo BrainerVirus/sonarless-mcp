@@ -1,9 +1,9 @@
 //! Requests to GitHub: https only, redirects included, and the token only on
 //! the REST API.
-use crate::http::{Limits, agent};
+use crate::http::{Limits, agent_for};
 use std::fmt::Display;
 use std::io::{self, Read};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use ureq::Body;
 use ureq::http::{HeaderMap, Method, Request, Response, Uri};
@@ -30,7 +30,7 @@ pub struct Http {
 
 /// Why a request got no answer.
 pub(super) enum HttpError {
-    OffHttps,
+    OffHttps { redirected: bool },
     Failed(String),
 }
 
@@ -46,9 +46,22 @@ pub(super) struct Ask<'a> {
 impl Http {
     /// A client for a run that may take `total`.
     pub fn within(total: Duration) -> Self {
-        let agent = agent(Limits::default());
+        // One per server: each may have its own proxy.
+        let agents = Mutex::new(Vec::<(String, ureq::Agent)>::new());
         Self {
             transport: Arc::new(move |req, limit| {
+                let server = host(req.uri());
+                let agent = {
+                    let mut agents = agents.lock().unwrap_or_else(PoisonError::into_inner);
+                    match agents.iter().find(|a| a.0 == server) {
+                        Some((_, agent)) => agent.clone(),
+                        None => {
+                            let agent = agent_for(&req.uri().to_string(), Limits::default());
+                            agents.push((server, agent.clone()));
+                            agent
+                        }
+                    }
+                };
                 let req = agent.configure_request(req).timeout_global(Some(limit)).build();
                 agent.run(req)
             }),
@@ -96,7 +109,7 @@ impl Http {
         let mut hops = 0;
         loop {
             if !is_https(&url) {
-                return Err(HttpError::OffHttps);
+                return Err(HttpError::OffHttps { redirected: hops > 0 });
             }
             if host(&url) != first {
                 token = None;

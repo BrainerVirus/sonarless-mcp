@@ -169,7 +169,7 @@ impl Client {
             token: Some((&self.api_url, &self.token)),
         };
         let resp = self.http.get(&ask).map_err(|e| match e {
-            HttpError::OffHttps => Error::refused("checking releases: the API redirected off https"),
+            HttpError::OffHttps { .. } => Error::refused("checking releases: the API redirected off https"),
             HttpError::Failed(e) => failed(&e),
         })?;
         let status = resp.status();
@@ -252,7 +252,7 @@ impl Client {
 
 fn page_error(e: HttpError) -> Error {
     Error::Other(match e {
-        HttpError::OffHttps => "the releases page is not https".into(),
+        HttpError::OffHttps { .. } => "the releases page is not https".into(),
         HttpError::Failed(e) => e,
     })
 }

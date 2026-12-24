@@ -66,6 +66,7 @@ impl Verifier {
                  (https://tuf-repo-cdn.sigstore.dev); behind a proxy, set HTTPS_PROXY: {e}"
             )
         };
+        crate::files::create_dir(&self.tuf_cache).map_err(|e| failed(&e))?;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

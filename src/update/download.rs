@@ -189,9 +189,11 @@ impl Downloader<'_> {
             status: None,
         };
         let resp = self.http.get(ask).map_err(|e| match e {
-            HttpError::OffHttps => FetchError::Final(Error::refused(format!(
-                "{name} is not served over https, or was redirected off https"
-            ))),
+            HttpError::OffHttps { redirected } => FetchError::Final(Error::refused(if redirected {
+                format!("{name} was redirected off https")
+            } else {
+                format!("{name} is not served over https")
+            })),
             HttpError::Failed(e) => failed(&e),
         })?;
         let status = resp.status().as_u16();

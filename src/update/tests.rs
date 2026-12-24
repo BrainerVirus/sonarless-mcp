@@ -275,7 +275,7 @@ fn a_download_redirected_off_https_is_refused() {
         url.ends_with(CHECKSUMS)
             .then(|| respond(302, &[("Location", "http://example.invalid/checksums.txt")], ""))
     });
-    assert_refused(fx.up.upgrade(None, false), "off https");
+    assert_refused(fx.up.upgrade(None, false), "checksums.txt was redirected off https");
     fx.assert_unchanged();
 }
 
