@@ -1,8 +1,8 @@
-# Signed release fixtures are verified byte for byte (digest and signature);
-# a CRLF checkout on Windows would change them.
-# scripts/upstream reads the Rust source.
+# scripts/upstream reads the Rust source, and the app embeds the other files.
 *.rs text eol=lf
 src/**/*.sh text eol=lf
 src/**/*.json text eol=lf
 src/**/*.txt text eol=lf
+# Signed release fixtures are verified byte for byte (digest and signature);
+# a CRLF checkout on Windows would change them.
 src/update/testdata/** -text
