@@ -18,6 +18,7 @@ Measured on 2026-11-25: Linux 6.8, 14 cores, 31 GiB RAM, Docker 29.10, SonarQube
 | What does the native MCP engine save? | First tool call 35 ms after process start instead of 5.5 s (median, MCP container stopped); no MCP container (178 MiB) and no 572 MB image; the bridge process is the same size (~26 MiB either way) | `SONARLESS_MCP_ENGINE=java` kept until the native engine has had more use; see [Native MCP engine](#native-mcp-engine) |
 | Does a JDK AOT cache speed up a SonarQube restart? | Yes: ready in 19.4 s instead of 30.2 s (median of 4 restarts each, alternating), web server RSS 22 MiB lower; only the web server and compute engine can use one | `SONARLESS_SERVER_AOT=true`: each JVM writes its cache when the server stops, the next start maps it; see [AOT cache](#sonarqube-restart-jdk-aot-cache) |
 | Can SonarQube's JVMs use less memory under a scan? | Candidates save about 370 MiB at the peak (launcher -86 MiB, compute engine -221 MiB), but one run each showed a slower compute engine (16.4 s against 13.4 s) and the launcher's old generation near its cap | Nothing shipped; see [Server memory](#sonarqube-server-memory) |
+| What did moving from Go to Rust save? | Nine open clients' stdio bridges: 11.2 MiB instead of 34.8 MiB together; the gateway 6.6 MiB instead of 12.4 | Rust since v0.25; see [Go against Rust](#go-against-rust) |
 | Does AppCDS help the MCP JVM? | Yes: ready in 2.1 s instead of 3.9 s, java RSS 25 to 30 MiB lower, with the archive sonarless-mcp builds itself | `SONARLESS_MCP_APPCDS=true`: built in the background, used from the next start; see [AppCDS](#appcds-for-the-mcp-jvm) |
 
 ## Elasticsearch heap: 256m against 384m
@@ -277,6 +278,22 @@ differ only in `updateDate`, because the previous run's status changes had
 touched the hotspot. A run's write calls change what the next run reads, and
 SonarQube orders metrics of equal sort key differently between requests, so
 compare one engine's session against the other's, not against an older one.
+
+## Go against Rust
+
+Measured on 2026-12-24 on the same machine (load average 14): release builds of
+v0.24.1 (Go 1.27.5) and of the Rust port, `native` engine, throwaway home, a
+`docker` that always fails. Each bridge answered `initialize` and `tools/list`,
+then sat idle for 8 s. PSS counts shared pages once across the processes.
+
+| | Go | Rust |
+|---|---|---|
+| Nine idle bridges, PSS together | 34.8 MiB | 11.2 MiB |
+| Private memory per bridge | 2.9 MiB | 0.6 MiB |
+| Threads per bridge | 12 to 14 | 1 |
+| Idle gateway, RSS | 12.4 MiB | 6.6 MiB |
+| Bridge start to first `initialize` answer (median of 9) | 33 ms | 24 ms |
+| `sonarless-mcp version` (median of 25) | 23 ms | 11 ms |
 
 ## SonarQube restart: JDK AOT cache
 
