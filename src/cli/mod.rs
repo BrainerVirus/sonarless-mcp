@@ -220,7 +220,9 @@ impl Env {
 
     /// The environment for the project around `dir` (none: the working directory).
     pub fn project(dir: Option<&str>) -> Result<Self> {
-        no_problems(Self::load_for_repair(Some(dir.unwrap_or(".").as_ref()))?)
+        // `scan "$DIR"` with DIR unset means here, too.
+        let dir = dir.filter(|d| !d.is_empty()).unwrap_or(".");
+        no_problems(Self::load_for_repair(Some(dir.as_ref()))?)
     }
 
     /// For the commands that show or repair the settings (config, doctor): an

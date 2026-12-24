@@ -96,7 +96,7 @@ project's .sonarless.env, so its default (or a lower layer) applies again.",
 
 fn show(dir: Option<&str>) -> Result<()> {
     // An invalid port is shown as it is, then fails the command.
-    let (e, problems) = Env::load_for_repair(Some(dir.unwrap_or(".").as_ref()))?;
+    let (e, problems) = Env::load_for_repair(Some(dir.filter(|d| !d.is_empty()).unwrap_or(".").as_ref()))?;
     println!(
         "# user config: {}\n# project config: {}",
         e.cfg.user_config_file().display(),

@@ -1,11 +1,15 @@
 //! The HTTP client every module uses: the system's certificate store, as many
 //! kept connections as one server needs, statuses returned instead of raised.
+mod forward;
+
 use crate::config::env_var;
+use forward::Forward;
 use std::net::IpAddr;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use ureq::Proxy;
 use ureq::tls::{RootCerts, TlsConfig};
+use ureq::unversioned::resolver::DefaultResolver;
 
 /// How long a request may take.
 #[derive(Clone, Copy, Default)]
@@ -19,32 +23,49 @@ pub struct Limits {
 /// An agent for `url`'s server with these limits, sonarless-mcp's user agent and
 /// the proxy the environment names for it.
 pub fn agent_for(url: &str, limits: Limits) -> ureq::Agent {
+    agent_through(proxy_for(url, env_var).and_then(|p| usable(&p)), limits)
+}
+
+fn agent_through(proxy: Option<Proxy>, limits: Limits) -> ureq::Agent {
     static PROVIDER: LazyLock<Arc<rustls::crypto::CryptoProvider>> =
         LazyLock::new(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
     let tls = TlsConfig::builder()
         .root_certs(RootCerts::PlatformVerifier)
         .unversioned_rustls_crypto_provider(PROVIDER.clone())
         .build();
-    let config = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .tls_config(tls)
-        .proxy(proxy_for(url, env_var).and_then(|p| usable(&p)))
-        .timeout_global(limits.total)
-        .timeout_connect(Some(Duration::from_secs(30)))
-        .input_buffer_size(16 << 10)
-        .output_buffer_size(16 << 10)
-        .user_agent(format!("sonarless-mcp/{}", crate::version()));
-    let config = if limits.follow_redirects {
-        config
-    } else {
-        config.max_redirects(0).max_redirects_will_error(false)
+    let config = |proxy| {
+        let config = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .tls_config(tls.clone())
+            .proxy(proxy)
+            .timeout_global(limits.total)
+            .timeout_connect(Some(Duration::from_secs(30)))
+            .input_buffer_size(16 << 10)
+            .output_buffer_size(16 << 10)
+            .user_agent(format!("sonarless-mcp/{}", crate::version()));
+        if limits.follow_redirects {
+            config.build()
+        } else {
+            config.max_redirects(0).max_redirects_will_error(false).build()
+        }
     };
-    config.build().into()
+    match proxy {
+        Some(proxy) => {
+            let through = Forward::new(config(None));
+            ureq::Agent::with_parts(config(Some(proxy)), through, DefaultResolver::default())
+        }
+        None => config(None).into(),
+    }
 }
 
 /// The proxy at `address`. An address that is none fails every request, with a
 /// name that says why: going around the proxy would not be what was asked.
 fn usable(address: &str) -> Option<Proxy> {
+    // Go lets a SOCKS5 proxy resolve the server's name; ureq does for socks5h.
+    let address = match address.strip_prefix("socks5://") {
+        Some(rest) => &format!("socks5h://{rest}"),
+        None => address,
+    };
     Proxy::new(address)
         .or_else(|_| Proxy::new("http://the-proxy-setting-in-the-environment-is.invalid:1"))
         .ok()
@@ -167,10 +188,57 @@ pub fn push_escaped(out: &mut String, s: &str) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Read, Write};
+
+    #[test]
+    fn an_http_proxy_gets_the_request_itself() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let proxy = std::thread::spawn(move || {
+            let answer = |_| {
+                let mut stream = BufReader::new(listener.accept().unwrap().0);
+                let mut head = String::new();
+                while !head.ends_with("\r\n\r\n") {
+                    assert_ne!(stream.read_line(&mut head).unwrap(), 0, "{head}");
+                }
+                let length = head
+                    .lines()
+                    .find_map(|l| l.to_lowercase().strip_prefix("content-length: ")?.parse().ok());
+                let mut body = vec![0; length.unwrap_or(0)];
+                stream.read_exact(&mut body).unwrap();
+                let reply = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+                stream.get_mut().write_all(reply).unwrap();
+                (head, String::from_utf8(body).unwrap())
+            };
+            [0, 1, 2].map(answer)
+        });
+        let through = usable(&format!("http://me:s%40crt@{address}"));
+        let agent = agent_through(through, Limits::default());
+        // The name exists nowhere: only the proxy has to know it.
+        let server = "http://sonar.invalid:9000";
+        let long = format!("{server}/api/x?q={}", "a".repeat(15_000));
+        assert_eq!(agent.get(&long).call().unwrap().status(), 200);
+        let mut answer = agent.post(format!("{server}/api/y")).send("a=1").unwrap();
+        assert_eq!(answer.body_mut().read_to_string().unwrap(), "ok");
+        agent.get(server).call().unwrap();
+        let [get, post, root] = proxy.join().unwrap();
+        assert!(get.0.starts_with(&format!("GET {long} HTTP/1.1\r\n")), "{}", get.0);
+        assert!(post.0.starts_with("POST http://sonar.invalid:9000/api/y HTTP/1.1\r\n"));
+        assert!(root.0.starts_with("GET http://sonar.invalid:9000/ HTTP/1.1\r\n"));
+        assert_eq!(post.1, "a=1");
+        let head = post.0.to_lowercase();
+        assert!(
+            head.contains("\r\nproxy-authorization: basic bwu6c0bjcnq=\r\n"),
+            "{head}"
+        );
+        assert!(head.contains("\r\nhost: sonar.invalid:9000\r\n"), "{head}");
+    }
+
     #[test]
     fn proxies_follow_gos_rules() {
         let proxy = |url: &str, no_proxy: &str| {
-            super::proxy_for(url, |name| match name {
+            proxy_for(url, |name| match name {
                 "HTTP_PROXY" => Some("web:3128".into()),
                 "https_proxy" => Some("socks5://tls:1080".into()),
                 "NO_PROXY" => Some(no_proxy.into()).filter(|v: &String| !v.is_empty()),

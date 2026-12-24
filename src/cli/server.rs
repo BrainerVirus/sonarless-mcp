@@ -115,7 +115,7 @@ fn results(args: &ArgMatches) -> Result<()> {
         Err(err) => bail!("{err} (is the server running and was {} scanned?)", e.project.key),
     };
     let measures: Value = serde_json::from_str(raw.get())?;
-    let file = match text(args, "output") {
+    let file = match text(args, "output").filter(|f| !f.is_empty()) {
         Some(file) => file.into(),
         None => e.project.root.join(e.cfg.get(crate::config::METRICS_FILE)),
     };

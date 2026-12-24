@@ -11,7 +11,15 @@ use std::{fmt, fs, io};
 type Object<'a> = Vec<(String, Cow<'a, str>)>;
 
 /// The members of the object `text` starts with. What follows it is not looked at.
+/// The object `text` starts with. Lookups use it as it is; an edit also needs that
+/// nothing follows (`parse_file`).
 fn parse(text: &str) -> Result<Object<'_>> {
+    parse_to(text, |_| Ok(()))
+}
+
+type Json<'a> = serde_json::Deserializer<serde_json::de::StrRead<'a>>;
+
+fn parse_to<'a>(text: &'a str, end: fn(&mut Json<'a>) -> serde_json::Result<()>) -> Result<Object<'a>> {
     struct Members;
     impl<'de> Visitor<'de> for Members {
         type Value = Object<'de>;
@@ -31,9 +39,8 @@ fn parse(text: &str) -> Result<Object<'_>> {
     }
     let mut json = serde_json::Deserializer::from_str(text);
     let object = json.deserialize_map(Members);
-    // What follows the object, a comment say, would be lost when it is written back.
     object
-        .and_then(|object| json.end().map(|()| object))
+        .and_then(|object| end(&mut json).map(|()| object))
         .map_err(|e| anyhow!(reason(text, &e)))
 }
 
@@ -49,6 +56,7 @@ fn reason(text: &str, e: &serde_json::Error) -> String {
     };
     let top_level = depth(before) == 1;
     let (found, context) = match message {
+        "trailing characters" => return "there is text after the closing brace".into(),
         "trailing comma" if top_level => (',', "looking for beginning of value"),
         "key must be a string" if top_level => (found, "looking for beginning of value"),
         "trailing comma" | "key must be a string" => (found, "looking for beginning of object key string"),
@@ -157,7 +165,8 @@ fn parse_file<'a>(file: &Path, text: &'a str) -> Result<Object<'a>> {
     if text.trim().is_empty() {
         return Ok(vec![]);
     }
-    parse(text).map_err(|e| {
+    // What follows the object, a comment say, would be lost when it is written back.
+    parse_to(text, Json::end).map_err(|e| {
         anyhow!(
             "{}: {e} (only plain JSON is edited; fix or add the entry by hand)",
             file.display()
@@ -307,7 +316,7 @@ mod tests {
                 "{\n // c\n \"a\":1}",
                 "invalid character '/' looking for beginning of value",
             ),
-            ("{\"a\":1}\n// c", "trailing characters"),
+            ("{\"a\":1}\n// c", "there is text after the closing brace"),
             ("{\"a\":1,\n}", "invalid character ',' looking for beginning of value"),
             ("{\"a\":1 // c\n}", "invalid character '/' after object key:value pair"),
             (
@@ -337,5 +346,16 @@ mod tests {
         let (_dir, f) = file(r#"{"mcp":[]}"#);
         let got = set(&f, "mcp", "sonarqube", &json!({})).unwrap_err().to_string();
         assert_eq!(got, format!("{}: \"mcp\" is not an object", f.display()));
+    }
+
+    #[test]
+    fn an_entry_before_a_trailing_comment_is_found_but_not_edited() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("c.json");
+        let text = "{\"mcp\": {\"x\": {}}}\n// mine\n";
+        std::fs::write(&file, text).unwrap();
+        assert!(entry(&file, "mcp", "x").is_some());
+        assert!(delete(&file, "mcp", "x").unwrap_err().to_string().contains("by hand"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
     }
 }

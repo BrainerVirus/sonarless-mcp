@@ -594,7 +594,15 @@ fn from_language_manifests(root: &Path) -> Vec<Language> {
 /// manifest's; its "sonar" block always counts.
 fn from_package_json(root: &Path, languages: &[Language]) -> (Vec<Candidate>, bool) {
     let package = read(root.join("package.json")).and_then(|t| serde_json::from_str::<Value>(&t).ok());
-    let Some(package) = package.filter(Value::is_object) else {
+    // Any other shape made the Go version pass over the file: a key found now would
+    // start a second project, without the history of the first.
+    let string = |v: &Value| v.is_string() || v.is_null();
+    let as_go_read_it = |p: &Value| {
+        let sonar = &p["sonar"];
+        let settings = sonar.is_null() || sonar.as_object().is_some_and(|s| s.values().all(string));
+        p.is_object() && string(&p["name"]) && settings
+    };
+    let Some(package) = package.filter(as_go_read_it) else {
         return (vec![], false);
     };
     let mut out = vec![];
@@ -686,5 +694,20 @@ mod tests {
         };
         assert!(read("") && read(" encoding=\"utf-8\""));
         assert!(!read(" encoding=\"ISO-8859-1\""));
+    }
+
+    #[test]
+    fn a_package_json_the_go_version_passed_over_names_no_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = |json: &str| {
+            std::fs::write(dir.path().join("package.json"), json).unwrap();
+            super::from_package_json(dir.path(), &[])
+                .0
+                .first()
+                .map(|c| c.key.clone())
+        };
+        assert_eq!(key(r#"{"name":"a","sonar":{"projectKey":"k","x":null}}"#).unwrap(), "k");
+        assert_eq!(key(r#"{"name":"a","sonar":{"exclusions":["dist"]}}"#), None);
+        assert_eq!(key(r#"{"name":5}"#), None);
     }
 }
