@@ -112,9 +112,11 @@ link to report it privately ([SECURITY.md](../SECURITY.md)).
   read the gateway token from `SONARLESS_MCP_TOKEN`; export it in your shell
   profile (setup prints the line), open a new terminal and re-run setup
   ([AI clients](clients.md#gateway-token-and-autostart)).
-- **Tools require `projectKey` and the `sonarless_project` / `sonarless_scan`
-  tools are missing.** The client did not send its workspace. Run
-  `sonarless-mcp project` in the workspace and pass the key explicitly.
+- **Tools ask for a `workspace`.** The client serves several projects over one
+  connection, or did not say which project it is in: the agent passes the
+  absolute path of the project directory on each call
+  ([AI clients](clients.md)). Your home folder and folders that contain it are
+  not projects, unless one has a `sonar-project.properties` or `.sonarless.env`.
 - **Gateway problems.** Its log is `<cache dir>/gateway.log`;
   `sonarless-mcp ensure` starts it if it is not running.
 - **Your own `sonarqube` server entry.** Setup leaves it alone and registers as

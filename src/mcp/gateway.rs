@@ -264,7 +264,7 @@ impl Gateway {
         if workspace_key(&ws).is_empty() {
             let dir = Path::new(&ws);
             let what = if dir.is_absolute() && dir.is_dir() {
-                "your home folder or a whole disk, not a project"
+                "your home folder, a folder that contains it or a whole disk, not a project"
             } else {
                 "not an existing absolute directory"
             };

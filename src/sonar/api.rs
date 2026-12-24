@@ -58,7 +58,7 @@ impl Client {
         Self {
             base_url: base_url.into(),
             auth,
-            site: Arc::new(http::Site::new(base_url, Some(limit))),
+            site: Arc::new(http::Site::new(Some(limit))),
         }
     }
 

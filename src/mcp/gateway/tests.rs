@@ -290,7 +290,7 @@ fn a_client_started_outside_any_project_is_asked_for_one() {
         json!({"projectKey": "acme_web"})
     );
     let refused = s.call(json!({"workspace": disk}), &header).to_string();
-    assert!(refused.contains("a whole disk, not a project"), "{refused}");
+    assert!(refused.contains("whole disk, not a project"), "{refused}");
     assert_eq!(*lock(&s.workspaces), ["", ws.as_str()]);
 }
 

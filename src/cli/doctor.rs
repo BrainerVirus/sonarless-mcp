@@ -1200,7 +1200,7 @@ impl Machine<'_> {
             };
             let Some(entry) = entry else {
                 if let Some(why) = unreadable {
-                    let fix = format!("check the sonarqube entry in {} by hand", client.location(env));
+                    let fix = "check the sonarqube entry in that file by hand";
                     return Some(Check::warn(id, format!("{label}: {why}"), fix));
                 }
                 return Some(register(format!(

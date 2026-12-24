@@ -3,12 +3,15 @@
 //! every redirect, which looks like a rejected token.
 use super::agent_for;
 use std::fmt;
-use std::sync::OnceLock;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use ureq::http::{HeaderMap, Method, Request, Response, Uri};
 use ureq::{Agent, Body, Error};
 
-const MAX_REDIRECTS: usize = 10;
+/// A server that redirects somewhere else each time must not fill the memory.
+const KEPT_AGENTS: usize = 4;
+/// How many requests one call makes when it is redirected, as in Go.
+const MAX_REQUESTS: usize = 10;
 
 /// A redirect from https to http that would have taken the token along.
 #[derive(Debug)]
@@ -32,19 +35,18 @@ pub fn leaves_https(e: &anyhow::Error) -> Option<String> {
 }
 
 pub struct Site {
-    url: String,
     /// Bounds a request, its redirects and its answer.
     total: Option<Duration>,
-    /// Made on the first call: building it reads the system's certificates.
-    agent: OnceLock<Agent>,
+    /// By server, this one and those it redirects to: each may have its own proxy.
+    /// Made on the first call: building one reads the system's certificates.
+    agents: Mutex<Vec<(String, Agent)>>,
 }
 
 impl Site {
-    pub fn new(url: &str, total: Option<Duration>) -> Self {
+    pub fn new(total: Option<Duration>) -> Self {
         Self {
-            url: url.into(),
             total,
-            agent: OnceLock::new(),
+            agents: Mutex::default(),
         }
     }
 
@@ -58,6 +60,23 @@ impl Site {
         self.request(Method::POST, url, authorization, Some(body))
     }
 
+    fn agent(&self, at: &Uri) -> Agent {
+        let part = |part: Option<&str>| part.unwrap_or_default().to_ascii_lowercase();
+        let server = format!(
+            "{}://{}",
+            part(at.scheme_str()),
+            part(at.authority().map(|a| a.as_str()))
+        );
+        let mut agents = self.agents.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, agent)) = agents.iter().find(|(of, _)| *of == server) {
+            return agent.clone();
+        }
+        let agent = agent_for(&server, None);
+        agents.truncate(KEPT_AGENTS - 1);
+        agents.push((server, agent.clone()));
+        agent
+    }
+
     fn request(
         &self,
         mut method: Method,
@@ -69,7 +88,7 @@ impl Site {
         let mut trusted = !authorization.is_empty();
         let first: Uri = url.parse().map_err(|_| Error::BadUri(url.into()))?;
         let mut at = first.clone();
-        for _ in 0..=MAX_REDIRECTS {
+        for _ in 0..MAX_REQUESTS {
             let mut request = Request::builder().method(&method).uri(&at);
             if trusted {
                 request = request.header("Authorization", authorization);
@@ -77,13 +96,7 @@ impl Site {
             if let Some((content_type, _)) = body {
                 request = request.header("Content-Type", content_type);
             }
-            let elsewhere;
-            let agent = if same_server(&at, &first) {
-                self.agent.get_or_init(|| agent_for(&self.url, None))
-            } else {
-                elsewhere = agent_for(&at.to_string(), None); // it may have another proxy
-                &elsewhere
-            };
+            let agent = self.agent(&at);
             let left = until.map(|until| {
                 until
                     .saturating_duration_since(Instant::now())
@@ -104,7 +117,18 @@ impl Site {
                 301 | 302 | 303 | 307 | 308 => location(&at, answer.headers()),
                 _ => None,
             };
-            let Some(next) = next else { return Ok(answer) };
+            let Some(next) = next else {
+                let to = answer
+                    .headers()
+                    .get("Location")
+                    .filter(|_| (301..=308).contains(&status));
+                return match to {
+                    Some(to) => Err(Error::Other(
+                        format!("{at} redirects to an unusable address: {to:?}").into(),
+                    )),
+                    None => Ok(answer),
+                };
+            };
             if status < 307 {
                 (method, body) = (Method::GET, None);
             }
@@ -120,10 +144,6 @@ impl Site {
         }
         Err(Error::TooManyRedirects)
     }
-}
-
-fn same_server(a: &Uri, b: &Uri) -> bool {
-    a.scheme() == b.scheme() && a.authority() == b.authority()
 }
 
 /// Whether a redirect leaves encryption behind.
@@ -233,9 +253,10 @@ mod tests {
             "/kept" => "307 T\r\nLocation: /new\r\n".into(),
             "/loop" => "302 F\r\nLocation: /loop\r\n".into(),
             "/nowhere" => "302 F\r\n".into(),
+            "/broken" => "302 F\r\nLocation: http://\r\n".into(),
             _ => "200 OK\r\n".into(),
         });
-        let site = Site::new(&url, Some(Duration::from_secs(20)));
+        let site = Site::new(Some(Duration::from_secs(20)));
         let form = ("application/x-www-form-urlencoded", &b"k=v"[..]);
         assert_eq!(site.get(&format!("{url}/a?x=1"), "Bearer t").unwrap().status(), 200);
         site.post(&format!("{url}/moved"), "Bearer t", form).unwrap();
@@ -254,6 +275,8 @@ mod tests {
                 "GET /nowhere [] ",
             ]
         );
+        let broken = site.get(&format!("{url}/broken"), "Bearer t").unwrap_err().to_string();
+        assert!(broken.contains("redirects to an unusable address"), "{broken}");
         let looped = site.get(&format!("{url}/loop"), "Bearer t");
         assert!(matches!(looped, Err(Error::TooManyRedirects)));
     }

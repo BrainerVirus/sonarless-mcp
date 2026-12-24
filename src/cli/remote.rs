@@ -188,8 +188,15 @@ fn save(cfg: &Config, r: Remote, token: &str) -> Result<String> {
         bail!(why);
     }
     let reachable = status.map_or_else(|e| status_of(&e).is_some(), |_| true);
-    if reachable && !client.valid() {
-        bail!("{} rejected the token", r.url);
+    if reachable {
+        match client.check_auth() {
+            Ok(true) => {}
+            Ok(false) => bail!("{} rejected the token", r.url),
+            Err(e) => match http::leaves_https(&e) {
+                Some(why) => bail!(why),
+                None => return Err(e.context(format!("could not check the token on {}", r.url))),
+            },
+        }
     }
     let existed = remote::get(cfg, &r.name).is_ok_and(|r| r.is_some());
     let url = r.url.clone();

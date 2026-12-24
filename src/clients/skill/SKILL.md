@@ -13,7 +13,7 @@ The `sonarqube` MCP server is sonarless-mcp: one shared local SonarQube per mach
 ## MCP tools
 
 - Every tool takes **`server`**: `local` (default — the working copy as last scanned) or a remote's name (what CI found, on the remote's default branch).
-- `projectKey` defaults to this workspace's project. If a tool still requires it (`sonarless_project` and `sonarless_scan` are missing: your client did not send its workspace), get the key with `sonarless-mcp project`.
+- `projectKey` defaults to this workspace's project. If the tools take a **`workspace`** argument (one connection for several projects), pass the absolute path of the project directory on every call.
 - Arguments: arrays as JSON arrays, booleans as booleans. Issues: `projectKeys`, or `files` (`["<project>:<path>"]`) without `projectKeys`; `inNewCodePeriod`, `issueStatuses`, `severities` (`INFO`…`BLOCKER`). Hotspots: `projectKey` (a string), `sinceLeakPeriod`, `status`. Measures: `metricKeys`.
 - **sonarless_scan** — scan the workspace (1–5 min) and get the quality gate. Local results only change when you scan: run it after code changes, not to read results. Run it alone; its results are ready when it returns, so query them then, never poll.
 - **sonarless_remote_sync** — copy a remote's quality gate, rule sets and new-code definition to the local server so local scans pass/fail like CI. Follow with `sonarless_scan`.

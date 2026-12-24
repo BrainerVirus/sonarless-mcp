@@ -145,10 +145,13 @@ pub fn find_root(dir: &Path) -> PathBuf {
 fn find_root_below(dir: &Path, home: Option<&Path>) -> PathBuf {
     let dir = clean(dir);
     let git_root = dir.ancestors().find(|d| d.join(".git").exists());
+    // From a folder in home, the search ends below home, even in a repository around it.
+    let home = home.map(real).filter(|home| real(&dir).starts_with(home));
+    let ends = |d: &Path| home.as_ref().is_some_and(|home| home.starts_with(real(d))) && !is_set_up(d);
     let chain: Vec<&Path> = match git_root {
         Some(root) => dir
             .ancestors()
-            .take_while(|d| d.starts_with(root) && !is_nobodys_at(d, home))
+            .take_while(|d| d.starts_with(root) && !ends(d))
             .collect(),
         None => vec![&dir], // outside git: don't wander up into unrelated dirs
     };
@@ -160,9 +163,10 @@ fn find_root_below(dir: &Path, home: Option<&Path>) -> PathBuf {
 }
 
 /// Whether a folder is only where a program happened to start, and no project: the
-/// home folder, one that contains it, or the root of a disk, unless it is set up
-/// as a project. A client that runs one process for every project names such a
-/// folder for all of them.
+/// home folder, one that contains it (unless it is a repository or a build, as
+/// when a sandbox puts HOME inside the checkout) or the root of a disk. One set up
+/// as a project always is one. A client that runs one process for every project
+/// names such a folder for all of them.
 pub fn is_nobodys(root: &Path) -> bool {
     is_nobodys_at(root, home().as_deref())
 }
@@ -173,12 +177,23 @@ fn home() -> Option<PathBuf> {
 }
 
 fn is_nobodys_at(root: &Path, home: Option<&Path>) -> bool {
-    let real = |p: &Path| crate::files::real_path(p).unwrap_or_else(|_| clean(p));
-    let around_home = home.is_some_and(|home| real(home).starts_with(real(root)));
-    let set_up = ["sonar-project.properties", ".sonarless.env"]
+    let project = || root.join(".git").exists() || STRONG_MARKERS.iter().any(|m| root.join(m).exists());
+    let around_home = home.map(real).is_some_and(|home| {
+        let root = real(root);
+        home == root || home.starts_with(&root) && !project()
+    });
+    (around_home || root.parent().is_none()) && !is_set_up(root)
+}
+
+/// Whether someone made this folder a SonarQube project by hand.
+fn is_set_up(dir: &Path) -> bool {
+    ["sonar-project.properties", ".sonarless.env"]
         .iter()
-        .any(|f| root.join(f).exists());
-    (around_home || root.parent().is_none()) && !set_up
+        .any(|f| dir.join(f).exists())
+}
+
+fn real(path: &Path) -> PathBuf {
+    crate::files::real_path(path).unwrap_or_else(|_| clean(path))
 }
 
 /// The absolute path without `.` and `..` (Go's filepath.Abs).
@@ -779,5 +794,22 @@ mod tests {
         assert_eq!(root(&deep), app.join("src"));
         std::fs::write(home.join("sonar-project.properties"), "").unwrap();
         assert_eq!(root(&scripts), home, "set up as a project");
+    }
+
+    #[test]
+    fn a_home_inside_a_checkout_leaves_the_checkout_a_project() {
+        let checkout = tempfile::tempdir().unwrap();
+        let checkout = crate::files::real_path(checkout.path()).unwrap();
+        let (home, module) = (checkout.join(".home"), checkout.join("module"));
+        for dir in [&home, &module, &checkout.join(".git")] {
+            std::fs::create_dir(dir).unwrap();
+        }
+        for pom in [&checkout, &module] {
+            std::fs::write(pom.join("pom.xml"), "<project/>").unwrap();
+        }
+        assert_eq!(super::find_root_below(&module, Some(&home)), checkout);
+        assert!(!super::is_nobodys_at(&checkout, Some(&home)));
+        assert_eq!(super::find_root_below(&home, Some(&home)), home);
+        assert!(super::is_nobodys_at(&home, Some(&home)));
     }
 }
