@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.25.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.24.1...v0.25.0) (2026-12-24)
+
+### Features
+
+* move sonarless-mcp from Go to Rust, upgraded in place ([#69](https://github.com/BrainerVirus/sonarless-mcp/issues/69)) ([99968f4](https://github.com/BrainerVirus/sonarless-mcp/commit/99968f40d016c8a66dc7ac64bed3a201e24d00de))
+
 ## [0.24.1](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.24.0...v0.24.1) (2026-12-11)
 
 ### Bug Fixes
