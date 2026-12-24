@@ -1,11 +1,9 @@
 use super::{Env, Exit, Verb, dir_arg, text};
 use crate::config::{self, Config};
-use crate::gofmt;
 use crate::remote::{self, Remote};
 use crate::scan::{GATE_FAILED, Options, ScanResult, run_gate};
 use anyhow::{Result, anyhow};
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use std::collections::HashMap;
 use std::sync::atomic::AtomicU32;
 #[cfg(unix)]
 use std::sync::atomic::Ordering;
@@ -167,16 +165,7 @@ pub fn unsynced_remotes(cfg: &Config, local_key: &str, now: SystemTime) -> Vec<U
     if remotes.is_empty() {
         return vec![];
     }
-    let syncs = last_syncs(cfg);
-    unsynced_among(remotes, now, |name| {
-        gofmt::parse_rfc3339(syncs.get(name)?.get(local_key)?)
-    })
-}
-
-/// When each project was last synced from each remote, as `remote sync` records it.
-fn last_syncs(cfg: &Config) -> HashMap<String, HashMap<String, String>> {
-    let text = std::fs::read(cfg.cache_dir.join("remote-syncs.json")).unwrap_or_default();
-    serde_json::from_slice(&text).unwrap_or_default()
+    unsynced_among(remotes, now, |name| remote::last_synced(cfg, name, local_key))
 }
 
 fn unsynced_among(
@@ -317,15 +306,5 @@ mod tests {
             five.ends_with("r3 (never synced for this project), r4 (never synced for this project), +2 more."),
             "{five}"
         );
-    }
-
-    #[test]
-    fn sync_times_go_wrote_are_read() {
-        let dir = tempfile::tempdir().unwrap();
-        let cfg = Config::for_test(dir.path());
-        assert!(last_syncs(&cfg).is_empty());
-        let text = r#"{"work": {"app": "2026-12-01T10:00:00.5Z"}}"#;
-        crate::files::write_private(&cfg.cache_dir.join("remote-syncs.json"), text.as_bytes()).unwrap();
-        assert!(gofmt::parse_rfc3339(&last_syncs(&cfg)["work"]["app"]).is_some());
     }
 }

@@ -1,6 +1,6 @@
 //! The commands around the shared server that need no module of their own.
 use super::{Env, Verb, dir_arg, text};
-use crate::{idle, mcp, remote};
+use crate::{docker, idle, mcp, remote};
 use anyhow::{Context, Result, bail};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use serde_json::Value;
@@ -133,25 +133,42 @@ pub const DAEMON: Verb = Verb {
     run: |_| {
         let e = Env::machine()?;
         let mut names = vec![e.cfg.server_container(), e.cfg.mcp_container()];
-        names.extend(remote_containers(&e).iter().map(mcp::Container::name));
+        names.extend(remote_container_names(&e));
         idle::watch(&e.cfg, &names, || stop_containers(&e), |line| eprintln!("{line}"))
     },
 };
 
-/// The MCP containers of the configured remotes (java engine).
-pub fn remote_containers(e: &Env) -> Vec<mcp::Container> {
-    let remotes = remote::load(&e.cfg).unwrap_or_default();
-    remotes
+/// Every remote MCP container of this instance: those of configured remotes plus
+/// any left from a removed remote, found by this instance's label (never by name:
+/// instance "x" and an instance named "x-mcp" share a name prefix). A leftover
+/// created before the label existed is not found; `remote remove` deletes the
+/// container anyway.
+pub fn remote_container_names(e: &Env) -> Vec<String> {
+    let own = [e.cfg.mcp_container(), e.cfg.server_container()];
+    let mut names: Vec<String> = vec![];
+    let configured = remote::load(&e.cfg).unwrap_or_default();
+    let configured = configured
         .iter()
-        .map(|r| mcp::Container::remote(e.cfg.clone(), e.mcp.log.clone(), &r.name, &r.url, r.port))
-        .collect()
+        .map(|r| mcp::Container::remote(e.cfg.clone(), e.mcp.log.clone(), &r.name, &r.url, r.port).name());
+    for name in configured.chain(docker::names(&mcp::instance_label(&e.cfg)).unwrap_or_default()) {
+        if !own.contains(&name) && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
 }
 
-/// Stops the MCP containers, then the server.
+/// Stops the local MCP, the server and every remote MCP container (what `stop` and
+/// the idle watcher do).
 pub fn stop_containers(e: &Env) -> Result<()> {
-    let mut first = e.mcp.stop();
-    for c in remote_containers(e) {
-        first = first.and(c.stop());
+    let mut results = vec![e.mcp.stop(), e.server.stop()];
+    results.extend(remote_container_names(e).iter().map(|name| docker::stop(name)));
+    let errors: Vec<_> = results
+        .into_iter()
+        .filter_map(|r| Some(format!("{:#}", r.err()?)))
+        .collect();
+    if errors.is_empty() {
+        return Ok(());
     }
-    e.server.stop().and(first)
+    bail!(errors.join("\n"))
 }

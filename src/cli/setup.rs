@@ -2,7 +2,8 @@ use super::Verb;
 use crate::clients::tui::{self, Choice};
 use crate::clients::{self, Client, Direct, SERVER_NAME, SetupOptions, autostart, shell_quote};
 use crate::config::{self, Config};
-use crate::{docker, idle};
+use crate::docker;
+use crate::mcp::gateway;
 use anyhow::{Context, Result, bail};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use std::collections::BTreeMap;
@@ -302,56 +303,11 @@ fn remove_gateway(env: &clients::Env) {
         }
     }
     let Ok((cfg, _)) = Config::load(None) else { return };
-    match stop_gateway(&cfg) {
+    match gateway::stop(&cfg) {
         Ok(true) => println!("  ✓ gateway stopped"),
         Ok(false) => {}
         Err(e) => println!("  ✗ gateway not stopped: {e:#}"),
     }
-}
-
-/// Stops the gateway recorded in the cache dir, if that process is still a
-/// sonarless-mcp gateway, and reports whether one was stopped. A pid the OS reused is
-/// never touched.
-fn stop_gateway(cfg: &Config) -> Result<bool> {
-    #[derive(serde::Deserialize)]
-    struct Record {
-        pid: u32,
-        exe: String,
-    }
-    let file = cfg.cache_dir.join("gateway.pid");
-    let record = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok());
-    let Some(Record { pid, exe }) = record.filter(|r: &Record| r.pid > 0) else {
-        return Ok(false);
-    };
-    let line = idle::procs::command_line(pid).unwrap_or_default();
-    let stopped = if idle::procs::same_program(&line, &exe, "serve") {
-        terminate(pid).map(|()| true)
-    } else {
-        Ok(false)
-    };
-    let _ = std::fs::remove_file(&file); // stopped now, or stale
-    stopped
-}
-
-/// Asks a process to stop: SIGTERM (the gateway drains requests) where there are
-/// signals.
-fn terminate(pid: u32) -> Result<()> {
-    #[cfg(unix)]
-    {
-        let pid = i32::try_from(pid).ok().and_then(rustix::process::Pid::from_raw);
-        let pid = pid.context("not a process id")?;
-        rustix::process::kill_process(pid, rustix::process::Signal::TERM)?;
-    }
-    #[cfg(not(unix))]
-    {
-        let out = crate::process::command("taskkill")
-            .args(["/F", "/PID", &pid.to_string()])
-            .output()?;
-        if !out.status.success() {
-            bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -368,48 +324,5 @@ mod tests {
             by_name(&["zed"]).unwrap_err().to_string(),
             "unknown client \"zed\" (want claude, cursor, opencode, vscode, codex)"
         );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn only_a_process_that_is_still_the_gateway_is_stopped() {
-        use std::os::unix::process::ExitStatusExt;
-        let dir = tempfile::tempdir().unwrap();
-        let cfg = Config::for_test(dir.path());
-        assert!(!stop_gateway(&cfg).unwrap());
-        std::fs::create_dir_all(&cfg.cache_dir).unwrap();
-        let file = cfg.cache_dir.join("gateway.pid");
-        // A shell called sonarless-mcp that runs a script called `verb`.
-        let start = |verb: &str| {
-            std::fs::write(dir.path().join(verb), "read line").unwrap();
-            let mut cmd = std::process::Command::new("sh");
-            std::os::unix::process::CommandExt::arg0(&mut cmd, "sonarless-mcp");
-            cmd.arg(verb)
-                .current_dir(dir.path())
-                .stdin(std::process::Stdio::piped());
-            let child = cmd.spawn().unwrap();
-            // The kernel fills /proc/<pid>/cmdline a moment after exec.
-            while idle::procs::command_line(child.id()).is_none() {
-                std::thread::yield_now();
-            }
-            let record = format!(
-                r#"{{"pid":{},"exe":"/bin/sonarless-mcp","started":"2026-12-24T00:10:28.1-03:00"}}"#,
-                child.id()
-            );
-            std::fs::write(&file, record).unwrap();
-            child
-        };
-        let mut other = start("scan");
-        assert!(!stop_gateway(&cfg).unwrap() && !file.exists());
-        assert!(
-            other.try_wait().unwrap().is_none(),
-            "stopped a process that is no gateway"
-        );
-        other.kill().unwrap();
-        other.wait().unwrap();
-
-        let mut gateway = start("serve");
-        assert!(stop_gateway(&cfg).unwrap() && !file.exists());
-        assert_eq!(gateway.wait().unwrap().signal(), Some(15));
     }
 }
