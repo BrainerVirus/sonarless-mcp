@@ -57,7 +57,7 @@ bytes):
 
 | Model | Runs passed | Cases passed | Skill loaded | Mean input tokens/run | Cost |
 | --- | --- | --- | --- | --- | --- |
-| claude-haiku-5-5 | 39/39 | 13/13 | 0/39 | 55,038 | $0.11 |
+| claude-haiku-5-5 | 39/39 | 13/13 | 1/39 | 55,038 | $0.11 |
 | claude-haiku-4-5 | 39/39 | 13/13 | 0/39 | 54,612 | $1.01 |
 
 ### How it got there (claude-haiku-4-5)

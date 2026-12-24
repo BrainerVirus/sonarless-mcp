@@ -34,7 +34,7 @@ use anyhow::{Result, bail};
 use message::{Raw, call_params, raw, tool_result};
 use route::Refusal;
 use serde_json::value::RawValue;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::ffi::OsString;
 use std::io::{BufRead, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -299,8 +299,23 @@ impl Shim {
     /// comes up anyway with the sonarless_* tools so the agent isn't stuck;
     /// tools/list_changed follows once it's up.
     fn answer_cold(&self, msg: &Message, reason: &str, out: &dyn Fn(Message)) {
+        let params: Value = msg
+            .params
+            .as_deref()
+            .and_then(|p| serde_json::from_str(p.get()).ok())
+            .unwrap_or_default();
+        let asked = params["protocolVersion"].as_str().filter(|v| !v.is_empty());
         if let Some(cached) = cache::get(&self.cfg, &msg.method) {
-            out(msg.reply(self.annotate(&msg.method, &cached)));
+            let mut answer = self.annotate(&msg.method, &cached);
+            // Saved for a client that may have asked for another version.
+            if msg.method == "initialize"
+                && let Some(asked) = asked
+                && let Ok(mut init) = serde_json::from_str::<Map<String, Value>>(answer.get())
+            {
+                init.insert("protocolVersion".into(), json!(asked));
+                answer = raw(&init);
+            }
+            out(msg.reply(answer));
             if msg.method == "tools/list" {
                 *lock(&self.listed_cold) = Some(cached);
                 self.tell_if_up();
@@ -317,12 +332,6 @@ impl Shim {
                 ""
             };
             urgent = format!("{reason}{hint}");
-            let params: Value = msg
-                .params
-                .as_deref()
-                .and_then(|p| serde_json::from_str(p.get()).ok())
-                .unwrap_or_default();
-            let asked = params["protocolVersion"].as_str().filter(|v| !v.is_empty());
             json!({
                 "protocolVersion": asked.unwrap_or("2025-06-18"),
                 "capabilities": {"tools": {"listChanged": true}},

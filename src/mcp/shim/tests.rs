@@ -703,6 +703,26 @@ fn told_after_a_cold_list(s: &mut Shim, after: impl FnOnce(&Shim)) -> usize {
 }
 
 #[test]
+fn a_saved_initialize_keeps_the_protocol_version_the_client_asks_for() {
+    let (s, _dir) = shim(vec![backend("local", "http://127.0.0.1:1")]);
+    let saved = r#"{"protocolVersion":"2025-11-25","serverInfo":{"name":"n"},"instructions":"Saved."}"#;
+    cache::put(&s.cfg, "initialize", parse(saved));
+    for (params, want) in [
+        (r#"{"protocolVersion":"2025-06-18"}"#, "2025-06-18"),
+        ("{}", "2025-11-25"),
+    ] {
+        let ask = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{params}}}"#);
+        let got = Mutex::new(Value::Null);
+        s.answer_cold(&Message::parse(ask.as_bytes()).unwrap(), "starting", &|m| {
+            *lock(&got) = value(std::str::from_utf8(&m.line()).unwrap());
+        });
+        let init = lock(&got)["result"].clone();
+        assert_eq!(init["protocolVersion"], want);
+        assert!(init["instructions"].as_str().unwrap().contains("Saved."));
+    }
+}
+
+#[test]
 fn a_boot_that_ended_during_a_cold_answer_is_noticed() {
     let http = versioned(OTHER_TOOLS);
     let (mut s, _dir) = shim(vec![backend("local", &http.url)]);
