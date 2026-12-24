@@ -10,6 +10,7 @@ use crate::{docker, native};
 use anyhow::{Context, Result, bail};
 use clap::{ArgMatches, Command};
 use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
 pub const VERB: Verb = Verb {
     command: || {
@@ -112,11 +113,18 @@ fn remote_backend(env: &Env, r: Remote) -> Backend {
         let c = Container::remote(cfg.clone(), env.server.log.clone(), &r.name, &r.url, r.port);
         let (cfg, local) = (cfg.clone(), env.mcp.clone());
         let url = c.url();
+        let container = Mutex::new(c);
         let ensure = move || {
-            // It has to run exactly the MCP server version the local container
-            // runs: agents see one tool list, so every server must share its schemas.
-            let wanted = local.running_image_id();
-            if c.alive() && (wanted.is_none() || c.running_image_id() == wanted) {
+            // Run exactly the MCP server version the local container runs: agents
+            // see one tool list, so every server must share its schemas.
+            let image = local.running_image_id();
+            let c = {
+                let mut c = container.lock().unwrap_or_else(PoisonError::into_inner);
+                c.image = image.unwrap_or_else(|| std::mem::take(&mut c.image));
+                c.clone()
+            };
+            let current = || c.image == cfg.get(config::MCP_IMAGE) || c.running_image_id().as_ref() == Some(&c.image);
+            if c.alive() && current() {
                 return Ok(());
             }
             docker::available()?;
