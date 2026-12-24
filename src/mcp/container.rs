@@ -522,7 +522,7 @@ mod tests {
         }
     }
 
-    /// The spec labels of the Go sonarless-mcp for these settings (internal/mcp,
+    /// The spec labels of the Go sonarless-mcp for these settings (its internal/mcp,
     /// Container.spec). A change here recreates every user's container.
     #[test]
     fn the_container_spec_is_the_one_go_computed() {

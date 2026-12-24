@@ -267,16 +267,6 @@ func TestGivenAValidLineWhenTheFakeRunsThenItAnswersFromFixturesOrBuiltins(t *te
 	}
 }
 
-// stub reports whether command is still to be ported to Rust, so its flags are
-// unknown. Delete it with the last src/cli stub.
-func stub(command string) bool {
-	if command == "stop" {
-		command = "status"
-	}
-	b, err := os.ReadFile(filepath.Join("..", "src", "cli", command+".rs"))
-	return err == nil && bytes.HasPrefix(b, []byte("//! STUB"))
-}
-
 // Every sonarless-mcp command line the skill teaches parses in the fake, so a
 // model that follows the skill is never refused by the bench.
 func TestGivenTheSkillWhenItsCommandsRunInTheFakeThenNoneIsAUsageError(t *testing.T) {
@@ -304,9 +294,7 @@ func TestGivenTheSkillWhenItsCommandsRunInTheFakeThenNoneIsAUsageError(t *testin
 			if err != nil {
 				t.Fatal(err)
 			}
-			if p.Exit != 0 && stub(words[1]) {
-				t.Logf("%q: not ported yet", s[1])
-			} else if p.Exit != 0 {
+			if p.Exit != 0 {
 				t.Errorf("%q: %s", s[1], p.Stderr)
 			}
 		}

@@ -265,7 +265,7 @@ mod tests {
     use super::*;
 
     /// The hashes the Go sonarless-mcp 0.24.1 labels its container with, for the
-    /// default settings with and without the AOT caches (internal/sonar,
+    /// default settings with and without the AOT caches (its internal/sonar,
     /// Server.spec). A change here recreates every user's container.
     #[test]
     fn the_container_spec_is_the_one_go_computed() {

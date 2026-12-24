@@ -1,6 +1,5 @@
 # Signed release fixtures are verified byte for byte (digest and signature);
 # a CRLF checkout on Windows would change them.
-internal/sigverify/testdata/** -text
 src/**/*.sh text eol=lf
 src/**/*.json text eol=lf
 src/**/*.txt text eol=lf
