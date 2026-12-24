@@ -1,8 +1,9 @@
 //! Starts background copies of sonarless-mcp that outlive the process that
 //! started them.
 use crate::config::Config;
+use crate::files;
 use anyhow::Result;
-use std::fs::{self, File};
+use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -24,11 +25,8 @@ pub fn detached_exe(exe: &Path, cfg: &Config, log_name: &str, args: &[&str]) -> 
             args.join(" ")
         );
     }
-    fs::create_dir_all(&cfg.cache_dir)?;
-    let log = File::options()
-        .create(true)
-        .append(true)
-        .open(cfg.cache_dir.join(log_name))?;
+    files::create_dir(&cfg.cache_dir)?;
+    let log = files::append(&cfg.cache_dir.join(log_name))?;
     let mut cmd = Command::new(exe);
     cmd.args(args).stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
     detach(&mut cmd);
@@ -88,7 +86,7 @@ mod tests {
     #[test]
     fn a_detached_child_does_not_inherit_inherited_descriptors() {
         let dir = tempfile::tempdir().unwrap();
-        let f = File::create(dir.path().join("lock")).unwrap();
+        let f = fs::File::create(dir.path().join("lock")).unwrap();
         // An inherited descriptor arrives without close-on-exec, like this copy.
         let copy = rustix::io::fcntl_dupfd_cloexec(&f, 100).unwrap();
         rustix::io::fcntl_setfd(&copy, rustix::io::FdFlags::empty()).unwrap();

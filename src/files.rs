@@ -11,13 +11,42 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub struct Lock(#[allow(dead_code)] File);
 
 fn lock_file(dir: &Path, name: &str) -> io::Result<File> {
-    fs::create_dir_all(dir)?;
-    OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(dir.join(name))
+    create_dir(dir)?;
+    let mut o = OpenOptions::new();
+    o.read(true).write(true).create(true).truncate(false);
+    set_mode(&mut o, 0o600);
+    o.open(dir.join(name))
+}
+
+/// The Unix permissions a file `o` creates gets; Windows has none.
+fn set_mode(o: &mut OpenOptions, mode: u32) {
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(o, mode);
+    #[cfg(not(unix))]
+    let _ = (o, mode);
+}
+
+/// Creates a directory and its parents, writable by its owner only.
+pub fn create_dir(path: &Path) -> io::Result<()> {
+    make_dir(path, 0o755)
+}
+
+fn make_dir(path: &Path, mode: u32) -> io::Result<()> {
+    let mut b = fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, mode);
+    #[cfg(not(unix))]
+    let _ = mode;
+    b.create(path)
+}
+
+/// Opens a file for appending, creating it writable by its owner only.
+pub fn append(path: &Path) -> io::Result<File> {
+    let mut o = OpenOptions::new();
+    o.append(true).create(true);
+    set_mode(&mut o, 0o644);
+    o.open(path)
 }
 
 /// Takes an exclusive cross-process lock, so concurrent clients don't race to
@@ -42,10 +71,7 @@ pub fn try_lock(dir: &Path, name: &str) -> io::Result<Option<Lock>> {
 pub fn create_new(path: &Path, mode: u32) -> io::Result<File> {
     let mut o = OpenOptions::new();
     o.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut o, mode);
-    #[cfg(not(unix))]
-    let _ = mode;
+    set_mode(&mut o, mode);
     o.open(path)
 }
 
@@ -56,11 +82,7 @@ pub fn create_private(path: &Path, content: &[u8]) -> io::Result<()> {
 
 /// Creates a directory (and its parents) only its owner can enter.
 pub fn create_private_dir(path: &Path) -> io::Result<()> {
-    let mut b = fs::DirBuilder::new();
-    b.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
-    b.create(path)
+    make_dir(path, 0o700)
 }
 
 /// Sets Unix permissions; Windows has none.
@@ -89,7 +111,7 @@ pub fn temp_name(dir: &Path, prefix: &str) -> PathBuf {
 /// permissions of an existing file are kept; a new one gets `mode`.
 pub fn replace(path: &Path, content: &[u8], mode: u32) -> io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
-    fs::create_dir_all(dir)?;
+    create_dir(dir)?;
     let tmp = temp_name(dir, ".sonarless-");
     let written = (|| {
         create_new(&tmp, mode)?.write_all(content)?;

@@ -32,8 +32,8 @@ pub fn touch(cfg: &Config) {
         .open(stamp_file(cfg))
         .and_then(|f| f.set_modified(SystemTime::now()));
     if touched.is_err() {
-        let _ = fs::create_dir_all(&cfg.cache_dir);
-        let _ = fs::write(stamp_file(cfg), b"");
+        let _ = files::create_dir(&cfg.cache_dir);
+        let _ = files::append(&stamp_file(cfg));
     }
 }
 
