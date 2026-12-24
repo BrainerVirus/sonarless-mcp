@@ -41,7 +41,8 @@ they check daily and install a release once it is a day old. Changing one of the
 following breaks them, so it needs a path for the binaries already out there:
 
 - **The signature's identity**: `release.yml` on `refs/heads/main`.
-  `src/update/signature.rs`, `install.sh` and `install.ps1` pin it. Renaming the
+  `src/update/signature.rs`, `install.sh` and `install.ps1` pin it, and
+  `.github/scripts/sign-release.sh` checks it before anything is published. Renaming the
   workflow, releasing from a tag or signing anything else changes it, and every
   installed binary then refuses the new release.
 - **The names** `sonarless-mcp_<os>_<arch>` (the archives `.github/scripts/build-archive.sh` packs)
