@@ -13,23 +13,27 @@ const KEPT_AGENTS: usize = 4;
 /// How many requests one call makes when it is redirected, as in Go.
 const MAX_REQUESTS: usize = 10;
 
-/// A redirect from https to http that would have taken the token along.
+/// A redirect that is not followed.
 #[derive(Debug)]
-struct LeavesHttps(String);
+struct BadRedirect(String);
 
-impl fmt::Display for LeavesHttps {
+impl fmt::Display for BadRedirect {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-impl std::error::Error for LeavesHttps {}
+impl std::error::Error for BadRedirect {}
 
-/// What to say when a request failed because the server redirects from https to
-/// http: it is neither unreachable nor rejecting the token.
-pub fn leaves_https(e: &anyhow::Error) -> Option<String> {
+fn bad_redirect(why: String) -> Error {
+    Error::Other(Box::new(BadRedirect(why)))
+}
+
+/// What to say when a request failed because of where the server redirects: it is
+/// neither unreachable nor rejecting the token.
+pub fn redirect_problem(e: &anyhow::Error) -> Option<String> {
     match e.downcast_ref() {
-        Some(Error::Other(e)) => e.downcast_ref::<LeavesHttps>().map(ToString::to_string),
+        Some(Error::Other(e)) => e.downcast_ref::<BadRedirect>().map(ToString::to_string),
         _ => None,
     }
 }
@@ -123,9 +127,7 @@ impl Site {
                     .get("Location")
                     .filter(|_| (301..=308).contains(&status));
                 return match to {
-                    Some(to) => Err(Error::Other(
-                        format!("{at} redirects to an unusable address: {to:?}").into(),
-                    )),
+                    Some(to) => Err(bad_redirect(format!("{at} redirects to an unusable address: {to:?}"))),
                     None => Ok(answer),
                 };
             };
@@ -135,14 +137,17 @@ impl Site {
             trusted = trusted && keeps_credentials(&first, &next);
             if trusted && exposes(&at, &next) {
                 let server = at.authority().map_or("", |a| a.as_str());
-                return Err(Error::Other(Box::new(LeavesHttps(format!(
+                return Err(bad_redirect(format!(
                     "{server} redirects from https to {next}, where the token would travel unencrypted; correct the \
                      server's redirect or the remote's URL"
-                )))));
+                )));
             }
             at = next;
         }
-        Err(Error::TooManyRedirects)
+        Err(bad_redirect(format!(
+            "{first} redirects more than {} times",
+            MAX_REQUESTS - 1
+        )))
     }
 }
 
@@ -275,10 +280,12 @@ mod tests {
                 "GET /nowhere [] ",
             ]
         );
-        let broken = site.get(&format!("{url}/broken"), "Bearer t").unwrap_err().to_string();
+        let broken = site.get(&format!("{url}/broken"), "Bearer t").unwrap_err();
+        let broken = redirect_problem(&broken.into()).unwrap();
         assert!(broken.contains("redirects to an unusable address"), "{broken}");
-        let looped = site.get(&format!("{url}/loop"), "Bearer t");
-        assert!(matches!(looped, Err(Error::TooManyRedirects)));
+        let looped = site.get(&format!("{url}/loop"), "Bearer t").unwrap_err();
+        let looped = redirect_problem(&looped.into()).unwrap();
+        assert!(looped.ends_with("/loop redirects more than 9 times"), "{looped}");
     }
 
     #[test]

@@ -115,8 +115,9 @@ link to report it privately ([SECURITY.md](../SECURITY.md)).
 - **Tools ask for a `workspace`.** The client serves several projects over one
   connection, or did not say which project it is in: the agent passes the
   absolute path of the project directory on each call
-  ([AI clients](clients.md)). Your home folder and folders that contain it are
-  not projects, unless one has a `sonar-project.properties` or `.sonarless.env`.
+  ([AI clients](clients.md)). Your home folder is not a project, nor is a
+  folder that only contains it, unless it has a `sonar-project.properties` or
+  `.sonarless.env`.
 - **Gateway problems.** Its log is `<cache dir>/gateway.log`;
   `sonarless-mcp ensure` starts it if it is not running.
 - **Your own `sonarqube` server entry.** Setup leaves it alone and registers as

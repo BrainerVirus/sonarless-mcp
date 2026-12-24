@@ -5,7 +5,7 @@ use super::{Env, Verb};
 use crate::clients::skill::{self, Registry};
 use crate::clients::{self, Client, Needs, SetupOptions, autostart, json};
 use crate::config::{self, GATEWAY_PATH, PortError, env_var};
-use crate::http::leaves_https;
+use crate::http::redirect_problem;
 use crate::idle::procs;
 use crate::mcp::cds;
 use crate::mcp::gateway::{self, GatewayState};
@@ -1055,7 +1055,7 @@ impl Probes<'_> {
             Err(e) if status_of(&e).is_some() => {
                 Check::warn(id, format!("{name} ({url}) answered {e}"), "sonarless-mcp remote list")
             }
-            Err(e) if let Some(why) = leaves_https(&e) => Check::fail(
+            Err(e) if let Some(why) = redirect_problem(&e) => Check::fail(
                 id,
                 format!("{name}: {why}"),
                 format!("sonarless-mcp remote update {name} --url <url>"),

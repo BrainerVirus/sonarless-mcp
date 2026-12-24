@@ -145,9 +145,14 @@ pub fn find_root(dir: &Path) -> PathBuf {
 fn find_root_below(dir: &Path, home: Option<&Path>) -> PathBuf {
     let dir = clean(dir);
     let git_root = dir.ancestors().find(|d| d.join(".git").exists());
-    // From a folder in home, the search ends below home, even in a repository around it.
-    let home = home.map(real).filter(|home| real(&dir).starts_with(home));
-    let ends = |d: &Path| home.as_ref().is_some_and(|home| home.starts_with(real(d))) && !is_set_up(d);
+    // From a folder in home, by its name or where a link leads, the search ends below
+    // home, even in a repository around it.
+    let inside = |home: &Path| dir.starts_with(clean(home)) || real(&dir).starts_with(real(home));
+    let home = home.filter(|home| inside(home));
+    let ends = |d: &Path| {
+        let holds = |home: &Path| clean(home).starts_with(d) || real(home).starts_with(real(d));
+        home.is_some_and(holds) && !is_set_up(d)
+    };
     let chain: Vec<&Path> = match git_root {
         Some(root) => dir
             .ancestors()
@@ -811,5 +816,18 @@ mod tests {
         assert!(!super::is_nobodys_at(&checkout, Some(&home)));
         assert_eq!(super::find_root_below(&home, Some(&home)), home);
         assert!(super::is_nobodys_at(&home, Some(&home)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_work_folder_is_not_part_of_a_repository_in_home() {
+        let disk = tempfile::tempdir().unwrap();
+        let (home, code) = (disk.path().join("me"), disk.path().join("data/code"));
+        for dir in [&home.join(".git"), &code.join("scripts")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::os::unix::fs::symlink(&code, home.join("code")).unwrap();
+        let scripts = home.join("code/scripts");
+        assert_eq!(super::find_root_below(&scripts, Some(&home)), scripts);
     }
 }

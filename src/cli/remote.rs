@@ -184,7 +184,7 @@ fn save(cfg: &Config, r: Remote, token: &str) -> Result<String> {
     let client = Client::within(r.url.trim_end_matches('/'), token, "", Duration::from_secs(30));
     // Offline or VPN down: save now, verify on first use.
     let status = client.status();
-    if let Some(why) = status.as_ref().err().and_then(http::leaves_https) {
+    if let Some(why) = status.as_ref().err().and_then(http::redirect_problem) {
         bail!(why);
     }
     let reachable = status.map_or_else(|e| status_of(&e).is_some(), |_| true);
@@ -192,7 +192,7 @@ fn save(cfg: &Config, r: Remote, token: &str) -> Result<String> {
         match client.check_auth() {
             Ok(true) => {}
             Ok(false) => bail!("{} rejected the token", r.url),
-            Err(e) => match http::leaves_https(&e) {
+            Err(e) => match http::redirect_problem(&e) {
                 Some(why) => bail!(why),
                 None => return Err(e.context(format!("could not check the token on {}", r.url))),
             },
