@@ -4,6 +4,12 @@ version = "0.0.0" # releases stamp theirs through SONARLESS_BUILD_VERSION (build
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
+description = "Local SonarQube for every AI agent on your machine: one shared server, one gateway, the SonarQube MCP tools"
+repository = "https://github.com/BrainerVirus/sonarless-mcp"
+homepage = "https://brainervirus.github.io/sonarless-mcp/"
+readme = "README.md"
+keywords = ["sonarqube", "mcp", "ai-agents", "code-quality", "static-analysis"]
+categories = ["command-line-utilities", "development-tools"]
 publish = false
 
 [features]

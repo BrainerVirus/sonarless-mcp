@@ -1,7 +1,7 @@
 {
   "name": "sonarless-mcp-release-tooling",
   "private": true,
-  "description": "Release tooling only (semantic-release, commitlint); the product is the Go module.",
+  "description": "Release tooling only (semantic-release, commitlint); the product is the Rust crate (Cargo.toml).",
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
