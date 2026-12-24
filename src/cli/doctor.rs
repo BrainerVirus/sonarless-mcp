@@ -3,17 +3,18 @@ use super::setup::{client_exe, gateway_direct, gateway_env, gateway_log};
 use super::{Env, Verb};
 use crate::clients::skill::{self, Registry};
 use crate::clients::{self, Client, Needs, SetupOptions, autostart, json};
-use crate::config::{self, Config, PortError, env_var};
-use crate::idle::{procs, spawn};
+use crate::config::{self, PortError, env_var};
+use crate::idle::procs;
 use crate::mcp::cds;
+use crate::mcp::gateway::{self, GatewayState};
 use crate::remote::{self, Remote};
 use crate::sonar::api::status_of;
 use crate::update::{self, ARCH, Http, OS, Release};
-use crate::{docker, files, http};
+use crate::{docker, files};
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use regex_lite::Regex;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{self, BufRead, IsTerminal, Write};
@@ -96,7 +97,7 @@ fn run(args: &ArgMatches) -> Result<()> {
     machine.doctor(&options, &mut io::stdin().lock(), &mut out, &mut io::stderr())
 }
 
-/// The sonarless_doctor tool's answer: the report, no repairs.
+/// What `doctor --json` prints, without repairs.
 pub fn report_json(e: &Env) -> Result<String> {
     Ok(json::to_string_pretty(&Machine::real(e, false)?.collect()))
 }
@@ -157,7 +158,7 @@ impl Check {
     }
 }
 
-/// `doctor --json` and the sonarless_doctor tool's answer.
+/// `doctor --json`, which is also the sonarless_doctor tool's answer.
 #[derive(Debug, Serialize)]
 struct Report {
     schema: u32,
@@ -275,8 +276,6 @@ enum Repair {
     },
 }
 
-const NO_STALE_COPY_LEFT: &str = "some copies could not be rewritten; see sonarless-mcp skill list";
-
 impl Repair {
     fn what(&self) -> String {
         match self {
@@ -303,7 +302,7 @@ impl Repair {
         let exe = m.probes.exe.as_str();
         match self {
             Self::StartServer => m.probes.e.server.ensure(),
-            Self::StartGateway => start_gateway(cfg, Duration::from_secs(5)),
+            Self::StartGateway => gateway::ensure(cfg, Duration::from_secs(5)),
             Self::InstallAutostart => autostart::install(&m.clients, exe, &gateway_log(cfg), &gateway_env()).map(drop),
             Self::NewToken => m.probes.e.server.token().map(drop),
             Self::Skills { stale, missing } => {
@@ -493,7 +492,7 @@ impl<'a> Machine<'a> {
         let checks = thread::scope(|s| {
             let docker = s.spawn(|| p.docker_side());
             let version = s.spawn(|| p.check_version());
-            let gateway = s.spawn(|| Gateway::find(&p.e.cfg));
+            let gateway = s.spawn(|| gateway::state(&p.e.cfg));
             let bridges = s.spawn(|| p.check_bridges());
             let remotes = s.spawn(|| p.check_remotes());
             let direct = self.direct_clients();
@@ -839,7 +838,7 @@ impl Probes<'_> {
         out.lines().filter_map(read).collect()
     }
 
-    fn check_ports(&self, docker: &DockerSide, gateway: &Gateway) -> Vec<Check> {
+    fn check_ports(&self, docker: &DockerSide, gateway: &GatewayState) -> Vec<Check> {
         let cfg = &self.e.cfg;
         let mut ports = vec![(
             "port.server",
@@ -871,90 +870,6 @@ impl Probes<'_> {
 
 // --- gateway, login service and bridges ---
 
-/// The gateway on this machine: it answers on its port, or its recorded pid still
-/// runs `serve`.
-#[derive(Default)]
-struct Gateway {
-    running: bool,
-    pid: u32,
-    version: String,
-}
-
-fn get_within_a_second(url: &str, token: &str) -> Option<Vec<u8>> {
-    let mut request = http::within(url, Duration::from_secs(1)).get(url);
-    if !token.is_empty() {
-        request = request.header("Authorization", format!("Bearer {token}"));
-    }
-    let mut answer = request.call().ok().filter(|r| r.status() == 200)?;
-    answer.body_mut().with_config().limit(1 << 20).read_to_vec().ok()
-}
-
-impl Gateway {
-    fn alive(cfg: &Config) -> bool {
-        get_within_a_second(&cfg.gateway_health_url(), "").is_some()
-    }
-
-    /// Never starts anything, nor creates the token.
-    fn find(cfg: &Config) -> Self {
-        #[derive(Deserialize)]
-        struct Record {
-            pid: u32,
-            #[serde(default)]
-            exe: String,
-        }
-        #[derive(Deserialize)]
-        struct Answer {
-            #[serde(default)]
-            pid: u32,
-            #[serde(default)]
-            version: String,
-        }
-        let token = fs::read_to_string(cfg.gateway_token_file()).unwrap_or_default();
-        let url = format!("http://127.0.0.1:{}/status", cfg.port(config::GATEWAY_PORT));
-        let answer = Some(token.trim())
-            .filter(|t| !t.is_empty())
-            .and_then(|t| serde_json::from_slice::<Answer>(&get_within_a_second(&url, t)?).ok());
-        if let Some(Answer { pid, version }) = answer {
-            return Self {
-                running: true,
-                pid,
-                version,
-            };
-        }
-        let record = fs::read(cfg.cache_dir.join("gateway.pid")).unwrap_or_default();
-        let recorded = serde_json::from_slice::<Record>(&record)
-            .ok()
-            .filter(|r| r.pid > 0)
-            .filter(|r| procs::command_line(r.pid).is_some_and(|line| procs::same_program(&line, &r.exe, "serve")));
-        Self {
-            running: recorded.is_some() || Self::alive(cfg),
-            pid: recorded.map_or(0, |r| r.pid),
-            version: String::new(),
-        }
-    }
-}
-
-/// Starts the gateway in the background unless one answers, and waits until it does.
-fn start_gateway(cfg: &Config, wait: Duration) -> Result<()> {
-    if Gateway::alive(cfg) {
-        return Ok(());
-    }
-    spawn::detached(cfg, "gateway.log", &["serve"])?;
-    let deadline = Instant::now() + wait;
-    while !Gateway::alive(cfg) {
-        if Instant::now() > deadline {
-            bail!(
-                "gateway not answering on {} after {}; see {}",
-                cfg.gateway_url(),
-                crate::gofmt::duration(wait),
-                gateway_log(cfg).display()
-            );
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
-    Ok(())
-}
-
 fn labels(list: &[Client]) -> String {
     list.iter().map(|c| c.label()).collect::<Vec<_>>().join(", ")
 }
@@ -965,7 +880,7 @@ fn verb<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
 }
 
 impl Probes<'_> {
-    fn check_gateway(&self, g: &Gateway, direct: &[Client]) -> Check {
+    fn check_gateway(&self, g: &GatewayState, direct: &[Client]) -> Check {
         let (id, port) = ("gateway", self.e.cfg.port(config::GATEWAY_PORT));
         if g.running && !g.version.is_empty() && g.version != self.version {
             return Check::warn(
@@ -1288,7 +1203,7 @@ impl Machine<'_> {
         let results = registry.sync(&self.clients, self.probes.version, false);
         let saved = registry.save();
         if results.iter().any(|r| r.error.is_some()) {
-            bail!(NO_STALE_COPY_LEFT);
+            bail!("some copies could not be rewritten; see sonarless-mcp skill list");
         }
         saved
     }
@@ -1418,6 +1333,7 @@ mod tests {
     use super::*;
     use crate::cli::stderr_log;
     use crate::clients::tests::Home;
+    use crate::config::Config;
     use crate::mcp::Container as McpContainer;
     use crate::mcp::shim::testing::{Answer, Http};
     use crate::project::Project;

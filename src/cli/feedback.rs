@@ -2,7 +2,7 @@
 use super::doctor::{self, confirm};
 use super::scrub::{Known, Scrubber};
 use super::{Env, Verb, text};
-use crate::clients::{json, shell_quote};
+use crate::clients::json;
 use crate::config::{self, env_var, home_dir};
 use crate::files;
 use crate::http::encode;
@@ -486,54 +486,6 @@ fn host_name() -> String {
         .unwrap_or_default()
 }
 
-/// The sonarless_feedback_draft tool's answer: the scrubbed draft and the command
-/// the user runs to send it. It sends nothing.
-#[allow(dead_code)] // called by cli/agent_tools.rs
-pub fn draft_text(e: &Env, args: &Value) -> Result<String> {
-    draft_for_agent(Desk::real(e), args)
-}
-
-fn draft_for_agent(mut desk: Desk, args: &Value) -> Result<String> {
-    let given = |name: &str| args[name].as_str().unwrap_or_default().trim().to_owned();
-    let mut said = Said {
-        kind: given("kind"),
-        title: given("title"),
-        actual: given("actual"),
-        expected: given("expected"),
-    };
-    if said.kind.is_empty() {
-        said.kind = "bug".into();
-    }
-    if said.kind == "security" {
-        return Ok(format!(
-            "Security problems are never posted publicly. Give the user this link to report it privately: {} \
-             (see SECURITY.md). Do not draft a public issue for it.",
-            advisory_url()
-        ));
-    }
-    if !KINDS.contains(&said.kind.as_str()) || said.title.is_empty() {
-        bail!("Needs a title and a kind (bug, question or idea).");
-    }
-    let (title, body) = desk.draft(&said)?;
-    let mut command = format!(
-        "sonarless-mcp feedback --kind {} --title {}",
-        said.kind,
-        shell_quote(&title)
-    );
-    for (flag, value) in [("--actual", &said.actual), ("--expected", &said.expected)] {
-        if !value.is_empty() {
-            command += &format!(" {flag} {}", shell_quote(&desk.scrub.scrub(value)));
-        }
-    }
-    Ok(format!(
-        "Draft issue for {} (scrubbed; nothing was sent):\n\nTitle: {title}\n\n{body}\n\
-         Show it to the user: a host or remote name they typed is not recognized, so they check the text before sending. \
-         Only with the user's yes: they run this in a terminal, which shows the same payload and asks before posting:\n  \
-         {command}\n",
-        repo_url()
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -755,21 +707,5 @@ mod tests {
         let (out, result) = run(desk(dir.path()), said, "", true, false);
         assert!(result.is_err());
         assert!(out.contains(&advisory_url()) && !out.contains("token leak"), "{out}");
-    }
-
-    #[test]
-    fn an_agent_gets_the_draft_and_the_command_that_sends_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let draft = |args: Value| draft_for_agent(desk(dir.path()), &args);
-        let text = draft(serde_json::json!({"title": "scan hangs", "actual": "it hangs"})).unwrap();
-        assert!(text.contains("Title: scan hangs"), "{text}");
-        assert!(text.contains("### `sonarless-mcp doctor --json`"), "{text}");
-        assert!(
-            text.contains("sonarless-mcp feedback --kind bug --title 'scan hangs' --actual 'it hangs'"),
-            "{text}"
-        );
-        let security = draft(serde_json::json!({"kind": "security", "title": "x"})).unwrap();
-        assert!(security.contains(&advisory_url()));
-        assert!(draft(serde_json::json!({"kind": "bug"})).is_err());
     }
 }

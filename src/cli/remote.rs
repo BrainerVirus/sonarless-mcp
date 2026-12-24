@@ -8,9 +8,8 @@ use crate::remote::{self, Api, Found, Remote, Resolution};
 use crate::sonar::Client;
 use crate::sonar::api::status_of;
 use crate::sonar::sync::{Pair, Report, sync_project};
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, bail};
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use std::fmt;
 use std::io::{IsTerminal, Read};
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -228,7 +227,7 @@ fn list() -> Result<()> {
 
 /// Whether each remote answers right now, asked at once with a short timeout:
 /// offline remotes are normal.
-pub fn reachable(remotes: &[Remote]) -> Vec<bool> {
+fn reachable(remotes: &[Remote]) -> Vec<bool> {
     let probe = |r: &Remote| {
         let status = Client::within(&r.url, "", "", Duration::from_secs(3)).status();
         status.map_or_else(|e| status_of(&e).is_some(), |_| true)
@@ -295,7 +294,7 @@ fn sync(args: &ArgMatches) -> Result<()> {
 
 /// Syncs the workspace project from `remote_key` on `r` and records it. An error
 /// means nothing was applied; the inner one goes with what was.
-pub fn apply(e: &Env, r: &Remote, api: &Api, remote_key: &str) -> Result<(Report, Result<()>)> {
+fn apply(e: &Env, r: &Remote, api: &Api, remote_key: &str) -> Result<(Report, Result<()>)> {
     let pair = Pair {
         remote: &api.client,
         local: &e.server.admin(),
@@ -362,30 +361,13 @@ fn describe(rep: &Report) -> String {
     s
 }
 
-/// `remote_project`'s refusal to sync from a key it only guessed.
-#[derive(Debug)]
-pub struct UnconfirmedKey {
-    message: String,
-    /// The guess.
-    #[allow(dead_code)] // read by sonarless_remote_sync (cli/agent_tools.rs)
-    pub key: String,
-}
-
-impl fmt::Display for UnconfirmedKey {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for UnconfirmedKey {}
-
 /// Finds the workspace project `p` on remote `r` and returns its key there, with a
 /// note for the user when something needs saying. `explicit` (--key) must exist on
 /// the remote and is saved for `p`; otherwise the saved key or the detected key must
 /// exist there. A key only guessed by closest match is never synced from: the error
-/// (`UnconfirmedKey`) names the command that confirms it. `fix` tells the user how to
+/// names the command that confirms it. `fix` tells the user how to
 /// name the key when the project isn't found.
-pub fn remote_project(
+fn remote_project(
     cfg: &Config,
     r: &Remote,
     api: &Api,
@@ -426,14 +408,13 @@ pub fn remote_project(
         None => bail!("{}; {fix}", remote::not_found(&r.name, &p.key, &res)),
         // A close match is only good enough to read from; copying a gate and rule
         // sets from another org's same-named project needs a yes first.
-        Some((key, Found::Matched)) => Err(anyhow!(UnconfirmedKey {
-            message: format!(
-                "{0} has no project {1:?} (detected from {2}); its only close match {key:?} was not synced. \
+        Some((key, Found::Matched)) => bail!(
+            "{0} has no project {1:?} (detected from {2}); its only close match {key:?} was not synced. \
                  If it is this project, confirm it with `sonarless-mcp remote sync {0} --key {key}` (saved for this project)",
-                r.name, p.key, p.key_source
-            ),
-            key: key.clone(),
-        })),
+            r.name,
+            p.key,
+            p.key_source
+        ),
         Some((key, _)) => {
             let note = res.mapped_missing.as_ref().map(|gone| {
                 format!(
@@ -579,10 +560,6 @@ mod tests {
             "work has no project \"billing-service\" (detected from directory name); its only close match \
              \"com.acme:billing-service\" was not synced. If it is this project, confirm it with `sonarless-mcp \
              remote sync work --key com.acme:billing-service` (saved for this project)"
-        );
-        assert_eq!(
-            e.downcast_ref::<UnconfirmedKey>().unwrap().key,
-            "com.acme:billing-service"
         );
         let e = remote_project(&cfg, &r, &api, &project("billing"), "", "pass --key").unwrap_err();
         assert!(
