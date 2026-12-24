@@ -19,9 +19,23 @@ func exeSuffix() string {
 	return ""
 }
 
-// buildApp compiles the Rust sonarless-mcp of the repo at root into dst. With
-// the feature "parse-only" it is the fake's parser: it prints what it
-// understood of a command line and runs nothing (src/cli/parse_only.rs). The
+// buildParser compiles the fake's parser into dst: the app with its parse-only
+// feature, which prints what it understood of a command line and runs nothing
+// (src/cli/parse_only.rs).
+func buildParser(root, dst string) error {
+	if err := buildApp(root, dst, "parse-only"); err != nil {
+		return err
+	}
+	// Another build in the target dir may have replaced the binary before it was
+	// copied, and the real one would run the model's commands. --version runs
+	// nothing in either, and only the parser answers it as JSON.
+	if _, err := parseArgv(dst, []string{"--version"}); err != nil {
+		return fmt.Errorf("not the parse-only build: %w", err)
+	}
+	return nil
+}
+
+// buildApp compiles the Rust sonarless-mcp of the repo at root into dst. The
 // build has its own target dir, so it never replaces the target/debug binary.
 func buildApp(root, dst string, features ...string) error {
 	target := os.Getenv("CARGO_TARGET_DIR")

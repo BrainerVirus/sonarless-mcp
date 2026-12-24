@@ -171,7 +171,7 @@ func runMain(args []string) int {
 		if err == nil {
 			defer os.RemoveAll(dir)
 			r.parser = filepath.Join(dir, parserFile)
-			err = buildApp(".", r.parser, "parse-only")
+			err = buildParser(".", r.parser)
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "bench:", err)

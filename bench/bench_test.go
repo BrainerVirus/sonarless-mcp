@@ -161,8 +161,8 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// appBinary builds the app once per test run, with features.
-func appBinary(dir string, features ...string) func() (string, error) {
+// appBinary builds a binary once per test run.
+func appBinary(dir string, build func(root, dst string) error) func() (string, error) {
 	return sync.OnceValues(func() (string, error) {
 		// go test caches a pass until a file it read changes: read what cargo reads.
 		err := filepath.WalkDir(filepath.Join("..", "src"), func(p string, _ fs.DirEntry, err error) error {
@@ -175,13 +175,13 @@ func appBinary(dir string, features ...string) func() (string, error) {
 			return "", err
 		}
 		dst := filepath.Join(binDir, dir, "sonarless-mcp"+exeSuffix())
-		return dst, buildApp("..", dst, features...)
+		return dst, build("..", dst)
 	})
 }
 
 var (
-	parserBinary = appBinary("parse-only", "parse-only")
-	realBinary   = appBinary("real")
+	parserBinary = appBinary("parse-only", buildParser)
+	realBinary   = appBinary("real", func(root, dst string) error { return buildApp(root, dst) })
 )
 
 func built(t *testing.T, binary func() (string, error)) string {
