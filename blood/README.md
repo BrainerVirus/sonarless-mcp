@@ -58,6 +58,9 @@ corrupted answers. Connection errors carry other words in each.
 - **TLS.** Blood's own documentation calls its TLS and cryptography unaudited
   and not for production. Remote servers over https and release downloads need
   them.
+  It is TLS 1.3 only: tried without a token on 2026-12-24, sonarcloud.io gave
+  all three engines the same answer, while the handshake with
+  next.sonarqube.com failed in Blood and worked in Go and Rust.
 - **Signed upgrades.** Blood has no Sigstore library, so the verifier would stay
   a Go helper.
 - **Platforms.** 0.0.19 ships for Linux (glibc; x86-64 needs AVX2) and Apple
