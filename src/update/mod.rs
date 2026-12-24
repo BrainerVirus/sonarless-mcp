@@ -121,10 +121,7 @@ pub fn run_binary(exe: &Path, args: &[&str]) -> Ran {
     match crate::process::output_within(cmd, Duration::from_secs(60)) {
         Ok(out) => Ran {
             output: [out.stdout, out.stderr].concat(),
-            error: (!out.status.success()).then(|| match out.status.code() {
-                Some(code) => format!("exit status {code}"),
-                None => out.status.to_string(),
-            }),
+            error: (!out.status.success()).then(|| crate::process::ended(out.status)),
         },
         Err(e) => Ran {
             output: vec![],

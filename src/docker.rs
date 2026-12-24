@@ -64,7 +64,11 @@ fn stdout(verb: &str, out: Output) -> Result<String> {
     }
     bail!(
         "docker {verb}: {}",
-        if msg.is_empty() { out.status.to_string() } else { msg }
+        if msg.is_empty() {
+            process::ended(out.status)
+        } else {
+            msg
+        }
     )
 }
 

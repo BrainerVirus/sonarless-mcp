@@ -194,9 +194,7 @@ fn run(path: Option<PathBuf>, name: &str, args: &[&str]) -> Result<String> {
     let text = String::from_utf8_lossy(&text).into_owned();
     let why = match status {
         Some(status) if status.success() => return Ok(text),
-        Some(status) => status
-            .code()
-            .map_or_else(|| status.to_string(), |code| format!("exit status {code}")),
+        Some(status) => crate::process::ended(status),
         None => "signal: killed".into(),
     };
     bail!("{name} {}: {why}: {}", args.join(" "), text.trim())

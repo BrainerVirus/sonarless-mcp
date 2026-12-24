@@ -94,7 +94,7 @@ impl Sink<'_> {
         if status.success() {
             return Ok(());
         }
-        bail!(exit_text(status))
+        bail!(process::ended(status))
     }
 }
 
@@ -121,20 +121,6 @@ fn start_error(program: &std::ffi::OsStr, e: &io::Error) -> anyhow::Error {
     let text = e.to_string();
     let text = text.split(" (os error").next().unwrap_or(&text).to_lowercase();
     anyhow!("fork/exec {name}: {text}")
-}
-
-fn exit_text(status: ExitStatus) -> String {
-    #[cfg(unix)]
-    if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
-        return match signal {
-            1 => "signal: hangup".into(),
-            2 => "signal: interrupt".into(),
-            9 => "signal: killed".into(),
-            15 => "signal: terminated".into(),
-            n => format!("signal: signal {n}"),
-        };
-    }
-    format!("exit status {}", status.code().unwrap_or(-1))
 }
 
 /// One run of a scanner.

@@ -1,6 +1,6 @@
 //! Starting other programs.
 use std::io::{self, Read};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, ExitStatus, Output, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -12,6 +12,21 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000); // CREATE_NO_WINDOW
     c
+}
+
+/// How a program ended, as Go words it.
+pub fn ended(status: ExitStatus) -> String {
+    #[cfg(unix)]
+    if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
+        return match signal {
+            1 => "signal: hangup".into(),
+            2 => "signal: interrupt".into(),
+            9 => "signal: killed".into(),
+            15 => "signal: terminated".into(),
+            n => format!("signal: signal {n}"),
+        };
+    }
+    format!("exit status {}", status.code().unwrap_or(-1))
 }
 
 /// This executable's path, as it was started. On Linux the system appends

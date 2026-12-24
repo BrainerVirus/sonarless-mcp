@@ -419,9 +419,7 @@ fn run_program(program: &Path, args: &[&str], input: &str) -> Result<String> {
     if status.success() {
         return Ok(said);
     }
-    let why = status
-        .code()
-        .map_or_else(|| status.to_string(), |code| format!("exit status {code}"));
+    let why = process::ended(status);
     let name = program.file_name().unwrap_or_default().to_string_lossy();
     bail!("{name} {}: {why}: {}", args.join(" "), said.trim())
 }
