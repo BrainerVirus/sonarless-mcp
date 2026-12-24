@@ -43,7 +43,7 @@ jobs:
           esac
           # The release-signing path is always reviewed by a human.
           case ",$DEPENDENCIES," in
-            *goreleaser/goreleaser-action*|*sigstore/cosign-installer*) review="release-signing action" ;;
+            *goreleaser/goreleaser-action*|*sigstore/cosign-installer*|*sigstore-*) review="release signing" ;;
           esac
           if [ -n "$review" ]; then
             echo "needs review: $review"

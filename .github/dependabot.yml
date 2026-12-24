@@ -6,12 +6,12 @@
 # and wait for a human (label needs-review).
 #
 # The commit prefixes make the squash subject a Conventional Commit that
-# commitlint accepts: Go modules ship in the binary, so `fix(deps)` cuts a
-# patch release; npm (release tooling only) and actions are `chore`/`ci`,
-# which release nothing.
+# commitlint accepts: crates ship in the binary, so `fix(deps)` cuts a patch
+# release; Go modules (maintainer tools), npm (release tooling only) and
+# actions are `chore`/`ci`, which release nothing.
 version: 2
 updates:
-  - package-ecosystem: gomod
+  - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
@@ -19,6 +19,23 @@ updates:
       default-days: 7
     commit-message:
       prefix: fix
+      include: scope
+    groups:
+      cargo:
+        update-types: [minor, patch]
+        # What checks release signatures gets its own PRs, always reviewed by a
+        # human (dependabot-automerge.yml never merges them).
+        exclude-patterns:
+          - sigstore-*
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
       include: scope
     groups:
       gomod:

@@ -59,11 +59,19 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # rustup is on every runner and installs the toolchain rust-toolchain.toml
+      # names on the first cargo call.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo fmt --check
+        if: runner.os == 'Linux'
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      # The maintainer tools (scripts/, bench/) are Go.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -75,31 +83,27 @@ jobs:
       - name: race detector
         if: runner.os == 'Linux'
         run: go test -race ./...
-      - run: go build ./cmd/sonarless-mcp
 
   # Builds a snapshot release once, for every OS/CPU, the way release.yml
-  # builds the real one (on Linux, CGO off, so each archive is the same
-  # whichever runner builds it); the installers jobs below install it.
+  # builds the real one (on a Mac, whose SDK the macOS binaries need); the
+  # installers jobs below install it.
   snapshot:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Go cache stays: this job publishes nothing (--skip=publish), and the
-      # release job, which does, restores no cache. .goreleaser.yaml in the key
-      # gives this job its own cache: with the test job's key it would restore
-      # a cache without the cross-compiled packages and never save one.
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      # This job publishes nothing (--skip=publish), so it may restore a cache;
+      # the release job, which does publish, restores none.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          go-version-file: go.mod # zizmor: ignore[cache-poisoning]
-          cache-dependency-path: |
-            go.sum
-            .goreleaser.yaml
-      # The verifier helpers the release build embeds, as release.yml builds them.
-      - name: Build the upgrade verifier helpers
-        run: go run ./scripts/verifierblobs
+          key: snapshot
+      - name: install cargo-zigbuild and zig
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --require-hashes -r .github/release/requirements.txt
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.20.6 # the same GoReleaser as release.yml
