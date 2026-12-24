@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.25.1](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.25.0...v0.25.1) (2026-12-24)
+
+### Bug Fixes
+
+* **gateway:** every tool for clients that share one connection between projects ([#77](https://github.com/BrainerVirus/sonarless-mcp/issues/77)) ([717006b](https://github.com/BrainerVirus/sonarless-mcp/commit/717006be312ebe787cce0e03bc180ea1d0fda6c8))
+
 ## [0.25.0](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.24.1...v0.25.0) (2026-12-24)
 
 ### Features
