@@ -513,6 +513,7 @@ fn host_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::cell::RefCell;
 
     const REPORT: &str = r#"{"schema":1,"overall":"warn","checks":[{"id":"binary","status":"warn","summary":"/home/alice/bin/sonarless-mcp"}]}"#;

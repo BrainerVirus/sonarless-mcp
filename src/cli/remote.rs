@@ -455,6 +455,7 @@ fn read_token(from_stdin: bool) -> Result<String> {
     } else if let Some(token) = env_var("SONARLESS_REMOTE_TOKEN") {
         token
     } else if std::io::stdin().is_terminal() {
+        #[cfg(unix)]
         let _interrupt = catch_interrupt()?;
         eprint!("SonarQube token (input hidden, Ctrl+C to cancel): ");
         match rpassword::read_password() {
@@ -478,11 +479,6 @@ fn catch_interrupt() -> Result<impl Sized> {
         signal(SignalKind::interrupt())?
     };
     Ok((interrupt, runtime))
-}
-
-#[cfg(not(unix))]
-fn catch_interrupt() -> Result<()> {
-    Ok(())
 }
 
 /// Rejects empty or mangled input (whitespace, control characters, too short)
