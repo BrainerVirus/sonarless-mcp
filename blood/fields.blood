@@ -1,0 +1,88 @@
+/// Copies fields of a SonarQube answer to a tool's result, checking their types like Go's decoder.
+namespace sonarless
+
+priv fn wrong_type(key: str, want: str) -> ToolError {
+    .Failed("unexpected answer from SonarQube: $key is not $want")
+}
+
+pub fn text_in(v: std.json.Value, key: str) -> Option<str> fails { ToolError } {
+    let .Some(x) = present(v, key) else { return .None }
+    if !x.is_str() { fail wrong_type(key, "a string") }
+    x.as_str()
+}
+
+pub fn int_in(v: std.json.Value, key: str) -> Option<i64> fails { ToolError } {
+    let .Some(x) = present(v, key) else { return .None }
+    let .Some(n) = x.as_i64() else { fail wrong_type(key, "an integer") }
+    .Some(n)
+}
+
+pub fn bool_in(v: std.json.Value, key: str) -> Option<bool> fails { ToolError } {
+    let .Some(x) = present(v, key) else { return .None }
+    let .Some(b) = x.as_bool() else { fail wrong_type(key, "a boolean") }
+    .Some(b)
+}
+
+/// Stands in for an absent object: it has no fields.
+pub const NULL: std.json.Value = std.json.Value.Null
+
+/// An object field, or none when it is absent.
+pub fn opt_object(v: std.json.Value, key: str) -> Option<view std.json.Value> from { v } fails { ToolError } {
+    let .Some(x) = present(v, key) else { return .None }
+    if !x.is_object() { fail wrong_type(key, "an object") }
+    .Some(x)
+}
+
+/// Item `i` of a list of objects, or none when it is null.
+pub fn item(xs: std.json.Value, i: u64) -> Option<view std.json.Value> from { xs } fails { ToolError } {
+    let .Some(x) = xs.at_view(i) else { return .None }
+    if x.is_null() { return .None }
+    if !x.is_object() { fail wrong_type("a list item", "an object") }
+    .Some(x)
+}
+
+/// The items of a list field; an absent one is empty.
+pub fn count_in(v: std.json.Value, key: str) -> u64 fails { ToolError } {
+    let .Some(x) = present(v, key) else { return 0 }
+    if !x.is_array() { fail wrong_type(key, "a list") }
+    x.len()
+}
+
+pub fn Writer.opt_text(mut w: Writer, key: str, s: Option<str>) {
+    if s is .Some(t) { w.key(key); w.text(t) }
+}
+
+pub fn Writer.opt_int(mut w: Writer, key: str, n: Option<i64>) {
+    if n is .Some(i) { w.key(key); w.int(i) }
+}
+
+pub fn Writer.opt_bool(mut w: Writer, key: str, b: Option<bool>) {
+    if b is .Some(x) { w.key(key); w.bool(x) }
+}
+
+pub fn Writer.opt_double(mut w: Writer, key: str, f: Option<f64>) {
+    if f is .Some(x) { w.key(key); w.raw(java_double(x)) }
+}
+
+/// Copies text fields under their own names, leaving out absent ones.
+pub fn Writer.copy_texts(mut w: Writer, v: std.json.Value, keys: [str]) fails { ToolError } {
+    for i in 0..keys.len { w.opt_text(keys[i], text_in(v, keys[i])?) }
+}
+
+/// Copies integer fields, leaving out absent ones.
+pub fn Writer.copy_ints(mut w: Writer, v: std.json.Value, keys: [str]) fails { ToolError } {
+    for i in 0..keys.len { w.opt_int(keys[i], int_in(v, keys[i])?) }
+}
+
+/// Copies integer fields, writing 0 for absent ones.
+pub fn Writer.fill_ints(mut w: Writer, v: std.json.Value, keys: [str]) fails { ToolError } {
+    for i in 0..keys.len { w.key(keys[i]); w.int(int_in(v, keys[i])? ?? 0) }
+}
+
+/// Copies boolean fields, writing false for absent ones.
+pub fn Writer.fill_bools(mut w: Writer, v: std.json.Value, keys: [str]) fails { ToolError } {
+    for i in 0..keys.len { w.key(keys[i]); w.bool(bool_in(v, keys[i])? ?? false) }
+}
+
+pub const PAGING: [str; 3] = ["pageIndex", "pageSize", "total"]
+pub const RANGE: [str; 4] = ["startLine", "endLine", "startOffset", "endOffset"]
