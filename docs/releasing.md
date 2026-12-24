@@ -22,7 +22,7 @@ every crate, so it never moves next to a token or the signing identity
 
 `build.yml` builds each platform in a job of its own with cargo-zigbuild, the
 macOS ones on a Mac (they need Apple's SDK), and `.github/scripts/build-archive.sh`
-packs it. CI calls the same workflow for a quick build: less optimized, from a
+packs it. CI calls the same workflow for a quick build: not optimized, from a
 cache. A release is fully optimized and restores no cache. What builds the
 signed files is pinned: zig and cargo-zigbuild by hash in
 `.github/release/requirements.txt`, crates by `Cargo.lock`, the compiler by

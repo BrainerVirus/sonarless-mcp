@@ -127,7 +127,7 @@ jobs:
       - name: race detector
         run: go test -race ./...
 
-  # Builds every OS/CPU the way release.yml does, only less optimized; the
+  # Builds every OS/CPU the way release.yml does, only not optimized; the
   # installers jobs below install it.
   snapshot:
     uses: ./.github/workflows/build.yml
