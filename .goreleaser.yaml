@@ -32,26 +32,10 @@ archives:
 checksum:
   name_template: checksums.txt
 
-# Keyless cosign signature of the checksums file (checksums.txt.sigstore.json),
-# made with the release workflow's GitHub OIDC identity (release.yml grants
-# id-token: write and installs cosign). `sonarless-mcp upgrade` refuses a
-# release without a valid one (src/update).
-signs:
-  - id: cosign-keyless
-    cmd: cosign
-    artifacts: checksum
-    signature: "${artifact}.sigstore.json"
-    args:
-      - sign-blob
-      - --bundle=${signature}
-      - --yes
-      - ${artifact}
-    output: true
-
-# semantic-release creates the GitHub Release and its notes; GoReleaser only
-# attaches the binaries to it.
+# Built and archived here only: release.yml's last job signs checksums.txt and
+# semantic-release publishes the files.
 release:
-  mode: keep-existing
+  disable: true
 
 changelog:
   disable: true

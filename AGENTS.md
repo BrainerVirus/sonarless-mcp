@@ -106,10 +106,14 @@ git config core.hooksPath .githooks   # once per clone: local commit-msg check
 - Releases are fully automated: every push to `main` runs CI, then
   semantic-release picks the version from the commits since the last tag
   (`feat` → minor, `fix`/`perf` → patch, `!` or `BREAKING CHANGE:` → major),
-  updates `CHANGELOG.md`, tags `vX.Y.Z`, publishes the GitHub Release with
-  generated notes, and GoReleaser attaches binaries for linux/darwin/windows ×
-  amd64/arm64 plus `checksums.txt` and its cosign keyless signature
+  updates `CHANGELOG.md`, tags `vX.Y.Z` and publishes the GitHub Release with
+  generated notes, binaries for linux/darwin/windows × amd64/arm64,
+  `checksums.txt` and its cosign keyless signature
   `checksums.txt.sigstore.json`.
+- `release.yml` has three jobs on purpose: `plan` finds the version, `build`
+  compiles without secrets or write access, and `release` signs and publishes
+  without running cargo. Compiling runs code of every crate, so never move it
+  next to a token or the signing identity (`upstream.yml` is split the same way).
 - The signature's identity is `release.yml` on `refs/heads/main` (semantic-release
   runs on the push to main). `src/update/signature.rs` and the install
   scripts pin it: renaming the workflow, moving releases to a tag-triggered

@@ -170,8 +170,7 @@ signing: [docs/upgrading.md](docs/upgrading.md).
 
 ## Contributing
 
-Conventional Commits drive fully automated releases (semantic-release +
-GoReleaser); see [AGENTS.md](AGENTS.md) for layout, testing rules and the
+Conventional Commits drive fully automated releases (semantic-release); see [AGENTS.md](AGENTS.md) for layout, testing rules and the
 release flow.
 
 The agent skill is measured on a small model with a local bench

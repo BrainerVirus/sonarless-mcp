@@ -2,9 +2,13 @@ name: release
 
 # Every push to main: full CI, then semantic-release decides from the
 # Conventional Commits whether to cut a version. A release updates
-# CHANGELOG.md, tags vX.Y.Z, publishes the GitHub Release with generated
-# notes, and GoReleaser attaches the binaries for every OS/CPU plus a cosign
-# keyless signature of checksums.txt (checksums.txt.sigstore.json).
+# CHANGELOG.md, tags vX.Y.Z and publishes the GitHub Release with generated
+# notes, the binaries for every OS/CPU, and a cosign keyless signature of
+# checksums.txt (checksums.txt.sigstore.json).
+#
+# Compiling runs code of every crate (build scripts, proc macros), so it happens
+# in a job of its own with no secret, no write access and no signing identity;
+# the job that has those runs no cargo.
 on:
   push:
     branches: [main]
@@ -21,17 +25,16 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci.yml
 
-  release:
+  # The version the commits since the last tag ask for, none when they ask for no
+  # release: the binaries carry it, so it has to be known before the build.
+  plan:
     needs: ci
-    runs-on: macos-latest # the macOS binaries link against Apple's SDK
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
-      contents: write # tag, CHANGELOG commit, GitHub Release + assets
-      issues: write # semantic-release "released in" comments
-      pull-requests: write
-      id-token: write # cosign keyless: sign checksums.txt with this workflow's OIDC identity
-    # This job holds a write token and the signing identity, so every action is
-    # pinned to a commit and no step restores a cache.
+      contents: write # semantic-release checks that it could push, and does not
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,14 +45,74 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      # Pinned by hash: they build what this job signs.
+      - id: plan
+        run: npx semantic-release --dry-run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: macos-latest # the macOS binaries link against Apple's SDK
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    # No step restores a cache: this job builds what the next one signs.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Pinned by hash: they build what is signed.
       - name: install cargo-zigbuild and zig
         run: |
           python3 -m venv "$RUNNER_TEMP/zig"
           "$RUNNER_TEMP/zig/bin/pip" install --require-hashes -r .github/release/requirements.txt
           echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
-      # GoReleaser's `signs` runs cosign on checksums.txt. semantic-release runs
-      # on the push to main, so the certificate names
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6 # exact, never a range: what builds the release is reviewed
+          args: release --clean --skip=publish,validate
+        env:
+          GORELEASER_CURRENT_TAG: v${{ needs.plan.outputs.version }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # tag, CHANGELOG commit, GitHub Release + assets
+      issues: write # semantic-release "released in" comments
+      pull-requests: write
+      id-token: write # cosign keyless: sign checksums.txt with this workflow's OIDC identity
+    # This job holds a write token and the signing identity, so every action is
+    # pinned to a commit, no step restores a cache, and nothing here compiles or
+    # runs what the build job made.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false # semantic-release pushes with its own token
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      # .github/scripts/sign-release.sh runs cosign on checksums.txt. This runs on
+      # the push to main, so the certificate names
       # https://github.com/BrainerVirus/sonarless-mcp/.github/workflows/release.yml@refs/heads/main
       # (issuer https://token.actions.githubusercontent.com), which
       # src/update pins. Renaming this file or the branch
@@ -57,11 +120,6 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.6
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          distribution: goreleaser
-          version: v2.20.6 # exact, never a range: what signs the release is reviewed
-          install-only: true
       # The release commit and tag are pushed with AUTOMATION_TOKEN, a PAT of
       # a repository admin: the main ruleset requires the ci checks, and on a
       # personal repository only admins (not GitHub Actions) can bypass it.
@@ -72,3 +130,4 @@ jobs:
         run: npx semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+          BUILT_VERSION: ${{ needs.plan.outputs.version }}
