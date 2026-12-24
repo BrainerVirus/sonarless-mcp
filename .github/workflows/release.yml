@@ -131,3 +131,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
           BUILT_VERSION: ${{ needs.plan.outputs.version }}
+      - name: say whether it was published
+        run: .github/scripts/release-published.sh
+        env:
+          BUILT_VERSION: ${{ needs.plan.outputs.version }}
