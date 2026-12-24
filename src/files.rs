@@ -1,0 +1,201 @@
+//! File handling shared by every module: private and atomic writes, and the
+//! cross-process locks. The locks are the ones the Go versions took (flock(2) on
+//! Unix, LockFileEx on Windows, on the same files), so both exclude each other
+//! while an upgrade is under way.
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// A held lock; dropping it releases it.
+pub struct Lock(#[allow(dead_code)] File);
+
+fn lock_file(dir: &Path, name: &str) -> io::Result<File> {
+    fs::create_dir_all(dir)?;
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join(name))
+}
+
+/// Takes an exclusive cross-process lock, so concurrent clients don't race to
+/// create the same container.
+pub fn lock(dir: &Path, name: &str) -> io::Result<Lock> {
+    let f = lock_file(dir, name)?;
+    f.lock()?;
+    Ok(Lock(f))
+}
+
+/// `lock` without waiting: none when another process holds it.
+pub fn try_lock(dir: &Path, name: &str) -> io::Result<Option<Lock>> {
+    let f = lock_file(dir, name)?;
+    match f.try_lock() {
+        Ok(()) => Ok(Some(Lock(f))),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(e)) => Err(e),
+    }
+}
+
+/// Opens a new file with Unix permissions `mode`; it fails when the file exists.
+pub fn create_new(path: &Path, mode: u32) -> io::Result<File> {
+    let mut o = OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, mode);
+    #[cfg(not(unix))]
+    let _ = mode;
+    o.open(path)
+}
+
+/// Writes a new file only its owner can read.
+pub fn create_private(path: &Path, content: &[u8]) -> io::Result<()> {
+    create_new(path, 0o600)?.write_all(content)
+}
+
+/// Creates a directory (and its parents) only its owner can enter.
+pub fn create_private_dir(path: &Path) -> io::Result<()> {
+    let mut b = fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    b.create(path)
+}
+
+/// Sets Unix permissions; Windows has none.
+pub fn chmod(path: &Path, mode: u32) -> io::Result<()> {
+    #[cfg(unix)]
+    return fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(mode));
+    #[cfg(not(unix))]
+    {
+        let _ = (path, mode);
+        Ok(())
+    }
+}
+
+/// A name in `dir` no other process or thread uses.
+pub fn temp_name(dir: &Path, prefix: &str) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::UNIX_EPOCH.elapsed().unwrap_or_default().subsec_nanos();
+    dir.join(format!(
+        "{prefix}{}-{nanos}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ))
+}
+
+/// Replaces a file atomically through a temporary one next to it. The
+/// permissions of an existing file are kept; a new one gets `mode`.
+pub fn replace(path: &Path, content: &[u8], mode: u32) -> io::Result<()> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(dir)?;
+    let tmp = temp_name(dir, ".sonarless-");
+    let written = (|| {
+        create_new(&tmp, mode)?.write_all(content)?;
+        if let Ok(old) = fs::metadata(path) {
+            fs::set_permissions(&tmp, old.permissions())?;
+        }
+        fs::rename(&tmp, path)
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written
+}
+
+/// Replaces a file only its owner can read, creating its directory likewise.
+pub fn write_private(path: &Path, content: &[u8]) -> io::Result<()> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    create_private_dir(dir)?;
+    let tmp = temp_name(dir, ".sonarless-");
+    let written = create_private(&tmp, content).and_then(|()| fs::rename(&tmp, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written
+}
+
+/// `n` random bytes from the OS, in hex.
+pub fn random_hex(n: usize) -> io::Result<String> {
+    let mut b = vec![0; n];
+    #[cfg(unix)]
+    File::open("/dev/urandom")?.read_exact(&mut b)?;
+    #[cfg(windows)]
+    windows_random(&mut b)?;
+    Ok(hex(&b))
+}
+
+#[cfg(windows)]
+fn windows_random(b: &mut [u8]) -> io::Result<()> {
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        /// RtlGenRandom.
+        fn SystemFunction036(buffer: *mut u8, len: u32) -> u8;
+    }
+    // SAFETY: the buffer is valid for its length for the whole call.
+    let ok = unsafe { SystemFunction036(b.as_mut_ptr(), b.len() as u32) };
+    if ok == 0 {
+        Err(io::Error::other("no random bytes from the system"))
+    } else {
+        Ok(())
+    }
+}
+
+pub fn hex(b: &[u8]) -> String {
+    b.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The first `n` bytes of the SHA-256 of `content`, in hex.
+pub fn sha256_hex(content: &[u8], n: usize) -> String {
+    use sha2::Digest;
+    hex(&sha2::Sha256::digest(content)[..n])
+}
+
+/// The program `name` on PATH, as the OS would run it.
+pub fn look_path(name: &str) -> Option<PathBuf> {
+    let exts: &[&str] = if cfg!(windows) {
+        &[".exe", ".cmd", ".bat", ".com"]
+    } else {
+        &[""]
+    };
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .flat_map(|dir| exts.iter().map(move |ext| dir.join(format!("{name}{ext}"))))
+        .find(|p| executable(p))
+}
+
+fn executable(p: &Path) -> bool {
+    let Ok(m) = p.metadata() else { return false };
+    #[cfg(unix)]
+    let runs = std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0;
+    #[cfg(not(unix))]
+    let runs = true;
+    m.is_file() && runs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lock_excludes_until_it_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let held = lock(dir.path(), "x.lock").unwrap();
+        assert!(try_lock(dir.path(), "x.lock").unwrap().is_none());
+        drop(held);
+        assert!(try_lock(dir.path(), "x.lock").unwrap().is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replace_keeps_permissions_and_leaves_no_temporary_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("f");
+        write_private(&path, b"old").unwrap();
+        replace(&path, b"new", 0o644).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+}
