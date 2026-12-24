@@ -191,7 +191,7 @@ Measured on the same machine and project; method in
 | `initialize` answered | 3.0 s | 0.022 s | about 136x faster |
 | First tool call, container already running | 0.06 s | 0.035 s | about 1.7x faster |
 | 36-call agent session, total | 1.43 s | 1.33 s | about the same (SonarQube does the work) |
-| Extra RAM for the MCP tools | 178 MiB (MCP container) | 0 (inside the ~26 MiB bridge or gateway both engines run) | 178 MiB less |
+| Extra RAM for the MCP tools | 178 MiB (MCP container) | 0 (inside the bridge or gateway both engines run) | 178 MiB less |
 | Download | 572 MB `sonarqube-mcp` image | none | 572 MB less |
 | Class-data archive build (AppCDS) | yes, in the background after a start | not needed | none |
 | Tools | every toolset of sonarqube-mcp | the 17 tools of the default toolsets | non-default toolsets need `java` |
@@ -311,7 +311,7 @@ In the config dir: `config.env`, `mcp-gateway-token` (owner-only),
 
 In the cache dir: logs (`gateway.log`, `update.log`, `release-check.log`,
 `watcher.log`),
-`gateway.pid`, `update-state.json`, the Sigstore root cache `sigstore-tuf/`,
+`gateway.pid`, `update-state.json`, the Sigstore root cache `sigstore-tuf-rs/`,
 locks, the MCP tool cache, `<instance>-cds.json` (the last
 [class-data archive](#mcp-class-data-archive-appcds) build) and `scanner/`,
 the sonar-scanner container's cache (the analyzers and JRE it fetches from the

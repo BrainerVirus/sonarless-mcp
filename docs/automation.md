@@ -11,7 +11,7 @@ The pieces:
 
 | Piece | What it does |
 |---|---|
-| `.github/dependabot.yml` | weekly Go module, npm and GitHub Actions updates, each at least a week old (cooldown; security updates skip it): one grouped PR per ecosystem for minor and patch updates, one PR per major |
+| `.github/dependabot.yml` | weekly crate, Go module, npm and GitHub Actions updates, each at least a week old (cooldown; security updates skip it): one grouped PR per ecosystem for minor and patch updates, one PR per major |
 | `.github/workflows/workflows.yml` | when `.github/` changes: actionlint, and zizmor's security audit with `.github/zizmor.yml` (every action pinned to a commit) |
 | `.github/workflows/dependabot-automerge.yml` | turns on auto-merge (squash) for Dependabot's minor and patch PRs; labels the rest `needs-review` |
 | `.github/workflows/upstream.yml` + `scripts/upstream/` | daily: checks SonarQube, the scanner image, Rust, the SonarQube MCP server, GoReleaser and cosign; smoke-tests the result live; compares the latest MCP image's tools with the native engine's; opens the `deps/upstream` PR or issues |
@@ -21,8 +21,8 @@ The pieces:
 
 | Source | Patch | Minor | Major |
 |---|---|---|---|
-| Go modules, npm, GitHub Actions (Dependabot) | auto-merge | auto-merge | `needs-review` label, human merges |
-| `goreleaser/goreleaser-action`, `sigstore/cosign-installer` (Dependabot) | `needs-review` | `needs-review` | `needs-review` |
+| Crates, Go modules, npm, GitHub Actions (Dependabot) | auto-merge | auto-merge | `needs-review` label, human merges |
+| `goreleaser/goreleaser-action`, `sigstore/cosign-installer`, `sigstore-*` crates (Dependabot) | `needs-review` | `needs-review` | `needs-review` |
 | SonarQube image (`SONARLESS_SONARQUBE_VERSION`) | bump | bump + review issue | review issue only |
 | Scanner image (`SONARLESS_SCANNER_IMAGE`) | bump | bump + review issue | review issue only |
 | Rust toolchain (`channel` in rust-toolchain.toml) | bump | review issue only | review issue only |

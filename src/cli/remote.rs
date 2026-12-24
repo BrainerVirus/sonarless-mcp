@@ -7,7 +7,7 @@ use crate::http;
 use crate::project::Project;
 use crate::remote::{self, Api, Found, Remote, Resolution};
 use crate::sonar::Client;
-use crate::sonar::api::status_of;
+use crate::sonar::api::Reach;
 use crate::sonar::sync::{Pair, Report, sync_project};
 use anyhow::{Context, Result, bail};
 use clap::{Arg, ArgAction, ArgMatches, Command};
@@ -183,11 +183,11 @@ fn update(args: &ArgMatches) -> Result<()> {
 fn save(cfg: &Config, r: Remote, token: &str) -> Result<String> {
     let client = Client::within(r.url.trim_end_matches('/'), token, "", Duration::from_secs(30));
     // Offline or VPN down: save now, verify on first use.
-    let status = client.status();
-    if let Some(why) = status.as_ref().err().and_then(http::redirect_problem) {
-        bail!(why);
-    }
-    let reachable = status.map_or_else(|e| status_of(&e).is_some(), |_| true);
+    let reachable = match client.reach() {
+        Reach::Up => true,
+        Reach::BadRedirect(why) => bail!(why),
+        Reach::Down => false,
+    };
     if reachable {
         match client.check_auth() {
             Ok(true) => {}
@@ -226,28 +226,32 @@ fn list() -> Result<()> {
         println!("No remotes. Add one with `sonarless-mcp remote add <name> --url <url>`.");
         return Ok(());
     }
-    for (r, reachable) in remotes.iter().zip(reachable(&remotes)) {
-        let state = if reachable { "reachable" } else { "unreachable" };
+    for (r, reach) in remotes.iter().zip(reach(&remotes)) {
+        let state = match reach {
+            Reach::Up => "reachable",
+            Reach::BadRedirect(_) => "bad redirect",
+            Reach::Down => "unreachable",
+        };
         let branch = if r.branch.is_empty() {
             "(main branch)"
         } else {
             &r.branch
         };
         println!("{:<12} {state:<12} {:<48} {branch}", r.name, r.url);
+        if let Reach::BadRedirect(why) = reach {
+            println!("{:<12} {why}", "");
+        }
     }
     Ok(())
 }
 
 /// Whether each remote answers right now, asked at once with a short timeout:
 /// offline remotes are normal.
-fn reachable(remotes: &[Remote]) -> Vec<bool> {
-    let probe = |r: &Remote| {
-        let status = Client::within(&r.url, "", "", Duration::from_secs(3)).status();
-        status.map_or_else(|e| status_of(&e).is_some(), |_| true)
-    };
+pub fn reach(remotes: &[Remote]) -> Vec<Reach> {
+    let probe = |r: &Remote| Client::within(&r.url, "", "", Duration::from_secs(3)).reach();
     thread::scope(|s| {
         let probes: Vec<_> = remotes.iter().map(|r| s.spawn(move || probe(r))).collect();
-        probes.into_iter().map(|p| p.join().unwrap_or(false)).collect()
+        probes.into_iter().map(|p| p.join().unwrap_or(Reach::Down)).collect()
     })
 }
 
@@ -657,6 +661,13 @@ mod tests {
             "{said}"
         );
         assert!(said.contains("\nUpdated remote \"ci\""), "{said}");
-        assert_eq!(reachable(&[remote(&good), remote(&offline)]), [true, false]);
+        let nowhere = Http::serve(|_| Answer::Redirect("http:///x")).url;
+        let e = save(&cfg, remote(&nowhere), TOKEN).unwrap_err().to_string();
+        assert!(e.contains("redirects to an unusable address"), "{e}");
+        let states = reach(&[remote(&good), remote(&offline), remote(&nowhere)]);
+        assert!(
+            matches!(&states[..], [Reach::Up, Reach::Down, Reach::BadRedirect(why)] if *why == e),
+            "{states:?}"
+        );
     }
 }

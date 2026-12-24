@@ -29,9 +29,9 @@ updated    ~/.claude/skills/sonarless-mcp    0.17.0
 
 An upgrade the new binary could not sync (one run by sonarless-mcp 0.9.0 or
 older, which had no `skill sync`, or a binary replaced by hand) is caught on
-the new binary's first run: any command except `skill`, `upgrade` and
-`version` brings stale copies in your home directory up to date first,
-silently. Restart your AI clients to use the new binary; the gateway restarts
+the new binary's first run: any command except `skill`, `upgrade`, `version`,
+`doctor`, `help` and `completion` brings stale copies in your home directory up
+to date first, silently. Restart your AI clients to use the new binary; the gateway restarts
 itself when its binary changes.
 
 A development build (`cargo install`, `cargo build`) never upgrades itself:
@@ -50,8 +50,8 @@ stay as they are. `upgrade --version v0.24.1` goes back the same way.
 Installed release binaries keep themselves current. At most once a day, the
 gateway, the stdio bridge, `start` and `scan` start a background
 `upgrade` that installs a newer release once it has been published for a full
-day, so a broken release can be pulled before it reaches you. The same run
-pulls the MCP image. Its log is `<cache dir>/update.log`
+day, so a broken release can be pulled before it reaches you. With the
+`java` engine the same run also pulls the MCP image. Its log is `<cache dir>/update.log`
 ([file locations](configuration.md#files)).
 
 `SONARLESS_AUTO_UPDATE=false` turns background upgrades off; `upgrade` still
@@ -68,8 +68,9 @@ A new release of sonarless-mcp is available: 0.9.0 → 0.10.0; run `sonarless-mc
 ```
 
 It shows only when both stdout and stderr are a terminal and never in CI, and
-never for `mcp`, `serve`, `ensure`, `upgrade` or `--json` output, so agents, MCP clients
-and scripts never see it. `SONARLESS_UPDATE_NOTICE=false` turns it off.
+never for `--json` output or `mcp`, `serve`, `daemon`, `ensure`, `upgrade`,
+`completion`, `doctor` and `feedback`, so agents, MCP clients and scripts never
+see it. `SONARLESS_UPDATE_NOTICE=false` turns it off.
 
 The notice never slows a command down. It asks GitHub for the latest release
 at most once a day, while the command runs. When the command finishes before

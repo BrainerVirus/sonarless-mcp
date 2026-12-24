@@ -101,7 +101,16 @@ fn read(root: &Command, args: &[String]) -> Reading {
         }
     };
     let found = match unknown.filter(|_| at_root) {
-        Some(word) => usage(format!("unknown command {word:?} for {path:?}{}", similar(root, word))),
+        Some(word) => match (
+            usage(format!("unknown command {word:?} for {path:?}{}", similar(root, word))),
+            meant(root, word),
+        ) {
+            (Found::Error { message, hint }, Some(meant)) => Found::Error {
+                message,
+                hint: format!("{meant}\n{hint}"),
+            },
+            (found, _) => found,
+        },
         None => match parse(command, &flags, &rest) {
             Err(message) => usage(message),
             Ok(line) if line.is_set("help") => Found::Help,
@@ -403,6 +412,36 @@ fn similar(root: &Command, word: &str) -> String {
     format!("\n\nDid you mean this?\n{near}")
 }
 
+/// What agents look for in the terminal although an MCP tool answers it.
+const TOOLS: &[(&str, &str)] = &[
+    ("issue", "search_sonar_issues_in_projects"),
+    ("hotspot", "search_security_hotspots"),
+    ("gate", "get_project_quality_gate_status"),
+    ("rule", "show_rule"),
+    ("duplica", "search_duplicated_files"),
+    ("coverage", "search_files_by_coverage"),
+    ("measure", "get_component_measures"),
+    ("metric", "get_component_measures"),
+    ("branch", "list_branches"),
+];
+
+/// What an unknown command that is no typo was after: a command below a group
+/// written as one word (remote-sync), or an MCP tool.
+fn meant(root: &Command, word: &str) -> Option<String> {
+    let word = word.to_lowercase().replace('_', "-");
+    let word = word.rsplit("sonarless-").next()?;
+    let below = word
+        .split_once('-')
+        .and_then(|(group, name)| root.find_subcommand(group)?.find_subcommand(name));
+    if below.is_some() || root.find_subcommand(word).is_some() {
+        return Some(format!("did you mean `sonarless-mcp {}`?", word.replacen('-', " ", 1)));
+    }
+    let (_, tool) = TOOLS.iter().find(|(about, _)| word.contains(about))?;
+    Some(format!(
+        "no terminal command does this: call the `sonarqube` MCP server's tool {tool} directly, as a tool call"
+    ))
+}
+
 /// Names the flag a usage error was probably after (weak models guess flags).
 fn flag_hint(flags: &[Flag], message: &str, args: &[String]) -> Option<String> {
     if let Some(name) = message.strip_prefix("unknown flag: --") {
@@ -624,6 +663,37 @@ mod tests {
     fn a_wrong_command_below_a_group_is_an_error() {
         let root = crate::cli::root();
         assert!(said(&root, "skill lst").starts_with("unknown command \"lst\" for \"sonarless-mcp skill\"\n"));
+    }
+
+    #[test]
+    fn a_guessed_command_names_the_real_one_or_the_tool() {
+        let root = crate::cli::root();
+        for (line, hint) in [
+            ("remote-sync work", "did you mean `sonarless-mcp remote sync`?"),
+            ("sonarless_remote_sync", "did you mean `sonarless-mcp remote sync`?"),
+            ("mcp__sonarqube__sonarless_scan", "did you mean `sonarless-mcp scan`?"),
+            (
+                "search-issues --server local",
+                "tool search_sonar_issues_in_projects directly",
+            ),
+            ("issues", "tool search_sonar_issues_in_projects directly"),
+            (
+                "mcp__sonarqube__search_security_hotspots",
+                "tool search_security_hotspots directly",
+            ),
+            ("quality-gate", "tool get_project_quality_gate_status directly"),
+        ] {
+            let said = said(&root, line);
+            assert!(
+                said.contains(hint) && said.ends_with("--help' for usage.\n"),
+                "{line}: {said}"
+            );
+        }
+        // Each tool named exists.
+        let tools = include_str!("../native/tools.json");
+        for (_, tool) in TOOLS {
+            assert!(tools.contains(&format!("\"{tool}\"")), "{tool}");
+        }
     }
 
     #[test]

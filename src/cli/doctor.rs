@@ -10,7 +10,7 @@ use crate::idle::procs;
 use crate::mcp::cds;
 use crate::mcp::gateway::{self, GatewayState};
 use crate::remote::{self, Remote};
-use crate::sonar::api::status_of;
+use crate::sonar::api::{Reach, status_of};
 use crate::update::{self, ARCH, Http, OS, Release};
 use crate::{docker, files};
 use anyhow::{Context, Result, anyhow, bail};
@@ -1022,7 +1022,11 @@ impl Probes<'_> {
     }
 
     fn accepts(&self, url: &str, token: &str) -> Result<bool> {
-        crate::sonar::Client::within(url, token, "", self.limit(PROBE_LIMIT)).check_auth()
+        self.client(url, token).check_auth()
+    }
+
+    fn client(&self, url: &str, token: &str) -> crate::sonar::Client {
+        crate::sonar::Client::within(url, token, "", self.limit(PROBE_LIMIT))
     }
 
     fn check_remotes(&self) -> Vec<Check> {
@@ -1049,7 +1053,15 @@ impl Probes<'_> {
         if token.is_empty() {
             return Check::fail(id, format!("{name}: no token stored"), new_token);
         }
-        match self.accepts(url, &token) {
+        // The status is what every other command asks first.
+        let accepted = self.accepts(url, &token);
+        let reach = accepted.is_ok().then(|| self.client(url, "").reach());
+        match accepted {
+            Ok(_) if let Some(Reach::BadRedirect(why)) = reach => Check::fail(
+                id,
+                format!("{name}: {why}"),
+                format!("sonarless-mcp remote update {name} --url <url>"),
+            ),
             Ok(true) => Check::pass(id, format!("{name} ({url}) reachable; token accepted")),
             Ok(false) => Check::fail(id, format!("{name} ({url}) rejects the stored token"), new_token),
             Err(e) if status_of(&e).is_some() => {

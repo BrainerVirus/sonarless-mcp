@@ -384,12 +384,52 @@ fn listed_tools_document_the_default_and_the_servers() {
             .get(),
     );
     let text = init["instructions"].as_str().unwrap();
-    assert!(
-        text.starts_with("Base.\n\nThis workspace is SonarQube project \"acme_web\""),
-        "{text}"
-    );
+    let project = text
+        .find("\n\nThis workspace is SonarQube project \"acme_web\"")
+        .unwrap();
+    assert!(project < 300 && text.ends_with("\n\nBase."), "{text}");
     assert!(text.contains(r#""work" = the work server."#), "{text}");
     assert_eq!(init["protocolVersion"], "x");
+}
+
+/// SonarQube's own instructions send the agent through the project's files for the
+/// key; that contradicts a bridge that fills it in.
+#[test]
+fn instructions_are_short_and_do_not_contradict_themselves() {
+    let native = json!({"instructions": include_str!("../../native/instructions.txt")}).to_string();
+    let text = |s: &Shim| {
+        let init = value(s.annotate_initialize(&parse(&native)).get());
+        init["instructions"].as_str().unwrap().to_owned()
+    };
+    let (mut s, _dir) = offline();
+    push(&s, backend("work", "http://127.0.0.1:1"));
+    s.local = Box::new(|| {
+        let tool = |name| LocalTool {
+            definition: json!({"name": name}),
+            run: Arc::new(|_| Ok(String::new())),
+        };
+        vec![tool("sonarless_scan"), tool("sonarless_remote_sync")]
+    });
+    let known = text(&s);
+    assert!(
+        !known.contains("Project Key Resolution") && !known.contains("connectedMode"),
+        "{known}"
+    );
+    assert!(known.contains("Never provide both branch and pullRequest"), "{known}");
+    let own = known.find("Transform your code quality").unwrap();
+    assert!(own < 2048 && known.len() < 4096, "{own} of {}: {known}", known.len());
+    s.project = None;
+    assert!(
+        text(&s).contains("Project Key Resolution"),
+        "nothing else says how to find the key"
+    );
+    s.ask_workspace = true;
+    let asking = text(&s);
+    assert!(
+        asking.contains("pass `workspace`") && !asking.contains("Project Key Resolution"),
+        "{asking}"
+    );
+    assert!(asking.len() < 4096);
 }
 
 #[test]
@@ -440,6 +480,16 @@ fn an_unreachable_remote_fails_fast_and_is_not_started() {
         got[0]["error"],
         json!({"code": -32602, "message": "sonarless-mcp: unknown server \"nope\" (known: local, work)"})
     );
+}
+
+#[test]
+fn a_remote_that_redirects_nowhere_is_not_called_unreachable() {
+    let (s, _dir) = offline();
+    let http = Http::serve(|_| Answer::Redirect("http:///x"));
+    push(&s, backend("work", &http.url));
+    let (text, failed) = call(&s, "show_rule", json!({"server": "work"}));
+    assert!(failed && text.contains("redirects to an unusable address"), "{text}");
+    assert!(!text.contains("unreachable"), "{text}");
 }
 
 /// A remote behind an MCP container that drops the first `drops` connections. It

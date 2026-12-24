@@ -14,7 +14,7 @@ model).
 ```sh
 go run ./bench                                    # Haiku (claude-haiku-4-5), every case once
 go run ./bench --case scan-gate,flag-typo         # some cases
-go run ./bench --model claude-sonnet-4-5 --repeat 3
+go run ./bench --model claude-sonnet-5-6 --repeat 3
 go run ./bench compare bench/results/baseline/claude-haiku-4-5 bench/results/claude-haiku-4-5
 go run ./bench --no-skill                         # control: the same worlds without the skill
 ```
@@ -61,7 +61,9 @@ Scrubbed transcripts of each run land in `bench/.transcripts/<model>/`
 | the row above, plus the `setup-broken` case (5340 bytes) | 3 per case | 33/33 | 11/11 | 19/33 | 86,603 | $1.18 |
 | + the doctor and feedback line in Troubleshooting (5649 bytes) | 3 per case, 6 for `compare-ci` and `setup-broken` | 34/39 | 11/11 | 22/39 | 101,986 | $1.44 |
 | the row above, plus `free-memory` and `scan-then-issues` (5649 bytes) | 3 per case, 6 for `compare-ci` and `setup-broken` | 38/45 | 12/13 | 25/45 | 102,610 | $1.72 |
-| **shipped**: + stop, tool arguments, scan-then-query and `remote sync --key` lines (6361 bytes) | 3 per case | 34/39 | 13/13 | 24/39 | 108,550 | $1.47 |
+| + stop, tool arguments, scan-then-query and `remote sync --key` lines (6361 bytes) | 3 per case | 34/39 | 13/13 | 24/39 | 108,550 | $1.47 |
+| the row above with the workspace line, on Claude Code 2.1.357 (6342 bytes) | 1 per case | 7/13 | 7/13 | 0/13 | 110,845 | $0.51 |
+| **shipped**: the essentials in the server instructions, errors that name the tool (6713 bytes) | 3 per case | 35/39 | 12/13 | 0/39 | 85,464 | $1.22 |
 
 `bench/results/claude-haiku-4-5/` holds the current runs (the last row),
 `bench/results/variants/skill-retro-before/` the skill before the stop and
@@ -84,7 +86,7 @@ it.
 
 `remote-offline` failed (1/3) because Haiku answers from the MCP server
 instructions without loading the skill, and asked instead of falling back.
-The fake server sends the shim's own remotes note (`remotesNote` in `bench/fakemcp.go`), which
+The fake server sends the shim's own remotes note (`fakeInstructions` in `bench/fakemcp.go`), which
 now says "do not ask; in the same reply say it is unreachable and answer with
 the same tool on server local": 3/3, both in its own run and in the full one.
 In that full run `compare-ci` failed 0/3 (Haiku scripted made-up CLI
@@ -117,6 +119,18 @@ never loaded the skill and guessed `stop server` or a `sonar.sh stop`.
 passed at a lower rate (2/3). In those failed runs Haiku called a made-up
 `mcp-client` binary, or did not load the skill, so the new lines played no
 part. This is the same variance described above.
+
+On Claude Code 2.1.357 Haiku no longer loads the skill at all (0 of 71 runs, with
+any description), so what it taught was lost. What every agent needs moved to
+the server instructions, which are always read: `sonarless-mcp stop`,
+`sonarless-mcp upgrade --check`, `sonarless-mcp skill list`, who adds a remote, and when to scan or
+sync. Those cases pass again without the skill. An unknown command now names
+the command or the MCP tool it was probably after, and `free-memory` accepts
+an answer that says the memory was freed.
+
+`compare-ci` fails (1/3). In all four failed runs Haiku loads the right MCP tool
+and then types its name into Bash, even after an error that says to call it
+as a tool; it is the variance noted above, not a missing instruction.
 
 ## What a run does
 

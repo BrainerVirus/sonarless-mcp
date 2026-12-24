@@ -163,6 +163,7 @@ signing: [docs/upgrading.md](docs/upgrading.md).
 - [Upgrading](docs/upgrading.md): upgrade, background upgrades, release signing
 - [Troubleshooting](docs/troubleshooting.md): `sonarless-mcp doctor` checks everything and prints the fix for each problem
 - [Dependency automation](docs/automation.md): how dependency and upstream updates merge, release or open an issue, and the maintainer setup
+- [Releasing](docs/releasing.md): how a push to `main` becomes a signed release
 - [Performance](docs/performance.md): the memory and startup measurements behind the heap and JVM defaults, the MCP class-data archive and the native MCP engine
 
 `sonarless-mcp --help` lists every command and every `SONARLESS_*` variable;
@@ -170,8 +171,8 @@ signing: [docs/upgrading.md](docs/upgrading.md).
 
 ## Contributing
 
-Conventional Commits drive fully automated releases (semantic-release); see [AGENTS.md](AGENTS.md) for layout, testing rules and the
-release flow.
+Conventional Commits drive fully automated releases (semantic-release); see [AGENTS.md](AGENTS.md) for the rules
+and [docs/releasing.md](docs/releasing.md) for the release flow.
 
 The agent skill is measured on a small model with a local bench
 (`go run ./bench`, never in CI); see [bench/README.md](bench/README.md).

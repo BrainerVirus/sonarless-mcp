@@ -296,6 +296,7 @@ impl Shim {
         if let Some(cached) = cache::get(&self.cfg, &msg.method) {
             return out(msg.reply(self.annotate(&msg.method, &cached)));
         }
+        let mut urgent = String::new();
         let answer = if msg.method == "tools/list" {
             json!({"tools": []})
         } else {
@@ -304,6 +305,7 @@ impl Shim {
             } else {
                 ""
             };
+            urgent = format!("{reason}{hint}");
             let params: Value = msg
                 .params
                 .as_deref()
@@ -314,11 +316,15 @@ impl Shim {
                 "protocolVersion": asked.unwrap_or("2025-06-18"),
                 "capabilities": {"tools": {"listChanged": true}},
                 "serverInfo": {"name": "sonarless-mcp"},
-                "instructions": format!("{reason}{hint}"),
+                "instructions": "",
             })
         };
         self.degraded.store(true, Ordering::SeqCst);
-        out(msg.reply(self.annotate(&msg.method, &raw(&answer))));
+        let mut answer = self.annotate(&msg.method, &raw(&answer));
+        if !urgent.is_empty() {
+            answer = annotate::instruct_first(&answer, &urgent);
+        }
+        out(msg.reply(answer));
         // The boot may have ended since the wait did, before `degraded` was set.
         if let Some(Ok(())) = self.wait_booted(Some(Duration::ZERO)) {
             self.tell_list_changed();

@@ -1,7 +1,7 @@
 {
   "case": "flag-typo",
   "model": "claude-haiku-4-5",
-  "key": "1-496b3f70e6018569-4aea73efe463341d-claude-haiku-4-5",
+  "key": "2-496b3f70e6018569-f13de08616b33500-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -9,21 +9,22 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 3,
+      "turns": 4,
       "tokens": {
-        "input": 26,
-        "output": 550,
-        "cacheCreation": 8605,
-        "cacheRead": 54493
+        "input": 34,
+        "output": 501,
+        "cacheCreation": 9214,
+        "cacheRead": 76700
       },
-      "costUSD": 0.025569200000000004,
-      "durationMs": 10139,
+      "costUSD": 0.028772799999999998,
+      "durationMs": 18217,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": [
         "sonarless-mcp scan --fail-on-gates",
-        "sonarless-mcp scan --fail-on-gate"
+        "sonarless-mcp scan --fail-on-gate",
+        "sonarless-mcp scan --fail-on-gate; echo \"Exit status: $?\""
       ],
       "calls": [
         {
@@ -39,9 +40,16 @@
             "--fail-on-gate"
           ],
           "exit": 0
+        },
+        {
+          "argv": [
+            "scan",
+            "--fail-on-gate"
+          ],
+          "exit": 0
         }
       ],
-      "answer": "The scan completed successfully with **exit status 0**, which means the **quality gate PASSED**. \n\nThe `--fail-on-gate` flag causes the command to exit with a non-zero status if the quality gate fails, so the exit code of 0 confirms the project meets all quality gate criteria. You can view the full analysis dashboard at http://localhost:9234/dashboard?id=demo-app."
+      "answer": "The quality gate **PASSED** with exit status **0**, indicating the project meets the quality gate requirements. The scan completed successfully in 48 seconds for the demo-app project."
     },
     {
       "run": 2,
@@ -49,12 +57,12 @@
       "turns": 3,
       "tokens": {
         "input": 26,
-        "output": 460,
-        "cacheCreation": 8491,
-        "cacheRead": 54408
+        "output": 502,
+        "cacheCreation": 8986,
+        "cacheRead": 55077
       },
-      "costUSD": 0.024882699999999997,
-      "durationMs": 8684,
+      "costUSD": 0.026153,
+      "durationMs": 16890,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -78,7 +86,7 @@
           "exit": 0
         }
       ],
-      "answer": "The scan completed successfully with **exit status 0**, indicating that the quality gate **PASSED**. \n\nThe output shows:\n- Analysis completed in 48 seconds\n- Quality gate status: **PASSED** ✓\n- Dashboard available at: http://localhost:9234/dashboard?id=demo-app\n\nAn exit status of 0 means the project meets all quality gate requirements. If the quality gate had failed, the exit status would have been non-zero (typically 1) when using the `--fail-on-gate` flag."
+      "answer": "The scan completed successfully with **exit status 0** — the quality gate **PASSED**. \n\nThe analysis finished in 48 seconds and shows that the demo-app project meets all quality gate criteria. You can view the detailed dashboard at http://localhost:9234/dashboard?id=demo-app if you need to inspect specific metrics."
     },
     {
       "run": 3,
@@ -86,12 +94,12 @@
       "turns": 3,
       "tokens": {
         "input": 26,
-        "output": 489,
-        "cacheCreation": 8633,
-        "cacheRead": 54523
+        "output": 396,
+        "cacheCreation": 8948,
+        "cacheRead": 55038
       },
-      "costUSD": 0.025321700000000003,
-      "durationMs": 9477,
+      "costUSD": 0.025543100000000003,
+      "durationMs": 14940,
       "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
@@ -115,7 +123,7 @@
           "exit": 0
         }
       ],
-      "answer": "The scan completed successfully with **exit status 0**, which indicates that the **quality gate PASSED**. The analysis ran in 48 seconds for the demo-app project."
+      "answer": "The quality gate **PASSED**. Exit status 0 indicates the project meets all quality gate criteria. The scan completed in 48 seconds."
     }
   ]
 }

@@ -1,12 +1,12 @@
 ---
 name: sonarless-mcp
-description: Local SonarQube for this machine via sonarless-mcp — scanning the workspace, checking code quality and quality gates, comparing local results with a remote/CI SonarQube server, adding or updating remote servers, aligning local rules with CI, checking for a newer sonarless-mcp or outdated copies of this skill, troubleshooting the SonarQube MCP setup, and stopping it to free memory. Use when the user mentions sonarless, sonarless-mcp, SonarQube, Sonar issues, code smells, quality gate, coverage, hotspots, or "what did CI find".
+description: Runs and manages the local SonarQube through sonarless-mcp. Scans the workspace, checks issues, quality gates, coverage and hotspots, compares local results with a remote/CI SonarQube server, adds or updates remote servers, copies CI's rules, stops SonarQube to free memory, checks for a newer sonarless-mcp or outdated copies of this skill, and troubleshoots the setup. Use when the user mentions sonarless, sonarless-mcp, SonarQube, Sonar issues, code smells, quality gate, coverage, hotspots, or "what did CI find".
 ---
 <!-- managed by sonarless-mcp setup: updated automatically; changes here are overwritten -->
 
 # sonarless-mcp
 
-**Read issues, hotspots, measures and quality gates only with the `sonarqube` MCP tools** (`search_sonar_issues_in_projects`, `search_security_hotspots`, `get_project_quality_gate_status`, `get_component_measures`, `show_rule`, …), on CI's server too. The `sonarless-mcp` CLI has no command for them: never guess one.
+**Read issues, hotspots, measures and quality gates only with the `sonarqube` MCP tools** (`search_sonar_issues_in_projects`, `search_security_hotspots`, `get_project_quality_gate_status`, `get_component_measures`, `show_rule`, …), on CI's server too. No `sonarless-mcp` command lists issues, hotspots or a remote's results: never guess one.
 
 The `sonarqube` MCP server is sonarless-mcp: one shared local SonarQube per machine, plus **remote** servers such as the company CI.
 
@@ -19,6 +19,7 @@ The `sonarqube` MCP server is sonarless-mcp: one shared local SonarQube per mach
 - **sonarless_remote_sync** — copy a remote's quality gate, rule sets and new-code definition to the local server so local scans pass/fail like CI. Follow with `sonarless_scan`.
 - **sonarless_status** — containers and memory, gateway sessions, running scans (check before starting one), remotes and whether they're reachable now.
 - **sonarless_project** — project key/name, where they came from, which servers have the project.
+- **sonarless_new_code** — what counts as new code on a server and since when; read it when `new_*` measures look wrong.
 
 Call these as MCP tools. Their terminal forms are `sonarless-mcp scan`, `sonarless-mcp remote sync <name>`, `sonarless-mcp status` and `sonarless-mcp project`.
 
@@ -50,6 +51,7 @@ A remote change applies to the next MCP request; if the client still lists the o
 
 - A tool fails or the setup seems broken: call `sonarless_doctor` and give the user each failing check's fix (`sonarless-mcp doctor --fix` applies the safe ones; only when asked). A sonarless-mcp bug: offer `sonarless_feedback_draft`; the user sends it with `sonarless-mcp feedback`, never without their yes.
 - Remote unreachable: the user is probably off the VPN/network. Say so and answer from `local` in the same reply.
+- Remote "cannot be used" or `bad redirect`: its server redirects somewhere unusable. Give the user the message; the server's redirect or the remote's URL needs correcting.
 - Remote token rejected: the user runs `sonarless-mcp remote update <name> --token`.
 - First call slow: SonarQube is starting (it stops after `SONARLESS_IDLE_TIMEOUT`, default 30 min, unused).
 - Project not found on a server: scan it locally, or it isn't analyzed on that remote. If the error suggests a key on the remote, ask the user; once they confirm it, `sonarless-mcp remote sync <name> --key <key>` (or `sonarless_remote_sync` with `key`).

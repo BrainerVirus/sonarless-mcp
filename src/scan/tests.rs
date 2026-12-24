@@ -243,7 +243,7 @@ fn the_default_output_is_a_summary_next_to_the_full_log() {
         "Scanner finished in 0s.",
         &format!("  log:     {}\n", b.log().display()),
         "  metrics:   new issues 3, bugs 2, coverage 81.5%\n",
-        "search_sonar_issues",
+        "search_sonar_issues_in_projects",
         "dashboard?id=app\n",
     ] {
         assert!(out.contains(want), "{want} in {out}");

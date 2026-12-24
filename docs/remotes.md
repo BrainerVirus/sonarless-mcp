@@ -8,7 +8,7 @@ sonarless-mcp remote add work --url http://sonar.internal:9000 --branch develop 
 sonarless-mcp remote update work --token                      # new token (hidden prompt); keeps url/branch
 sonarless-mcp remote update work --url http://10.0.0.5:9000   # server moved; keeps token
 sonarless-mcp remote update work --branch main                # CI now analyzes main; keeps url/token
-sonarless-mcp remote list                                     # name, reachable/unreachable, url, default branch
+sonarless-mcp remote list                                     # name, whether it answers now, url, default branch
 sonarless-mcp remote import work --branch develop             # reuse a SonarQube MCP entry another client already has
 sonarless-mcp remote sync work                                # make local scans judge this project like CI
 sonarless-mcp remote sync work --key com.acme:billing         # ...when CI knows the project under another key (saved)
@@ -26,12 +26,17 @@ Use a **User token** (`squ_…`, *My Account → Security*): analysis tokens
 (`sqa_`, `sqp_`) can only submit scans, not read results, so they are refused.
 A remote can be added while its server is unreachable; a new URL or token is
 checked against the server when it answers, and saved with a warning when it
-does not.
+does not. A server that redirects where sonarless-mcp must not follow (from
+`https` to `http`, in circles or to a broken address) is refused, and
+`remote list` shows an already saved one as `bad redirect` with the reason:
+correct the server's redirect or the remote's URL.
 
-`remote import <name>` looks for a SonarQube MCP entry in your AI clients that
-is not sonarless-mcp but has `SONARQUBE_URL` and `SONARQUBE_TOKEN` (for example
-a Docker-based `sonarqube` server in VS Code or Grok Build) and adds it as a
-remote. The client entry is left as is.
+`remote import <name>` looks for a SonarQube MCP entry that is not
+sonarless-mcp but has `SONARQUBE_URL` and `SONARQUBE_TOKEN` (such as a
+Docker-based `sonarqube` server) and adds it as a remote. It reads VS Code's
+user `mcp.json`, `~/.cursor/mcp.json` (Grok Build) and
+`~/.config/opencode/opencode.json`, no other client's file. The client entry is
+left as is.
 
 ## Asking about a remote
 

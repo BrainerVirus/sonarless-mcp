@@ -40,14 +40,15 @@ prints each as `PASS`, `WARN` or `FAIL` with the exact command that fixes it:
 | `config.project` | only when the project's `.sonarless.env` sets a machine-wide setting such as a port: a warning, since it is ignored there |
 | `config.<SETTING>` | only when a port setting is invalid: then it is the only check doctor runs ([configuration](configuration.md)) |
 
-It reaches only localhost and your remotes. `--json` prints
+It reaches only localhost and your remotes (and GitHub with `--check-latest`).
+`--json` prints
 `{schema, version, os, arch, checks: [{id, status, summary, fix}], overall}`;
 the `schema` number changes only if a field is removed or changes meaning.
 Agents get the same JSON from the read-only `sonarless_doctor` tool.
 
 `sonarless-mcp doctor --fix` lists the safe local repairs it found (register
 a client again, install or refresh skill copies, start the gateway or the
-server, install the login service), asks y/N and applies them; `--yes` skips
+server, install the login service, create a new local token), asks y/N and applies them; `--yes` skips
 the question, and without a terminal it is required. It never deletes
 containers, volumes or data.
 

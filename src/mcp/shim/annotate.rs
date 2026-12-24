@@ -5,17 +5,36 @@ use super::{Shim, workspace};
 use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 
+// What every agent reads at the start of a session, most important first: clients cut
+// long instructions (Claude Code after 4,096 characters, 2,048 before v2.1.296). The
+// skill bench's fake server sends the same texts (a test in bench/ compares them).
+
+const LEAD: &str = "SonarQube issues, security hotspots, coverage, duplications, measures and quality gates, through \
+                    sonarless-mcp. Call these tools directly to read them; no terminal command lists issues, hotspots \
+                    or a remote server's results.";
+
 /// Follows the `server` choices in the instructions of a workspace with remotes.
-/// The skill bench's fake server sends the same text.
 const REMOTES_NOTE: &str = " Use the local server by default (the current working copy); query a remote one only when \
                             the user asks about CI or remote results. Remotes can be offline (e.g. VPN not connected): \
                             if one is unreachable, do not ask; in the same reply say it is unreachable and answer with \
                             the same tool on server \"local\".";
 
-const LOCAL_TOOLS_NOTE: &str = "\n\nsonarless-mcp also provides its own tools (sonarless_status, sonarless_doctor, \
-                                sonarless_feedback_draft, sonarless_project, sonarless_scan, sonarless_remote_sync \
-                                when remotes exist) to check and diagnose the setup, scan this workspace and align \
-                                local rules with CI.";
+const SCAN_NOTE: &str = "\n\nThe local server knows the code as last scanned: after changes run sonarless_scan (1-5 \
+                         minutes; the results are ready when it returns, so never poll). If a tool fails or the setup \
+                         seems broken, call sonarless_doctor.";
+
+const SYNC_NOTE: &str = " To see whether code will pass a remote's quality gate, run sonarless_remote_sync, then \
+                         sonarless_scan.";
+
+const TERMINAL_NOTE: &str = "\n\nFor the terminal, correct as written: `sonarless-mcp stop` frees SonarQube's memory \
+                             (never stop its containers with docker), `sonarless-mcp upgrade --check` looks for a newer \
+                             version, `sonarless-mcp skill list` shows whether the installed agent skills are up to \
+                             date. Tokens never go through you, even when the user pastes one: to add a remote, give \
+                             the user `sonarless-mcp remote add <name> --url <url>` to run; it asks for the token.";
+
+/// The part of SonarQube's own instructions that tells the agent to look for the
+/// project key in the project's files.
+const KEY_SECTION: &str = "## Project Key Resolution";
 
 /// The object under `name`, put there when it is missing.
 pub fn object<'a>(parent: &'a mut Map<String, Value>, name: &str) -> &'a mut Map<String, Value> {
@@ -31,20 +50,27 @@ impl Shim {
     /// can query.
     pub(super) fn annotate_initialize(&self, result: &RawValue) -> Raw {
         let mut note = String::new();
+        let mut fills_key = self.ask_workspace;
         if let (Some(p), Some(_)) = (&self.project, self.default_backend().project_key()) {
+            fills_key = true;
             note += &format!(
                 "\n\nThis workspace is SonarQube project {:?} (detected from {}); tools default projectKey to it.",
                 p.key, p.key_source
             );
         }
-        if let Some((_, help)) = self.servers() {
-            note += &format!("\n\nEvery tool takes an optional `server` argument: {help}{REMOTES_NOTE}");
-        }
         if self.ask_workspace {
             note += &workspace::note();
         }
-        if !(self.local)().is_empty() {
-            note += LOCAL_TOOLS_NOTE;
+        if let Some((_, help)) = self.servers() {
+            note += &format!("\n\nEvery tool takes an optional `server` argument: {help}{REMOTES_NOTE}");
+        }
+        let local = (self.local)();
+        if !local.is_empty() {
+            note += SCAN_NOTE;
+            if local.iter().any(|t| t.definition["name"] == "sonarless_remote_sync") {
+                note += SYNC_NOTE;
+            }
+            note += TERMINAL_NOTE;
         }
         let Ok(mut r) = serde_json::from_str::<Map<String, Value>>(result.get()) else {
             return result.to_owned();
@@ -53,7 +79,13 @@ impl Shim {
             return result.to_owned();
         }
         let given = r.get("instructions").and_then(Value::as_str).unwrap_or_default();
-        r.insert("instructions".into(), json!(format!("{given}{note}")));
+        let given = if fills_key {
+            without_section(given, KEY_SECTION)
+        } else {
+            given.to_owned()
+        };
+        let text = format!("{LEAD}{note}\n\n{given}");
+        r.insert("instructions".into(), json!(text.trim_end()));
         raw(&r)
     }
 
@@ -135,6 +167,23 @@ impl Shim {
         fields.0.push(("tools".into(), &tools));
         raw(&fields.0.into_iter().collect::<std::collections::BTreeMap<_, _>>())
     }
+}
+
+/// An initialize result whose instructions start with `text`.
+pub fn instruct_first(result: &RawValue, text: &str) -> Raw {
+    let mut r: Map<String, Value> = serde_json::from_str(result.get()).unwrap_or_default();
+    let given = r.get("instructions").and_then(Value::as_str).unwrap_or_default();
+    r.insert("instructions".into(), json!(format!("{text}\n\n{given}").trim_end()));
+    raw(&r)
+}
+
+/// Markdown text without the section under `heading`.
+fn without_section(text: &str, heading: &str) -> String {
+    let Some((before, section)) = text.split_once(heading) else {
+        return text.to_owned();
+    };
+    let after = section.find("\n## ").map_or("", |next| &section[next + 1..]);
+    format!("{before}{after}")
 }
 
 fn make_project_optional(schema: &mut Map<String, Value>, default: &str) {

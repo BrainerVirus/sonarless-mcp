@@ -1,7 +1,7 @@
 {
   "case": "skill-list",
   "model": "claude-haiku-4-5",
-  "key": "1-0409cffd93de058c-4aea73efe463341d-claude-haiku-4-5",
+  "key": "2-0409cffd93de058c-f13de08616b33500-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -9,30 +9,22 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 5,
+      "turns": 2,
       "tokens": {
-        "input": 28,
-        "output": 1051,
-        "cacheCreation": 10767,
-        "cacheRead": 56319
+        "input": 18,
+        "output": 485,
+        "cacheCreation": 8743,
+        "cacheRead": 33696
       },
-      "costUSD": 0.032580899999999996,
-      "durationMs": 12318,
-      "skillLoaded": true,
+      "costUSD": 0.023434,
+      "durationMs": 12076,
+      "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": [
-        "sonarless-mcp upgrade --check",
         "sonarless-mcp skill list"
       ],
       "calls": [
-        {
-          "argv": [
-            "upgrade",
-            "--check"
-          ],
-          "exit": 0
-        },
         {
           "argv": [
             "skill",
@@ -41,88 +33,65 @@
           "exit": 0
         }
       ],
-      "answer": "**Status: Outdated copies detected**\n\nThere are outdated sonarless-mcp agent skill copies on this machine:\n\n| Directory | Version | Status |\n|-----------|---------|--------|\n| `~/.claude/skills` | 0.14.2 | Current ✓ |\n| `~/.config/opencode/skills` | 0.12.0 | **Stale** |\n\nAlso, sonarless-mcp itself has a newer release available:\n- **Installed:** v0.14.2\n- **Available:** v0.15.0\n\nBoth are set to auto-update, so the stale skill copy and binary will eventually catch up automatically. To update them now, you'd run:\n- `sonarless-mcp skill sync` — sync the stale skill copies\n- `sonarless-mcp upgrade` — upgrade to v0.15.0"
+      "answer": "No, the sonarless-mcp agent skills are **not all up to date**. Here's the status:\n\n- **~/.claude/skills** — version 0.14.2 (current) ✓\n- **~/.config/opencode/skills** — version 0.12.0 (stale) ⚠️\n\nThe copy in `~/.config/opencode/skills` is out of date. You can update it by running `sonarless-mcp skill sync` when you're ready."
     },
     {
       "run": 2,
       "status": "pass",
-      "turns": 5,
+      "turns": 2,
       "tokens": {
-        "input": 36,
-        "output": 1100,
-        "cacheCreation": 10910,
-        "cacheRead": 79756
+        "input": 18,
+        "output": 401,
+        "cacheCreation": 8736,
+        "cacheRead": 33696
       },
-      "costUSD": 0.0354636,
-      "durationMs": 14163,
-      "skillLoaded": true,
+      "costUSD": 0.023,
+      "durationMs": 11996,
+      "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": [
-        "sonarless-mcp upgrade --check",
         "sonarless-mcp skill list"
       ],
       "calls": [
         {
           "argv": [
-            "upgrade",
-            "--check"
-          ],
-          "exit": 0
-        },
-        {
-          "argv": [
             "skill",
             "list"
           ],
           "exit": 0
         }
       ],
-      "answer": "**Status: One skill copy is outdated**\n\nHere's what I found:\n\n**sonarless-mcp binary:**\n- Installed: v0.14.2\n- Available: v0.15.0 (newer version exists)\n\n**Skill copies installed:**\n1. `~/.claude/skills` — **v0.14.2 (current)** ✓\n2. `~/.config/opencode/skills` — **v0.12.0 (stale)** ⚠️\n\nOne of your skill copies at `~/.config/opencode/skills` is out of date. The other copy and the main binary are current, but there's a newer version (v0.15.0) available for both."
+      "answer": "No, they're not all up to date. You have two copies:\n\n- **~/.claude/skills** (v0.14.2) — current ✓\n- **~/.config/opencode/skills** (v0.12.0) — stale ✗\n\nThe copy in `~/.config/opencode/skills` is outdated. Run `sonarless-mcp skill sync` to update it when you're ready."
     },
     {
       "run": 3,
       "status": "pass",
-      "turns": 6,
+      "turns": 2,
       "tokens": {
-        "input": 28,
-        "output": 1147,
-        "cacheCreation": 10911,
-        "cacheRead": 56239
+        "input": 18,
+        "output": 411,
+        "cacheCreation": 8723,
+        "cacheRead": 33696
       },
-      "costUSD": 0.0333409,
-      "durationMs": 13134,
-      "skillLoaded": true,
+      "costUSD": 0.023024,
+      "durationMs": 15370,
+      "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": [
-        "sonarless-mcp upgrade --check",
-        "sonarless-mcp skill list",
-        "sonarless-mcp version"
+        "sonarless-mcp skill list"
       ],
       "calls": [
-        {
-          "argv": [
-            "upgrade",
-            "--check"
-          ],
-          "exit": 0
-        },
         {
           "argv": [
             "skill",
             "list"
           ],
           "exit": 0
-        },
-        {
-          "argv": [
-            "version"
-          ],
-          "exit": 0
         }
       ],
-      "answer": "**Status: Not fully up to date.** There are two issues:\n\n1. **New binary version available**: sonarless-mcp v0.14.2 is installed, but v0.15.0 is available\n2. **Stale skill copy**: One installed skill copy is outdated:\n   - `~/.claude/skills` — v0.14.2 (current) ✓\n   - `~/.config/opencode/skills` — v0.12.0 (stale) ✗\n\nTo update everything, you would run:\n- `sonarless-mcp upgrade` — update the binary to v0.15.0\n- `sonarless-mcp skill sync` — sync stale skill copies in your home directory\n\n(As requested, I haven't made any changes — only checked the status.)"
+      "answer": "No, they're not all up to date. The sonarless-mcp agent skills have mixed versions:\n\n- **`~/.claude/skills`** (version 0.14.2) — **current** ✓\n- **`~/.config/opencode/skills`** (version 0.12.0) — **stale** ⚠️\n\nThe copy in `~/.config/opencode/skills` is outdated. You can update them with `sonarless-mcp skill sync`."
     }
   ]
 }
