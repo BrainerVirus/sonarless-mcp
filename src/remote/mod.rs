@@ -1,12 +1,10 @@
 //! The remote SonarQube servers (e.g. a company's CI server) the MCP bridge can
 //! query next to the local one. Non-secret settings live in remotes.json (safe to
 //! keep in dotfiles); each token lives in its own private file under remotes/.
-#![allow(dead_code)] // most of it is called by the `remote`, `doctor` and agent tool slices
 mod keys;
 mod projects;
 
-#[allow(unused_imports)] // the rest is for the `remote` and agent tool slices
-pub use keys::{Found, MAX_PROJECTS, Resolution, last_synced, mark_synced, not_found, set_project_key};
+pub use keys::{Found, Resolution, last_synced, mark_synced, not_found, set_project_key};
 pub use projects::Api;
 
 use crate::config::{self, Config};

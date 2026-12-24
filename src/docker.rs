@@ -6,7 +6,6 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs::File;
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
@@ -82,16 +81,6 @@ pub fn exec(name: &str, args: &[&str]) -> Result<(String, i32)> {
     ))
 }
 
-/// Runs `docker args...` with its output going to `out`. Never stdout from MCP
-/// code paths: there it's the protocol.
-pub fn stream(out: &File, args: &[&str]) -> Result<()> {
-    let status = command(args)?
-        .stdout(out.try_clone()?)
-        .stderr(out.try_clone()?)
-        .status()?;
-    if status.success() { Ok(()) } else { bail!("{status}") }
-}
-
 /// Reports whether the docker daemon is reachable.
 pub fn available() -> Result<()> {
     if crate::files::look_path("docker").is_none() {
@@ -106,7 +95,6 @@ pub fn available() -> Result<()> {
 /// The subset of `docker inspect` sonarless-mcp needs.
 #[derive(Debug, Default)]
 pub struct Container {
-    pub name: String,
     /// The image reference the container was created from.
     pub image: String,
     /// The image ID the container runs.
@@ -118,17 +106,6 @@ pub struct Container {
     /// When it last started, as the daemon prints it (RFC 3339), for `docker logs --since`.
     pub started_at: String,
     pub labels: BTreeMap<String, String>,
-    pub mounts: Vec<Mount>,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default, rename_all = "PascalCase")]
-pub struct Mount {
-    /// volume, bind
-    pub r#type: String,
-    /// The volume's name (anonymous volumes have a hex name).
-    pub name: String,
-    pub destination: String,
 }
 
 impl Container {
@@ -146,11 +123,9 @@ pub fn inspect(name: &str) -> Result<Container> {
     #[derive(Default, Deserialize)]
     #[serde(default, rename_all = "PascalCase")]
     struct Raw {
-        name: String,
         image: String,
         config: RawConfig,
         state: State,
-        mounts: Option<Vec<Mount>>,
     }
     #[derive(Default, Deserialize)]
     #[serde(default, rename_all = "PascalCase")]
@@ -172,14 +147,12 @@ pub fn inspect(name: &str) -> Result<Container> {
         .next()
         .with_context(|| format!("parse docker inspect {name}: empty"))?;
     Ok(Container {
-        name: r.name.trim_start_matches('/').into(),
         image: r.config.image,
         image_id: r.image,
         status: r.state.status,
         exit_code: r.state.exit_code,
         started_at: r.state.started_at,
         labels: r.config.labels.unwrap_or_default(),
-        mounts: r.mounts.unwrap_or_default(),
     })
 }
 

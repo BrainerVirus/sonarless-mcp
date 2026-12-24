@@ -376,7 +376,7 @@ const CONFIG_ENV: [&str; 4] = [
 /// Compares the environment recorded in a login service file (systemd unit or
 /// LaunchAgent) with this process's for CONFIG_ENV; returns the differences ("" when
 /// the service runs this config).
-fn other_config(ce: &clients::Env, file: &str) -> String {
+pub fn other_config(ce: &clients::Env, file: &str) -> String {
     let recorded = service_env(ce.goos, file);
     let differs = |name: &&str| {
         let (its, here) = (

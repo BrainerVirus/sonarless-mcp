@@ -6,6 +6,8 @@ pub mod agent_tools;
 mod appcds;
 mod completion;
 mod config;
+#[cfg(test)]
+mod docs;
 mod doctor;
 mod feedback;
 mod gateway;
@@ -135,7 +137,7 @@ fn go_switches(root: &Command, args: Vec<OsString>) -> Vec<OsString> {
     let mut out: Vec<OsString> = Vec::with_capacity(args.len());
     let mut args = args.into_iter();
     out.extend(args.next());
-    while let Some(arg) = args.next() {
+    for arg in args.by_ref() {
         if arg == "--" {
             out.push(arg);
             break;
@@ -260,6 +262,12 @@ fn warn(text: &str) {
 /// An optional positional directory.
 pub fn dir_arg(name: &'static str) -> Arg {
     Arg::new(name).value_name(name)
+}
+
+/// For the commands whose Go version ignored extra arguments, which a script may
+/// pass (`start .`).
+pub fn ignored_args() -> Arg {
+    Arg::new("ignored").num_args(0..).hide(true)
 }
 
 /// This binary with symlinks resolved: what client configs and services point at.

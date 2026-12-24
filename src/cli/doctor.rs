@@ -1,5 +1,6 @@
 //! `doctor`: checks the setup and prints the fix for each problem.
 use super::setup::{client_exe, gateway_direct, gateway_env, gateway_log};
+use super::status::other_config;
 use super::{Env, Verb};
 use crate::clients::skill::{self, Registry};
 use crate::clients::{self, Client, Needs, SetupOptions, autostart, json};
@@ -945,59 +946,6 @@ fn first_few(items: &[String]) -> String {
     shown
 }
 
-/// Whether a login service file sets another sonarless-mcp config than this
-/// process has: what decides which config, containers and gateway it uses.
-fn other_config(goos: &str, file: &str) -> bool {
-    let recorded = service_env(goos, file);
-    [
-        "SONARLESS_HOME",
-        "XDG_CONFIG_HOME",
-        "XDG_CACHE_HOME",
-        "SONARLESS_INSTANCE",
-    ]
-    .iter()
-    .any(|name| recorded.get(*name).map_or("", String::as_str) != env_var(name).unwrap_or_default())
-}
-
-/// The environment a login service file sets.
-fn service_env(goos: &str, file: &str) -> BTreeMap<String, String> {
-    let mut env = BTreeMap::new();
-    if goos == "linux" {
-        // Environment="K=V", quoted as systemd reads it.
-        for line in file.lines() {
-            let Some(quoted) = line.trim().strip_prefix("Environment=") else {
-                continue;
-            };
-            let quoted = quoted.strip_prefix('"').unwrap_or(quoted);
-            let quoted = quoted.strip_suffix('"').unwrap_or(quoted);
-            let mut value = String::new();
-            let mut chars = quoted.chars().peekable();
-            while let Some(c) = chars.next() {
-                let escapes = |next: &char| matches!((c, next), ('\\', '\\' | '"') | ('%', '%'));
-                value.push(chars.next_if(escapes).unwrap_or(c));
-            }
-            if let Some((k, v)) = value.split_once('=') {
-                env.insert(k.into(), v.into());
-            }
-        }
-    } else if goos == "darwin" {
-        let vars = file
-            .split_once("<key>EnvironmentVariables</key>")
-            .map_or("", |(_, vars)| vars);
-        let plain = |s: &str| {
-            let s = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"");
-            s.replace("&amp;", "&")
-        };
-        for entry in vars.split("<key>").skip(1) {
-            let value = |e: &str| Some(e.split_once("</key><string>")?.1.split_once("</string>")?.0.to_owned());
-            if let (Some((key, _)), Some(value)) = (entry.split_once("</key>"), value(entry)) {
-                env.insert(plain(key), plain(&value));
-            }
-        }
-    }
-    env
-}
-
 impl Machine<'_> {
     /// The clients whose entry connects to the gateway over HTTP (not the stdio
     /// bridge).
@@ -1017,7 +965,7 @@ impl Machine<'_> {
             let text = fs::read(&file).unwrap_or_default();
             let text = String::from_utf8_lossy(&text);
             let file = file.display();
-            if other_config(env.goos, &text) {
+            if !other_config(env, &text).is_empty() {
                 return Check::pass(id, format!("{file} runs another sonarless-mcp config; left alone"));
             }
             if text.contains(&self.probes.exe) {
@@ -1786,17 +1734,6 @@ mod tests {
     }
 
     #[test]
-    fn a_login_services_environment_is_read_back() {
-        let unit = "[Service]\nEnvironment=\"SONARLESS_HOME=/a \\\"b\\\"/50%%\\\\x\"\nEnvironment=\"X=1\"\n";
-        assert_eq!(service_env("linux", unit)["SONARLESS_HOME"], "/a \"b\"/50%\\x");
-        let plist = "<key>Label</key><string>no</string><key>EnvironmentVariables</key><dict>\n    \
-                     <key>SONARLESS_HOME</key><string>/a&amp;b</string>\n    <key>X</key><string>1</string>\n</dict>";
-        let env = service_env("darwin", plist);
-        assert_eq!((env["SONARLESS_HOME"].as_str(), env.len()), ("/a&b", 2));
-        assert!(service_env("windows", unit).is_empty());
-    }
-
-    #[test]
     fn a_running_gateway_is_named_with_its_version() {
         let http = Http::serve(|r| match (r.path(), r.token()) {
             ("/status", "secret") => Answer::json(r#"{"pid":7,"version":"1.0.0"}"#),
@@ -1838,10 +1775,9 @@ mod tests {
         let f = Fixture::new(FakeDocker::default());
         let procs = f.cfg.cache_dir.join("procs");
         fs::create_dir_all(&procs).unwrap();
+        fs::write(f.home.dir.path().join("mcp"), "read line").unwrap();
         let mut bridges = vec![];
         for (i, started) in ["2020-01-01T00:00:00Z", "2099-01-01T00:00:00Z"].iter().enumerate() {
-            let script = f.home.dir.path().join("mcp");
-            fs::write(&script, "read line").unwrap();
             let child = std::process::Command::new("sh")
                 .arg0(&f.exe)
                 .arg("mcp")
@@ -1849,9 +1785,7 @@ mod tests {
                 .stdin(std::process::Stdio::piped())
                 .spawn()
                 .unwrap();
-            while !procs::command_line(child.id()).is_some_and(|l| l.ends_with(" mcp")) {
-                thread::yield_now();
-            }
+            procs::await_program(child.id(), &f.exe, "mcp");
             let record = format!(
                 r#"{{"kind":"shim","pid":{},"exe":"{}","started":"{started}","verb":"mcp"}}"#,
                 child.id(),

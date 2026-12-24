@@ -1,6 +1,5 @@
 //! What "new code" means for a project on a server, for the agent tools
 //! sonarless_new_code and sonarless_scan.
-#![allow(dead_code)] // called by agent_tools (the gateway slice)
 use super::Env;
 use crate::config::Config;
 use crate::remote::{self, LOCAL};

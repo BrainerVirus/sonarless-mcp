@@ -127,6 +127,15 @@ fn running_among(cfg: &Config, kinds: &[&str], ask: impl Fn(&[u32]) -> HashMap<u
     out
 }
 
+/// Waits until a process a test started shows as `<exe> <verb>`: right after its
+/// start the OS may still show the test's own command line, or none.
+#[cfg(all(test, unix))]
+pub fn await_program(pid: u32, exe: &str, verb: &str) {
+    while !command_line(pid).is_some_and(|l| same_program(&l, exe, verb)) {
+        std::thread::yield_now();
+    }
+}
+
 /// Whether a command line runs `<exe> <verb> ...`: its program (argv[0]) is exe,
 /// or a file of the same name (on PATH, a symlink; Windows names compare
 /// case-insensitively, ".exe" optional), and its first argument is verb. Merely

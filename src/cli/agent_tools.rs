@@ -1,19 +1,19 @@
 //! sonarless-mcp's own features exposed to AI agents next to the SonarQube tools,
 //! so an agent can scan, check and sync without knowing the CLI.
 use super::new_code::{self, Query, Remotes};
+use super::remote::{Unconfirmed, apply, remote_project};
 use super::status::{self, or_none, scan_line};
-use super::{Env, scan as scan_command};
-use crate::clients::shell_quote;
+use super::{Env, doctor, feedback, scan as scan_command};
 use crate::config::{self, AGENT_TOOLS, Config};
 use crate::mcp::gateway::{GatewayState, since};
 use crate::mcp::shim::LocalTool;
-use crate::remote::{self, Found, LOCAL, Remote, Resolution};
+use crate::remote::{self, LOCAL, Remote, Resolution};
 use crate::scan::{GATE_FAILED, Options, run_gate};
 use crate::sonar::Client;
 use crate::sonar::api::status_of;
-use crate::sonar::sync::{Pair, Report, sync_project};
-use crate::{docker, gofmt, idle, process};
-use anyhow::{Context, Result, anyhow, bail};
+use crate::sonar::sync::Report;
+use crate::{docker, gofmt, idle};
+use anyhow::{Result, anyhow, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::fmt::Write;
@@ -86,7 +86,7 @@ pub fn agent_tools(e: &Env) -> Vec<LocalTool> {
              pass|warn|fail, summary, fix}] and overall. Use it when a tool fails or the setup seems broken; give the \
              user each fix command (`sonarless-mcp doctor --fix` applies the safe ones).",
             json!({}),
-            |e, _| own_command(e, &["doctor", "--json"]),
+            |e, _| Ok(doctor::report_json(e)?.trim_end().to_owned()),
         ),
         require(
             tool(
@@ -170,22 +170,6 @@ fn arg<'a>(args: &'a Value, name: &str) -> &'a str {
     args[name].as_str().unwrap_or_default().trim()
 }
 
-/// The output of this program run with `args` in the workspace. A failing `doctor`
-/// still prints its report.
-fn own_command(e: &Env, args: &[&str]) -> Result<String> {
-    let mut cmd = process::command(process::current_exe()?);
-    cmd.args(args);
-    if !e.project.root.as_os_str().is_empty() {
-        cmd.current_dir(&e.project.root);
-    }
-    let out = process::output_within(cmd, Duration::from_secs(60))?;
-    let text = String::from_utf8_lossy(&out.stdout).trim_end().to_owned();
-    if text.is_empty() {
-        bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
-    }
-    Ok(text)
-}
-
 fn feedback_text(e: &Env, args: &Value) -> Result<String> {
     let kind = Some(arg(args, "kind")).filter(|k| !k.is_empty()).unwrap_or("bug");
     let title = arg(args, "title");
@@ -198,29 +182,12 @@ fn feedback_text(e: &Env, args: &Value) -> Result<String> {
     if !["bug", "question", "idea"].contains(&kind) || title.is_empty() {
         bail!("Needs a title and a kind (bug, question or idea).");
     }
-    let mut command = vec!["feedback", "--kind", kind, "--title", title];
-    for name in ["actual", "expected"] {
-        let given = arg(args, name);
-        if !given.is_empty() {
-            command.extend([if name == "actual" { "--actual" } else { "--expected" }, given]);
-        }
-    }
-    let shown = own_command(e, &[&command[..], &["--dry-run"]].concat())?;
-    let draft = drafted(&shown).ok_or_else(|| anyhow!("no draft in: {shown}"))?;
-    let command: Vec<_> = command.iter().map(|word| shell_quote(word)).collect();
+    let (draft, command) = feedback::draft_text(e, kind, title, arg(args, "actual"), arg(args, "expected"))?;
     Ok(format!(
         "Draft issue for {REPOSITORY} (scrubbed; nothing was sent):\n\n{draft}\nShow it to the user: a host or remote \
          name they typed is not recognized, so they check the text before sending. Only with the user's yes: they run \
-         this in a terminal, which shows the same payload and asks before posting:\n  sonarless-mcp {}\n",
-        command.join(" ")
+         this in a terminal, which shows the same payload and asks before posting:\n  {command}\n"
     ))
-}
-
-/// The title and body in what `feedback --dry-run` prints.
-fn drafted(shown: &str) -> Option<&str> {
-    let start = shown.find("Title: ")?;
-    let end = shown.rfind("(end of the issue)")?;
-    shown.get(start..end)
 }
 
 fn status_text(e: &Env) -> String {
@@ -476,69 +443,6 @@ fn new_code_text(e: &Env, args: &Value) -> Result<String> {
     new_code::answer(e, query, &remotes).map_err(|text| anyhow!(text))
 }
 
-/// What the workspace project is on a remote.
-enum RemoteKey {
-    /// Its key there, and what to tell the user about it.
-    Known(String, Option<String>),
-    /// Only a close match, which is good enough to read from; copying a gate and
-    /// rule sets from another org's same-named project needs a yes first.
-    Guessed(String),
-}
-
-/// Finds the workspace project on `r`. An `explicit` key must exist there and is
-/// saved for the project; otherwise the saved key or the detected key must exist.
-/// `fix` tells the user how to name the key when the project isn't found.
-fn remote_key(cfg: &Config, r: &Remote, api: &remote::Api, e: &Env, explicit: &str, fix: &str) -> Result<RemoteKey> {
-    let p = &e.project;
-    let dir = p.root.file_name().unwrap_or_default().to_string_lossy();
-    if explicit.is_empty() {
-        let mapped = r.projects.get(&p.key).map(String::as_str);
-        let res = api
-            .resolve(mapped, &p.key, &dir)
-            .with_context(|| format!("look up {:?} on {}", p.key, r.url))?;
-        let note = |key: &str| {
-            let lost = res.mapped_missing.as_ref()?;
-            Some(format!(
-                "note: the saved key {lost:?} is no longer on {}; using {key:?}.",
-                r.name
-            ))
-        };
-        return match &res.key {
-            None => bail!("{}; {fix}", remote::not_found(&r.name, &p.key, &res)),
-            Some((key, Found::Matched)) => Ok(RemoteKey::Guessed(key.clone())),
-            Some((key, _)) => Ok(RemoteKey::Known(key.clone(), note(key))),
-        };
-    }
-    let known = api
-        .client
-        .has_project(explicit)
-        .with_context(|| format!("look up {explicit:?} on {}", r.url))?;
-    if !known {
-        let suggestions = api.suggest(explicit, &dir).unwrap_or_default();
-        let res = Resolution {
-            suggestions,
-            ..Resolution::default()
-        };
-        bail!("{}", remote::not_found(&r.name, explicit, &res));
-    }
-    if explicit == r.project_key(&p.key) {
-        return Ok(RemoteKey::Known(explicit.into(), None));
-    }
-    remote::set_project_key(cfg, &r.name, &p.key, explicit)?;
-    let note = if explicit == p.key {
-        format!(
-            "Saved: on {} this project is {explicit:?} again, like here (mapping removed from remotes.json).",
-            r.name
-        )
-    } else {
-        format!(
-            "Saved: on {} this project ({} here) is {explicit:?} (remotes.json); later syncs and the MCP tools use it.",
-            r.name, p.key
-        )
-    };
-    Ok(RemoteKey::Known(explicit.into(), Some(note)))
-}
-
 fn sync_text(e: &Env, args: &Value) -> Result<String> {
     let name = args["remote"].as_str().unwrap_or_default();
     let Ok(Some(r)) = remote::get(&e.cfg, name) else {
@@ -549,39 +453,16 @@ fn sync_text(e: &Env, args: &Value) -> Result<String> {
     let api = remote::Api::new(&r.url, &token);
     let fix = "pass the right one as key (it is saved for this project)";
     let given = args["key"].as_str().unwrap_or_default();
-    let (key, note) = match remote_key(&e.cfg, &r, &api, e, given, fix)? {
-        RemoteKey::Known(key, note) => (key, note),
-        RemoteKey::Guessed(key) => bail!(
-            "{name} has no project {:?} (detected from {}); its only close match {key:?} was not synced. If it is this \
-             project, confirm it with `sonarless-mcp remote sync {name} --key {key}` (saved for this project), or call \
-             sonarless_remote_sync with key {key:?} once the user confirms it. Nothing was applied.",
-            p.key,
-            p.key_source
+    let (key, note) = remote_project(&e.cfg, &r, &api, p, given, fix).map_err(|err| match err.downcast_ref() {
+        Some(Unconfirmed { key, .. }) => anyhow!(
+            "{err}, or call sonarless_remote_sync with key {key:?} once the user confirms it. Nothing was applied."
         ),
-    };
+        None => err,
+    })?;
     e.server
         .ensure()
         .map_err(|e| anyhow!("Local SonarQube didn't start: {e:#}"))?;
-    let pair = Pair {
-        remote: &Client::with_token(&r.url, &token),
-        local: &e.server.admin(),
-        remote_key: &key,
-        local_key: &p.key,
-        prefix: &r.name,
-    };
-    let (rep, result) = sync_project(&pair, &p.name);
-    if let Err(err) = &result
-        && nothing_applied(&rep)
-    {
-        bail!("Sync from {name} failed: {err:#}");
-    }
-    // Recorded once at least the quality gate was applied, so a scan stops
-    // suggesting a sync.
-    if (result.is_ok() || rep.gate.is_some())
-        && let Err(err) = remote::mark_synced(&e.cfg, name, &p.key, SystemTime::now())
-    {
-        eprintln!("warning: could not record the sync: {err:#}");
-    }
+    let (rep, result) = apply(e, &r, &api, &key).map_err(|err| anyhow!("Sync from {name} failed: {err:#}"))?;
     let text = format!(
         "{}Synced {} from {name} ({}).\n{}",
         note.map(|n| n + "\n").unwrap_or_default(),
@@ -593,10 +474,6 @@ fn sync_text(e: &Env, args: &Value) -> Result<String> {
         Ok(()) => Ok(text + "Run sonarless_scan to see the project through these rules."),
         Err(err) => bail!("{text}Partly applied; problems: {err:#}\n"),
     }
-}
-
-fn nothing_applied(rep: &Report) -> bool {
-    rep.gate.is_none() && rep.profiles.is_empty() && rep.profiles_same.is_empty() && rep.new_code.is_none()
 }
 
 fn report_text(rep: &Report) -> String {
@@ -721,12 +598,7 @@ mod tests {
 
         let r = remote::get(&e.cfg, "work").unwrap().unwrap();
         let api = remote::Api::new(&r.url, "tok");
-        let find = |r: &Remote, key: &str| {
-            remote_key(&e.cfg, r, &api, &e, key, "FIX").map(|k| match k {
-                RemoteKey::Known(key, note) => (key, note),
-                RemoteKey::Guessed(key) => panic!("guessed {key}"),
-            })
-        };
+        let find = |r: &Remote, key: &str| remote_project(&e.cfg, r, &api, &e.project, key, "FIX");
         let (key, note) = find(&r, "acme:billing").unwrap();
         assert_eq!(key, "acme:billing");
         assert_eq!(
@@ -817,11 +689,7 @@ mod tests {
     }
 
     #[test]
-    fn a_draft_is_taken_from_what_feedback_shows() {
-        let shown =
-            "This is exactly what would be sent to X as a new issue:\n\nTitle: T\n\nbody\n(end of the issue)\n\nNote";
-        assert_eq!(drafted(shown), Some("Title: T\n\nbody\n"));
-        assert_eq!(drafted("error"), None);
+    fn a_security_problem_or_an_empty_title_gets_no_draft() {
         let dir = tempfile::tempdir().unwrap();
         let e = env(dir.path(), "x:1");
         let security = feedback_text(&e, &json!({"kind": "security"})).unwrap();

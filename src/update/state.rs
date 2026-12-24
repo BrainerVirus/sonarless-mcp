@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
@@ -111,6 +112,8 @@ fn write_state(path: &Path, s: &State) -> io::Result<()> {
 /// Applies `change` to the state at `path` and saves it (best effort: a cache
 /// directory that cannot be written only means the next run asks again).
 pub fn update_state(path: &Path, change: impl FnOnce(&mut State)) {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _held = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let mut s = read_state(path);
     change(&mut s);
     let _ = write_state(path, &s);

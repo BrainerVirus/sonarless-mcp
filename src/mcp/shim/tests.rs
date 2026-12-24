@@ -687,6 +687,7 @@ fn a_failed_reload_is_tried_again_after_a_pause() {
 #[cfg(unix)]
 fn scan(cfg: &Config, project: &str, secs: &str) -> std::process::Child {
     let mut child = std::process::Command::new("sleep").arg(secs).spawn().unwrap();
+    crate::idle::procs::await_program(child.id(), "sleep", secs);
     let record = Proc {
         kind: KIND_SCAN.into(),
         pid: child.id(),

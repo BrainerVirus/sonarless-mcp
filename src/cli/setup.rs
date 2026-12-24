@@ -35,6 +35,7 @@ picks every detected client (or every configured one with --remove);
 fn command() -> Command {
     let flag = |name: &'static str, help: &'static str| Arg::new(name).long(name).action(ArgAction::SetTrue).help(help);
     Command::new("setup")
+        .arg(super::ignored_args())
         .about("Register sonarless-mcp in your AI clients (detects what's installed)")
         .long_about(LONG)
         .arg(

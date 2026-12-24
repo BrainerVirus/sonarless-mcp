@@ -1,5 +1,4 @@
 use super::Client;
-use super::api::status_of;
 use crate::config::{self, Config};
 use crate::{docker, files};
 use anyhow::{Result, anyhow, bail};
@@ -244,11 +243,6 @@ impl Server {
         files::write_private(&self.token_file(), t.as_bytes())?;
         Ok(t)
     }
-
-    /// Whether the server answers at all, whatever it says.
-    pub fn answers(&self) -> bool {
-        self.admin().status().map_or_else(|e| status_of(&e).is_some(), |_| true)
-    }
 }
 
 fn port_taken(e: &anyhow::Error) -> bool {
@@ -257,7 +251,7 @@ fn port_taken(e: &anyhow::Error) -> bool {
 }
 
 /// Turns Docker's "address already in use" into an actionable error.
-pub fn port_hint(e: anyhow::Error, port: &str, key: &str) -> anyhow::Error {
+fn port_hint(e: anyhow::Error, port: &str, key: &str) -> anyhow::Error {
     if !port_taken(&e) {
         return e;
     }

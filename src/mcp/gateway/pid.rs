@@ -117,10 +117,7 @@ mod tests {
                 .current_dir(dir.path())
                 .stdin(std::process::Stdio::piped());
             let child = cmd.spawn().unwrap();
-            // The kernel fills /proc/<pid>/cmdline a moment after exec.
-            while procs::command_line(child.id()).is_none() {
-                std::thread::yield_now();
-            }
+            procs::await_program(child.id(), "sonarless-mcp", verb);
             let record = format!(
                 r#"{{"pid":{},"exe":"/bin/sonarless-mcp","started":"2026-12-24T00:10:28.1-03:00"}}"#,
                 child.id()

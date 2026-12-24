@@ -243,14 +243,14 @@ mod tests {
     #[test]
     fn a_hanging_check_is_handed_off_once() {
         let fx = fixture();
-        fx.hook(|_| {
-            thread::sleep(Duration::from_secs(3));
+        let (answer, hanging) = channel::<()>();
+        fx.hook(move |_| {
+            let _ = hanging.recv();
             None
         });
         let day_later = now() + hours(25);
-        let start = std::time::Instant::now();
         let (text, check) = print(pending(&fx, day_later), Duration::from_millis(20));
-        assert!(start.elapsed() < Duration::from_secs(2), "waited {:?}", start.elapsed());
+        drop(answer); // only now could the check have finished
         assert_eq!((text.as_str(), check), (LINE, Check::HandedOff));
         let s = fx.state();
         assert_eq!((s.checked_at, s.latest_version.as_str()), (Some(day_later), "1.1.0"));

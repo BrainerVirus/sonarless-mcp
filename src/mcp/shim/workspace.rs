@@ -22,7 +22,6 @@ pub fn note() -> String {
 
 /// Removes the workspace a tools/call names from its arguments (servers reject
 /// arguments they don't know) and returns it.
-#[allow(dead_code)] // called by the gateway
 pub fn take_workspace_arg(m: &mut Message) -> Option<String> {
     if m.method != "tools/call" {
         return None;

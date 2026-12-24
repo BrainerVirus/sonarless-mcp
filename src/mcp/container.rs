@@ -70,13 +70,11 @@ impl Container {
     }
 
     /// The MCP endpoint on the host.
-    #[allow(dead_code)] // the backends of `mcp` and `serve`
     pub fn url(&self) -> String {
         format!("http://127.0.0.1:{}/mcp", self.port)
     }
 
     /// The image ID the container runs, if it exists.
-    #[allow(dead_code)] // the backends of `mcp` and `serve` run remotes on the local container's image
     pub fn running_image_id(&self) -> Option<String> {
         docker::inspect(&self.name).ok().map(|c| c.image_id)
     }
@@ -107,7 +105,6 @@ impl Container {
     /// container it creates or starts maps the class-data archive when a finished
     /// one fits; without one it starts plain and, for the local container, a build
     /// starts in the background once the server answers.
-    #[allow(dead_code)] // the backends of `mcp` and `serve` start it
     pub fn ensure(&self) -> Result<()> {
         let _lock = files::lock(&self.cfg.cache_dir, &format!("{}.lock", self.name))?;
         let existing = match docker::inspect(&self.name) {
@@ -209,7 +206,6 @@ impl Container {
     /// /mcp starts answering 401, and its tools are loaded before Jetty starts
     /// (SonarQubeMcpServer.start, 1.33). Unlike "any HTTP answer on /mcp", it
     /// rejects another program on the port, and it logs no auth failure per poll.
-    #[allow(dead_code)] // the backends of `mcp` and `serve`
     pub fn alive(&self) -> bool {
         self.healthy(&http::within(&self.url(), Duration::from_secs(2)))
     }
@@ -232,11 +228,6 @@ impl Container {
             std::thread::sleep(Duration::from_secs(1));
         }
         Ok(())
-    }
-
-    #[allow(dead_code)] // `status` and the agent tools
-    pub fn running(&self) -> bool {
-        docker::inspect(&self.name).is_ok_and(|c| c.running())
     }
 
     pub fn stop(&self) -> Result<()> {

@@ -2,7 +2,7 @@
 use super::doctor::{self, confirm};
 use super::scrub::{Known, Scrubber};
 use super::{Env, Verb, text};
-use crate::clients::json;
+use crate::clients::{json, shell_quote};
 use crate::config::{self, env_var, home_dir};
 use crate::files;
 use crate::http::encode;
@@ -109,6 +109,30 @@ fn run(args: &ArgMatches) -> Result<()> {
         &mut io::stdin().lock(),
         &mut out,
     )
+}
+
+/// The agent tool's draft: the issue as it would be sent, and the command, just as
+/// scrubbed, with which the user sends it.
+pub fn draft_text(e: &Env, kind: &str, title: &str, actual: &str, expected: &str) -> Result<(String, String)> {
+    let said = Said {
+        kind: kind.into(),
+        title: title.into(),
+        actual: actual.into(),
+        expected: expected.into(),
+    };
+    let mut desk = Desk::real(e);
+    let (title, body) = desk.draft(&said)?;
+    let mut command = format!("sonarless-mcp feedback --kind {kind}");
+    for (flag, given) in [
+        ("title", &said.title),
+        ("actual", &said.actual),
+        ("expected", &said.expected),
+    ] {
+        if !given.is_empty() {
+            command += &format!(" --{flag} {}", shell_quote(&desk.scrub.scrub(given)));
+        }
+    }
+    Ok((format!("Title: {title}\n\n{body}"), command))
 }
 
 fn refuse_security(out: &mut dyn Write) -> Result<()> {

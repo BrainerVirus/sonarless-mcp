@@ -707,7 +707,6 @@ pub fn setup(e: &Env, chosen: &[Client], o: &SetupOptions) -> (Vec<Outcome>, Opt
 }
 
 /// A SonarQube URL and token found in an AI client's config.
-#[allow(dead_code)] // `remote import` (cli/remote.rs) offers them
 pub struct Credentials {
     pub client: &'static str,
     pub file: PathBuf,
@@ -718,7 +717,6 @@ pub struct Credentials {
 /// Scans the JSON-configured clients for MCP entries that aren't sonarless-mcp but
 /// carry SONARQUBE_URL and SONARQUBE_TOKEN (e.g. a docker-run SonarQube MCP pointed
 /// at a company server).
-#[allow(dead_code)] // called by cli/remote.rs
 pub fn find_sonarqube_credentials(e: &Env) -> Vec<Credentials> {
     #[derive(serde::Deserialize)]
     struct Server {

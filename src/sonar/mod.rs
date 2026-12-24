@@ -6,4 +6,4 @@ mod server;
 pub mod sync;
 
 pub use api::Client;
-pub use server::{LABEL_MANAGED, LABEL_SPEC, Log, Server, port_hint};
+pub use server::{LABEL_MANAGED, LABEL_SPEC, Log, Server};

@@ -597,12 +597,11 @@ fn forget(e: &Env, dir: &Path) {
 /// `sonarless-mcp skill install --dir`, and a copy a newer sonarless-mcp wrote is never
 /// rewritten. Development builds write no copy, so two binaries on PATH never undo each
 /// other.
-#[allow(dead_code)] // cli/upgrade.rs calls it before commands and after an upgrade
 pub fn refresh_skills() -> Vec<SyncResult> {
-    refresh(&Env::real(), crate::version()).unwrap_or_default()
+    refresh(&Env::real(), crate::version(), Duration::ZERO).unwrap_or_default()
 }
 
-fn refresh(e: &Env, version: &str) -> Option<Vec<SyncResult>> {
+fn refresh(e: &Env, version: &str, wait: Duration) -> Option<Vec<SyncResult>> {
     let mut r = Registry::open(e).ok()?;
     if r.dirty() {
         let _ = r.save();
@@ -610,7 +609,7 @@ fn refresh(e: &Env, version: &str) -> Option<Vec<SyncResult>> {
     if !r.sync_due(e, version) {
         return None;
     }
-    let _lock = lock(e, Duration::ZERO)?;
+    let _lock = lock(e, wait)?;
     // Another sonarless-mcp may have synced between the first read and the lock.
     let mut r = Registry::open(e).ok().filter(|r| r.sync_due(e, version))?;
     let before = r.clone();
@@ -640,7 +639,8 @@ mod tests {
     }
 
     fn updated(e: &Env, version: &str) -> usize {
-        let results = refresh(e, version).unwrap_or_default();
+        // A process another test starts holds a copy of our lock until it runs.
+        let results = refresh(e, version, LOCK_WAIT).unwrap_or_default();
         results.iter().filter(|r| r.action == UPDATED).count()
     }
 
@@ -743,7 +743,7 @@ mod tests {
         let h = Home::new("linux");
         install_dir(&agents_dir(&h.env), "1.0.0").unwrap();
         let held = lock(&h.env, Duration::ZERO).unwrap();
-        assert_eq!(updated(&h.env, "2.0.0"), 0);
+        assert!(refresh(&h.env, "2.0.0", Duration::ZERO).is_none());
         drop(held);
         assert_eq!(updated(&h.env, "2.0.0"), 1);
     }
@@ -765,7 +765,7 @@ mod tests {
         // The version that synced the registry still updates a stale copy adopted later.
         assert_eq!(updated(&h.env, "1.5.0"), 2);
         fs::remove_dir_all(slot(&agents)).unwrap();
-        refresh(&h.env, "1.6.0");
+        assert_eq!(updated(&h.env, "1.6.0"), 1);
         assert!(!slot(&agents).exists(), "a deleted copy was re-created");
         let r = Registry::open(&h.env).unwrap();
         assert_eq!((r.dirs, r.synced.as_str()), (vec![claude], "1.6.0"));

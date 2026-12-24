@@ -1,12 +1,16 @@
 //! The commands around the shared server that need no module of their own.
-use super::{Env, Verb, dir_arg, text};
+use super::{Env, Verb, dir_arg, ignored_args, text};
 use crate::{docker, idle, mcp, remote};
 use anyhow::{Context, Result, bail};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use serde_json::Value;
 
 pub const START: Verb = Verb {
-    command: || Command::new("start").about("Start (or create) the shared SonarQube server"),
+    command: || {
+        Command::new("start")
+            .about("Start (or create) the shared SonarQube server")
+            .arg(ignored_args())
+    },
     run: |_| {
         let e = Env::machine()?;
         super::upgrade::auto_update(&e.cfg);
@@ -26,6 +30,7 @@ pub const RESET: Verb = Verb {
     command: || {
         Command::new("reset")
             .about("Delete the current SonarQube version's scan history and start fresh")
+            .arg(ignored_args())
             .arg(
                 Arg::new("yes")
                     .long("yes")
@@ -128,6 +133,7 @@ pub const DAEMON: Verb = Verb {
     command: || {
         Command::new("daemon")
             .about("Idle watcher (started automatically)")
+            .arg(ignored_args())
             .hide(true)
     },
     run: |_| {

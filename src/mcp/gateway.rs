@@ -11,8 +11,10 @@ mod tests;
 
 pub use http::{AlreadyRunning, End};
 pub use pid::stop;
-#[allow(unused_imports)] // GatewaySession: by the agent tools' tests
-pub use status::{GatewaySession, GatewayState, since, state};
+
+#[cfg(test)]
+pub use status::GatewaySession;
+pub use status::{GatewayState, since, state};
 
 use super::shim::{Message, Notify, Shim, decode_messages, take_workspace_arg, tool_error};
 use crate::config::Config;

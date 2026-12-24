@@ -21,10 +21,10 @@ mod tests;
 mod workspace;
 
 pub use backend::{Backend, Endpoint};
-#[allow(unused_imports)] // by the gateway
-pub use message::{Message, RpcError, decode_messages, tool_error};
-#[allow(unused_imports)] // by the gateway
-pub use workspace::{WORKSPACE_ARG, take_workspace_arg};
+
+pub use message::{Message, decode_messages, tool_error};
+
+pub use workspace::take_workspace_arg;
 
 use crate::config::Config;
 use crate::project::Project;

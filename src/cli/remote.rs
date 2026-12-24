@@ -10,6 +10,7 @@ use crate::sonar::api::status_of;
 use crate::sonar::sync::{Pair, Report, sync_project};
 use anyhow::{Context, Result, bail};
 use clap::{Arg, ArgAction, ArgMatches, Command};
+use std::fmt;
 use std::io::{IsTerminal, Read};
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -294,7 +295,7 @@ fn sync(args: &ArgMatches) -> Result<()> {
 
 /// Syncs the workspace project from `remote_key` on `r` and records it. An error
 /// means nothing was applied; the inner one goes with what was.
-fn apply(e: &Env, r: &Remote, api: &Api, remote_key: &str) -> Result<(Report, Result<()>)> {
+pub fn apply(e: &Env, r: &Remote, api: &Api, remote_key: &str) -> Result<(Report, Result<()>)> {
     let pair = Pair {
         remote: &api.client,
         local: &e.server.admin(),
@@ -361,13 +362,28 @@ fn describe(rep: &Report) -> String {
     s
 }
 
+/// A key only guessed by closest match, which the user has to confirm.
+#[derive(Debug)]
+pub struct Unconfirmed {
+    message: String,
+    pub key: String,
+}
+
+impl fmt::Display for Unconfirmed {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Unconfirmed {}
+
 /// Finds the workspace project `p` on remote `r` and returns its key there, with a
 /// note for the user when something needs saying. `explicit` (--key) must exist on
 /// the remote and is saved for `p`; otherwise the saved key or the detected key must
 /// exist there. A key only guessed by closest match is never synced from: the error
 /// names the command that confirms it. `fix` tells the user how to
 /// name the key when the project isn't found.
-fn remote_project(
+pub fn remote_project(
     cfg: &Config,
     r: &Remote,
     api: &Api,
@@ -408,13 +424,14 @@ fn remote_project(
         None => bail!("{}; {fix}", remote::not_found(&r.name, &p.key, &res)),
         // A close match is only good enough to read from; copying a gate and rule
         // sets from another org's same-named project needs a yes first.
-        Some((key, Found::Matched)) => bail!(
-            "{0} has no project {1:?} (detected from {2}); its only close match {key:?} was not synced. \
+        Some((key, Found::Matched)) => bail!(Unconfirmed {
+            message: format!(
+                "{0} has no project {1:?} (detected from {2}); its only close match {key:?} was not synced. \
                  If it is this project, confirm it with `sonarless-mcp remote sync {0} --key {key}` (saved for this project)",
-            r.name,
-            p.key,
-            p.key_source
-        ),
+                r.name, p.key, p.key_source
+            ),
+            key: key.clone(),
+        }),
         Some((key, _)) => {
             let note = res.mapped_missing.as_ref().map(|gone| {
                 format!(

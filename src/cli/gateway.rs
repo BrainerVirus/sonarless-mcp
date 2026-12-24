@@ -15,6 +15,7 @@ use std::time::Duration;
 pub const SERVE: Verb = Verb {
     command: || {
         Command::new("serve")
+            .arg(super::ignored_args())
             .about("Run the gateway AI clients connect to over HTTP (started at login by setup)")
             .long_about(
                 "Serve one Streamable HTTP MCP endpoint on 127.0.0.1 (SONARLESS_GATEWAY_PORT)\n\
