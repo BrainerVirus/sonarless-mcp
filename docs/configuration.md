@@ -159,7 +159,7 @@ first tool call is answered in about 35 ms from process start instead of 3 to
 Java program in the shared MCP container.
 
 - **The same tools.** It serves the 17 tools of the default toolsets of
-  sonarqube-mcp 1.34 with their exact names, descriptions and input schemas,
+  sonarqube-mcp 1.35 with their exact names, descriptions and input schemas,
   and mirrors each tool's output and error messages, including the
   input-validation errors. A live comparison of all 17 tools (36 calls) gave
   byte-identical results except the SonarQube URL inside an error message:
@@ -179,6 +179,14 @@ Java program in the shared MCP container.
   for new bridge sessions and after a gateway restart (`sonarless-mcp stop --all`,
   then the next client starts it); a leftover MCP container is stopped by
   `stop` or the idle stop.
+
+Security hotspots depend on the SonarQube you run. SonarQube Server from 2026.5
+and Community Build from 26.8 turn them into issues, and there the three
+hotspot tools say so and point to `search_sonar_issues_in_projects`. On an older
+version (`SONARLESS_SONARQUBE_VERSION`, or a remote's own) they work as before.
+The engine asks each server for its version, again after a minute, and never
+changes your setting. The tool descriptions follow the local server; with
+remotes they say so, and each answer follows the server it came from.
 
 #### Java and native at a glance
 
@@ -204,7 +212,7 @@ Measured on the same machine and project; method in
 - **`java` stays available.** `sonarless-mcp config set SONARLESS_MCP_ENGINE java`
   keeps the sonarqube-mcp container: for the toolsets the native engine
   doesn't cover, for tools a newer sonarqube-mcp image adds before the native
-  engine has them (it mirrors sonarqube-mcp 1.34), or to rule the engine out
+  engine has them (it mirrors sonarqube-mcp 1.35), or to rule the engine out
   when something looks wrong. The class-data archive and the MCP image pull
   only happen with `java`.
 

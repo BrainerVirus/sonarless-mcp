@@ -49,6 +49,18 @@ const UPFRONT: [&str; 3] = [
 /// project key in the project's files.
 const KEY_SECTION: &str = "## Project Key Resolution";
 
+/// What sonarqube-mcp says of hotspots when the server it asks turned them into
+/// issues. The texts come from the default server.
+const HOTSPOTS_MOVED: &str = "Security Hotspots are being migrated to issues";
+
+/// Goes with it when there are other servers, which may be older.
+fn only_of(server: &str) -> String {
+    format!(
+        " This is about server {server:?}: on another one try the hotspot tools first, their answers say if it applies \
+         there."
+    )
+}
+
 /// The object under `name`, put there when it is missing.
 pub fn object<'a>(parent: &'a mut Map<String, Value>, name: &str) -> &'a mut Map<String, Value> {
     let slot = parent.entry(name).or_insert_with(|| json!({}));
@@ -98,8 +110,13 @@ impl Shim {
         } else {
             given.to_owned()
         };
-        let text = format!("{LEAD}{note}\n\n{given}");
-        r.insert("instructions".into(), json!(text.trim_end()));
+        let mut text = format!("{LEAD}{note}\n\n{given}").trim_end().to_owned();
+        if given.contains(HOTSPOTS_MOVED)
+            && let Some((names, _)) = self.servers()
+        {
+            text += &only_of(&names[0]);
+        }
+        r.insert("instructions".into(), json!(text));
         raw(&r)
     }
 
@@ -131,11 +148,12 @@ impl Shim {
         };
         let server = self.servers().map(|(names, help)| {
             let default = &names[0];
-            json!({
+            let argument = json!({
                 "type": "string",
                 "description": format!("Which SonarQube to query (default {default:?}): {help}"),
                 "enum": names,
-            })
+            });
+            (argument, only_of(default))
         });
         let Ok(mut fields) = serde_json::from_str::<Fields>(result.get()) else {
             return result.to_owned();
@@ -158,9 +176,14 @@ impl Shim {
                 if let Some(default) = &default {
                     make_project_optional(schema, default);
                 }
-                if let Some(server) = &server {
-                    object(schema, "properties").insert("server".into(), server.clone());
+                if let Some((argument, _)) = &server {
+                    object(schema, "properties").insert("server".into(), argument.clone());
                 }
+            }
+            if let (Some((_, only)), Some(Value::String(about))) = (&server, t.get_mut("description"))
+                && about.contains(HOTSPOTS_MOVED)
+            {
+                about.push_str(only);
             }
             if self.ask_workspace {
                 workspace::add_arg(&mut t);
@@ -204,7 +227,12 @@ fn without_section(text: &str, heading: &str) -> String {
     let Some((before, section)) = text.split_once(heading) else {
         return text.to_owned();
     };
-    let after = section.find("\n## ").map_or("", |next| &section[next + 1..]);
+    // It ends at the next one, or at a note about the whole server.
+    let next = ["\n## ", "\nNote: "]
+        .iter()
+        .filter_map(|start| section.find(start))
+        .min();
+    let after = next.map_or("", |next| &section[next + 1..]);
     format!("{before}{after}")
 }
 

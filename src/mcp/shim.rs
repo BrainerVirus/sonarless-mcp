@@ -33,6 +33,7 @@ use crate::{gofmt, idle};
 use anyhow::{Result, bail};
 use message::{Raw, call_params, raw, tool_result};
 use route::Refusal;
+use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::io::{BufRead, Read, Write};
@@ -43,6 +44,8 @@ use std::{fs, thread};
 
 /// The longest message a client may send on one line.
 const MAX_LINE: u64 = 64 << 20;
+/// How long a server that just came up may take to list its tools again.
+const LIST_AGAIN: Duration = Duration::from_secs(10);
 /// A line buffer that grew past this is given back after its message.
 const KEPT_LINE: usize = 16 << 10;
 
@@ -122,6 +125,8 @@ pub struct Shim {
     boot_ended: Condvar,
     /// initialize or tools/list was answered without SonarQube's tools.
     degraded: AtomicBool,
+    /// The tools/list a client got from the cache, before SonarQube was up.
+    listed_cold: Mutex<Option<Arc<RawValue>>>,
     touched: Mutex<Option<Instant>>,
     /// When a call last fetched tools/list for an unknown schema.
     schemas_at: Mutex<Option<Instant>>,
@@ -160,6 +165,7 @@ impl Shim {
             booted: Mutex::new(None),
             boot_ended: Condvar::new(),
             degraded: AtomicBool::new(false),
+            listed_cold: Mutex::new(None),
             touched: Mutex::new(None),
             schemas_at: Mutex::new(None),
             waits: Waits::default(),
@@ -294,7 +300,12 @@ impl Shim {
     /// tools/list_changed follows once it's up.
     fn answer_cold(&self, msg: &Message, reason: &str, out: &dyn Fn(Message)) {
         if let Some(cached) = cache::get(&self.cfg, &msg.method) {
-            return out(msg.reply(self.annotate(&msg.method, &cached)));
+            out(msg.reply(self.annotate(&msg.method, &cached)));
+            if msg.method == "tools/list" {
+                *lock(&self.listed_cold) = Some(cached);
+                self.tell_if_up();
+            }
+            return;
         }
         let mut urgent = String::new();
         let answer = if msg.method == "tools/list" {
@@ -325,7 +336,11 @@ impl Shim {
             answer = annotate::instruct_first(&answer, &urgent);
         }
         out(msg.reply(answer));
-        // The boot may have ended since the wait did, before `degraded` was set.
+        self.tell_if_up();
+    }
+
+    /// The boot may have ended since the wait did, before a cold answer was noted.
+    fn tell_if_up(&self) {
         if let Some(Ok(())) = self.wait_booted(Some(Duration::ZERO)) {
             self.tell_list_changed();
         }
@@ -406,7 +421,7 @@ impl Shim {
         }
     }
 
-    fn annotate(&self, method: &str, result: &serde_json::value::RawValue) -> Raw {
+    fn annotate(&self, method: &str, result: &RawValue) -> Raw {
         if method == "initialize" {
             self.annotate_initialize(result)
         } else {
@@ -448,9 +463,29 @@ impl Shim {
     }
 
     fn tell_list_changed(&self) {
-        if self.degraded.swap(false, Ordering::SeqCst) {
+        let outdated = self.cold_list_is_outdated();
+        if self.degraded.swap(false, Ordering::SeqCst) || outdated {
             self.send(Message::list_changed());
         }
+    }
+
+    /// Whether SonarQube, now up, lists other tools than the cache did: another
+    /// version of it or of its MCP server may have started.
+    fn cold_list_is_outdated(&self) -> bool {
+        let Some(shown) = lock(&self.listed_cold).take() else {
+            return false;
+        };
+        let ask = Message::parse(br#"{"jsonrpc":"2.0","id":"tools","method":"tools/list"}"#).expect("a request");
+        let replies = self.forward(&self.default_backend(), &ask, Some(LIST_AGAIN));
+        let list = replies.unwrap_or_default().into_iter().find(|r| r.answers(&ask));
+        let Some(list) = list.filter(|r| r.error.is_none()).and_then(|r| r.result) else {
+            return false;
+        };
+        let outdated = list.get() != shown.get();
+        if outdated {
+            cache::put(&self.cfg, "tools/list", list);
+        }
+        outdated
     }
 
     /// Identifies the current version of remotes.json and of the remotes' token

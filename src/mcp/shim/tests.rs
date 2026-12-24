@@ -452,6 +452,39 @@ fn instructions_are_short_and_do_not_contradict_themselves() {
     assert!(asking.len() < 4096);
 }
 
+/// The hotspot notices come from the local server; a remote can be older.
+#[test]
+fn a_notice_about_hotspots_names_its_server_when_there_are_several() {
+    let moved = "Security Hotspots are being migrated to issues.";
+    let init = parse(
+        &json!({"instructions": format!("Intro.\n## Project Key Resolution\nLook it up.\nNote: {moved}")}).to_string(),
+    );
+    let list = json!({"tools": [
+        {"name": "search_security_hotspots", "description": format!("Search. Deprecated: {moved}"), "inputSchema": {}},
+        {"name": "show_rule", "description": "Shows a rule.", "inputSchema": {}},
+    ]});
+    let list = parse(&list.to_string());
+    let (s, _dir) = offline();
+    let texts = || {
+        let tools = value(s.annotate_tools(&list).get())["tools"].clone();
+        let init = value(s.annotate_initialize(&init).get())["instructions"].clone();
+        [&init, &tools[0]["description"], &tools[1]["description"]].map(|t| t.as_str().unwrap().to_owned())
+    };
+    let alone = texts();
+    assert!(
+        alone[0].ends_with(&format!("Intro.\n\nNote: {moved}"))
+            || alone[0].ends_with(&format!("Intro.\nNote: {moved}")),
+        "{}",
+        alone[0]
+    );
+    assert!(!alone.iter().any(|t| t.contains("This is about server")), "{alone:?}");
+    push(&s, backend("work", "http://127.0.0.1:1"));
+    let several = texts();
+    let only = format!("{moved} This is about server \"local\": on another one try the hotspot tools first");
+    assert!(several[0].contains(&only) && several[1].contains(&only), "{several:?}");
+    assert_eq!(several[2], alone[2]);
+}
+
 #[test]
 fn local_tools_answer_while_sonarqube_starts() {
     let (mut s, _dir) = shim(vec![backend("local", "http://127.0.0.1:1")]); // never booted
@@ -609,6 +642,38 @@ fn a_slow_first_start_is_answered_and_the_list_change_told() {
     c.close();
 }
 
+/// The user can have picked another SonarQube version since the list was cached.
+#[test]
+fn a_cached_list_that_is_outdated_is_told_once_sonarqube_is_up() {
+    let other = r#"{"tools":[{"name":"new_tool"}]}"#;
+    for (listed, changed) in [(TOOLS, false), (other, true)] {
+        let http = Http::serve(move |_| {
+            let result = serde_json::to_string(&parse(listed)).unwrap();
+            Answer::json(format!(r#"{{"jsonrpc":"2.0","id":"tools","result":{result}}}"#))
+        });
+        let (go, wait) = channel::<()>();
+        let wait = Mutex::new(wait);
+        let mut local = backend("local", &http.url);
+        local.ensure = Box::new(move || {
+            let _ = lock(&wait).recv();
+            Ok(())
+        });
+        let (mut s, _dir) = shim(vec![local]);
+        s.waits.start = Duration::from_millis(50);
+        let mut c = Client::new(s);
+        c.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
+        assert_eq!(c.next()["result"]["tools"].as_array().unwrap().len(), 5);
+        drop::<Sender<()>>(go);
+        if changed {
+            assert_eq!(c.next()["method"], "notifications/tools/list_changed");
+        } else {
+            let told = c.answers.recv_timeout(Duration::from_millis(500));
+            assert!(told.is_err(), "{told:?}");
+        }
+        c.close();
+    }
+}
+
 #[test]
 fn a_call_right_after_initialize_gets_the_project_default() {
     let http = Http::serve(|r| echo(r, "acme_web"));
@@ -624,6 +689,29 @@ fn a_call_right_after_initialize_gets_the_project_default() {
     );
     assert_eq!(text_of(&c.next()).0, r#"{"projectKey":"acme_web"}"#);
     c.close();
+}
+
+/// sonarqube-mcp 1.35 is healthy a moment before it can take a request.
+#[test]
+fn a_server_that_is_not_up_yet_is_asked_again() {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = asked.clone();
+    let http = Http::serve(move |r| {
+        if count.fetch_add(1, Ordering::SeqCst) < 2 {
+            let cause = "Cannot invoke \\\"McpStatelessServerHandler.handleRequest()\\\"";
+            return Answer::status(
+                500,
+                &format!(r#"{{"jsonRpcError":{{"code":-32603,"message":"{cause}"}}}}"#),
+            );
+        }
+        echo(r, "acme_web")
+    });
+    let (s, _dir) = shim(vec![backend("local", &http.url)]);
+    s.default_backend().set_ready();
+    *lock(&s.booted) = Some(Ok(()));
+    let (text, failed) = call(&s, "show_rule", json!({"key": "k"}));
+    assert!(!failed, "{text}");
+    assert!(asked.load(Ordering::SeqCst) > 2);
 }
 
 #[test]
