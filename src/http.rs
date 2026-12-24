@@ -1,9 +1,11 @@
 //! The HTTP client every module uses: the system's certificate store, as many
 //! kept connections as one server needs, statuses returned instead of raised.
 mod forward;
+mod site;
 
 use crate::config::env_var;
 use forward::Forward;
+pub use site::{Site, location};
 use std::net::IpAddr;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -11,22 +13,14 @@ use ureq::Proxy;
 use ureq::tls::{RootCerts, TlsConfig};
 use ureq::unversioned::resolver::DefaultResolver;
 
-/// How long a request may take.
-#[derive(Clone, Copy, Default)]
-pub struct Limits {
-    /// The whole request, body included.
-    pub total: Option<Duration>,
-    /// Not following redirects returns them as they are.
-    pub follow_redirects: bool,
+/// An agent for `url`'s server whose requests take at most `total`, with
+/// sonarless-mcp's user agent and the proxy the environment names for that server.
+/// It returns redirects as they are; `Site` follows them.
+pub fn agent_for(url: &str, total: Option<Duration>) -> ureq::Agent {
+    agent_through(proxy_for(url, env_var).and_then(|p| usable(&p)), total)
 }
 
-/// An agent for `url`'s server with these limits, sonarless-mcp's user agent and
-/// the proxy the environment names for it.
-pub fn agent_for(url: &str, limits: Limits) -> ureq::Agent {
-    agent_through(proxy_for(url, env_var).and_then(|p| usable(&p)), limits)
-}
-
-fn agent_through(proxy: Option<Proxy>, limits: Limits) -> ureq::Agent {
+fn agent_through(proxy: Option<Proxy>, total: Option<Duration>) -> ureq::Agent {
     static PROVIDER: LazyLock<Arc<rustls::crypto::CryptoProvider>> =
         LazyLock::new(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
     let tls = TlsConfig::builder()
@@ -34,20 +28,19 @@ fn agent_through(proxy: Option<Proxy>, limits: Limits) -> ureq::Agent {
         .unversioned_rustls_crypto_provider(PROVIDER.clone())
         .build();
     let config = |proxy| {
-        let config = ureq::Agent::config_builder()
+        ureq::Agent::config_builder()
             .http_status_as_error(false)
+            .max_redirects(0)
+            .max_redirects_will_error(false)
             .tls_config(tls.clone())
             .proxy(proxy)
-            .timeout_global(limits.total)
+            .timeout_global(total)
             .timeout_connect(Some(Duration::from_secs(30)))
             .input_buffer_size(16 << 10)
-            .output_buffer_size(16 << 10)
-            .user_agent(format!("sonarless-mcp/{}", crate::version()));
-        if limits.follow_redirects {
-            config.build()
-        } else {
-            config.max_redirects(0).max_redirects_will_error(false).build()
-        }
+            // The longest URL (64 KiB, a list of many keys) and the headers have to fit.
+            .output_buffer_size(80 << 10)
+            .user_agent(format!("sonarless-mcp/{}", crate::version()))
+            .build()
     };
     match proxy {
         Some(proxy) => {
@@ -62,22 +55,19 @@ fn agent_through(proxy: Option<Proxy>, limits: Limits) -> ureq::Agent {
 /// name that says why: going around the proxy would not be what was asked.
 fn usable(address: &str) -> Option<Proxy> {
     // Go lets a SOCKS5 proxy resolve the server's name; ureq does for socks5h.
-    let address = match address.strip_prefix("socks5://") {
-        Some(rest) => &format!("socks5h://{rest}"),
-        None => address,
+    let (scheme, server) = address.split_once("://").unwrap_or(("http", address));
+    let scheme = match &*scheme.to_ascii_lowercase() {
+        "socks5" => "socks5h".into(),
+        scheme => scheme.to_owned(),
     };
-    Proxy::new(address)
+    Proxy::new(&format!("{scheme}://{server}"))
         .or_else(|_| Proxy::new("http://the-proxy-setting-in-the-environment-is.invalid:1"))
         .ok()
 }
 
-/// An agent for `url`'s server whose requests take at most `total`.
+/// `agent_for` with a limit.
 pub fn within(url: &str, total: Duration) -> ureq::Agent {
-    let limits = Limits {
-        total: Some(total),
-        follow_redirects: true,
-    };
-    agent_for(url, limits)
+    agent_for(url, Some(total))
 }
 
 /// The proxy for `url`, by the rules of Go's http.ProxyFromEnvironment, which
@@ -214,10 +204,10 @@ mod tests {
             [0, 1, 2].map(answer)
         });
         let through = usable(&format!("http://me:s%40crt@{address}"));
-        let agent = agent_through(through, Limits::default());
+        let agent = agent_through(through, None);
         // The name exists nowhere: only the proxy has to know it.
         let server = "http://sonar.invalid:9000";
-        let long = format!("{server}/api/x?q={}", "a".repeat(15_000));
+        let long = format!("{server}/api/x?q={}", "a".repeat(60_000));
         assert_eq!(agent.get(&long).call().unwrap().status(), 200);
         let mut answer = agent.post(format!("{server}/api/y")).send("a=1").unwrap();
         assert_eq!(answer.body_mut().read_to_string().unwrap(), "ok");

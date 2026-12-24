@@ -1,9 +1,10 @@
 //! Finds releases: the GitHub REST API and, when its rate limit is spent, the
 //! github.com releases page.
 use super::Error;
-use super::http::{API_JSON, Ask, Http, HttpError, Token, location, read_body};
+use super::http::{API_JSON, Ask, Http, HttpError, Token, read_body};
 use crate::gofmt::json_time;
 use crate::http::escape;
+use crate::http::location;
 use serde::Deserialize;
 use std::fmt;
 use std::io::Read;

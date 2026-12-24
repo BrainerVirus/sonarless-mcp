@@ -21,7 +21,7 @@ in the README and LICENSE.
 | `src/main.rs`, `build.rs` | `main`; the version, commit and date a release build stamps |
 | `src/cli/` | CLI commands (clap): `mod.rs` holds the registry (`VERBS`), what every command shares (`Env`), exit statuses and `main`; one file per command; `agent_tools.rs` the `sonarless_*` MCP tools, `hints.rs` usage errors, `notice.rs` the terminal update notice, `scrub.rs` what a feedback draft may contain; `docs.rs` tests the docs against the command tree; `parse_only.rs` the skill bench's parser (feature `parse-only`, never released) |
 | `src/config.rs` | layered settings: defaults < user `config.env` < project `.sonarless.env` < env |
-| `src/files.rs`, `http.rs` (`http/forward.rs`), `gofmt.rs`, `process.rs` | locks and atomic private writes; the only HTTP agent (TLS, proxies); Go's duration and time formats, which the files on disk use; starting programs, with a time limit |
+| `src/files.rs`, `http.rs` (`http/`), `gofmt.rs`, `process.rs` | locks and atomic private writes; the only HTTP agent (TLS, proxies, redirects); Go's duration and time formats, which the files on disk use; starting programs, with a time limit |
 | `src/docker.rs` | thin `docker` CLI wrapper (no SDK) |
 | `src/sonar/` | SonarQube API client, server container lifecycle, AOT caches, shared token |
 | `src/mcp/` | shared MCP containers and their AppCDS archive (`cds.rs`); `shim/` the stdio bridge (proxy, cache, per-server routing and defaults); `gateway/` the HTTP gateway that serves the same shim per workspace to direct clients |

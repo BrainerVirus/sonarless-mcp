@@ -1,12 +1,12 @@
 //! Requests to GitHub: https only, redirects included, and the token only on
 //! the REST API.
-use crate::http::{Limits, agent_for};
+use crate::http::{agent_for, location};
 use std::fmt::Display;
 use std::io::{self, Read};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use ureq::Body;
-use ureq::http::{HeaderMap, Method, Request, Response, Uri};
+use ureq::http::{Method, Request, Response, Uri};
 
 pub(super) const API_JSON: &str = "application/vnd.github+json";
 const MAX_REDIRECTS: usize = 10;
@@ -56,7 +56,7 @@ impl Http {
                     match agents.iter().find(|a| a.0 == server) {
                         Some((_, agent)) => agent.clone(),
                         None => {
-                            let agent = agent_for(&req.uri().to_string(), Limits::default());
+                            let agent = agent_for(&req.uri().to_string(), None);
                             agents.push((server, agent.clone()));
                             agent
                         }
@@ -162,15 +162,6 @@ fn host(url: &Uri) -> String {
     url.authority()
         .map(|a| a.as_str().to_ascii_lowercase())
         .unwrap_or_default()
-}
-
-/// Where the Location header leads: an absolute URL or a path on `url`'s host.
-pub(super) fn location(url: &Uri, headers: &HeaderMap) -> Option<Uri> {
-    let to = headers.get("Location")?.to_str().ok()?;
-    if to.starts_with('/') && !to.starts_with("//") {
-        return format!("{}://{}{to}", url.scheme_str()?, url.authority()?).parse().ok();
-    }
-    to.parse().ok().filter(|to: &Uri| to.scheme().is_some())
 }
 
 /// Reads a body; none when it is longer than `limit` bytes.

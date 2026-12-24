@@ -2,7 +2,6 @@
 use crate::http::{self, push_escaped};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use std::sync::OnceLock;
 
 const UNAUTHORIZED: &str = "SonarQube answered with Not authorized. Please check server credentials.";
 
@@ -90,8 +89,7 @@ impl Query {
 /// A SonarQube server, asked as the holder of one token.
 pub struct Server {
     base: String,
-    /// Made on the first call: building it reads the system's certificates.
-    agent: OnceLock<ureq::Agent>,
+    site: http::Site,
 }
 
 pub struct Session<'a> {
@@ -101,53 +99,38 @@ pub struct Session<'a> {
 
 impl Server {
     pub fn new(base: &str) -> Self {
+        let base = base.strip_suffix('/').unwrap_or(base);
         Self {
-            base: base.strip_suffix('/').unwrap_or(base).into(),
-            agent: OnceLock::new(),
+            base: base.into(),
+            site: http::Site::new(base, None),
         }
     }
 
     pub fn with<'a>(&'a self, token: &'a str) -> Session<'a> {
         Session { server: self, token }
     }
-
-    fn agent(&self) -> &ureq::Agent {
-        self.agent.get_or_init(|| {
-            http::agent_for(
-                &self.base,
-                http::Limits {
-                    total: None,
-                    follow_redirects: true,
-                },
-            )
-        })
-    }
 }
 
 impl Session<'_> {
+    fn authorization(&self) -> String {
+        match self.token {
+            "" => String::new(),
+            token => format!("Bearer {token}"),
+        }
+    }
+
     /// Fetches `path` and decodes its JSON answer.
     pub fn get<T: DeserializeOwned>(&self, path: &str, q: Query) -> Result<T> {
         let mark = if q.0.is_empty() { "" } else { "?" };
         let url = format!("{}{path}{mark}{}", self.server.base, q.0);
-        let mut req = self.server.agent().get(&url);
-        if !self.token.is_empty() {
-            req = req.header("Authorization", format!("Bearer {}", self.token));
-        }
-        let body = answer(&url, req.call())?;
+        let body = answer(&url, self.server.site.get(&url, &self.authorization()))?;
         serde_json::from_slice(&body).map_err(|e| ToolError::Failed(format!("unexpected answer from {url}: {e}")))
     }
 
     pub fn post(&self, path: &str, form: Query) -> Result<()> {
         let url = format!("{}{path}", self.server.base);
-        let mut req = self
-            .server
-            .agent()
-            .post(&url)
-            .content_type("application/x-www-form-urlencoded");
-        if !self.token.is_empty() {
-            req = req.header("Authorization", format!("Bearer {}", self.token));
-        }
-        answer(&url, req.send(form.0)).map(drop)
+        let form = ("application/x-www-form-urlencoded", form.0.as_bytes());
+        answer(&url, self.server.site.post(&url, &self.authorization(), form)).map(drop)
     }
 }
 

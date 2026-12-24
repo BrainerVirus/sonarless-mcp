@@ -6,14 +6,16 @@ use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde_json::value::RawValue;
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// A client for one server, with basic auth (a token is a user with no password).
 #[derive(Clone)]
 pub struct Client {
     pub base_url: String,
-    auth: Option<String>,
-    agent: ureq::Agent,
+    /// The Authorization header; empty without credentials.
+    auth: String,
+    site: Arc<http::Site>,
 }
 
 /// A non-2xx answer.
@@ -49,11 +51,14 @@ impl Client {
 
     /// A client whose requests take at most `limit`.
     pub fn within(base_url: &str, user: &str, pass: &str, limit: Duration) -> Self {
-        let auth = (!user.is_empty()).then(|| format!("Basic {}", BASE64_STANDARD.encode(format!("{user}:{pass}"))));
+        let auth = match user {
+            "" => String::new(),
+            _ => format!("Basic {}", BASE64_STANDARD.encode(format!("{user}:{pass}"))),
+        };
         Self {
             base_url: base_url.into(),
             auth,
-            agent: http::within(base_url, limit),
+            site: Arc::new(http::Site::new(base_url, Some(limit))),
         }
     }
 
@@ -64,11 +69,7 @@ impl Client {
 
     /// GETs a body as it is (e.g. a profile backup's XML).
     pub fn get_raw(&self, path: &str, params: Params) -> Result<Vec<u8>> {
-        let mut req = self.agent.get(self.url(path, params));
-        if let Some(auth) = &self.auth {
-            req = req.header("Authorization", auth);
-        }
-        read(req.call()?)
+        read(self.site.get(&self.url(path, params), &self.auth)?)
     }
 
     pub fn get<T: DeserializeOwned>(&self, path: &str, params: Params) -> Result<T> {
@@ -82,11 +83,7 @@ impl Client {
 
     /// POSTs a body of `content_type`.
     pub fn post_raw(&self, path: &str, content_type: &str, body: &[u8]) -> Result<Vec<u8>> {
-        let mut req = self.agent.post(self.url(path, &[])).content_type(content_type);
-        if let Some(auth) = &self.auth {
-            req = req.header("Authorization", auth);
-        }
-        read(req.send(body)?)
+        read(self.site.post(&self.url(path, &[]), &self.auth, (content_type, body))?)
     }
 
     /// POSTs a form.

@@ -104,13 +104,7 @@ impl Shim {
         };
         let agent = self.http.get_or_init(|| {
             // Every container listens on this machine. Tool calls (e.g. analysis) can be slow.
-            http::agent_for(
-                url,
-                http::Limits {
-                    total: None,
-                    follow_redirects: true,
-                },
-            )
+            http::agent_for(url, None)
         });
         let lost = |e| Lost::new(url, e);
         let mut resp = agent
