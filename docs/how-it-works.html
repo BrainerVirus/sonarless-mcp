@@ -291,7 +291,7 @@
   <div class="copy">
     <h2>Every agent steers to the same lighthouse</h2>
     <p><code>sonarless-mcp setup</code> registers one <code>sonarqube</code> MCP server in each client. Most of them connect over HTTP to a single local gateway, which starts at login. The others launch a tiny stdio bridge that leads to the same place.</p>
-    <p>The gateway tells requests apart by workspace, so each agent's questions default to the project it has open. A client that serves several projects over one connection names the project on each call.</p>
+    <p>The gateway tells requests apart by workspace, so each agent's questions default to the project it has open. A client that serves several projects over one connection is asked to name the project on each call.</p>
     <p class="quiet">Behind the gateway sit one SonarQube server and its MCP tools, shared by everyone. Without sonarless-mcp, each client would start its own.</p>
   </div>
   <figure class="stage" style="margin:0">
