@@ -12,6 +12,10 @@ pub const WORKSPACE_ARG: &str = "workspace";
 const HELP: &str = "Absolute path of the project directory you are working in. sonarless-mcp uses its SonarQube \
                     project (projectKey defaults to it) and scans it. Pass it on every call.";
 
+/// Follows the error of a call that named no project.
+pub const REMINDER: &str = "this call named no project: pass `workspace`, the absolute path of the project directory \
+                            you are working in, and projectKey defaults to its project.";
+
 /// Tells such a client to pass the argument.
 pub fn note() -> String {
     format!(

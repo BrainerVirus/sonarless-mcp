@@ -472,3 +472,42 @@ func TestGivenTwoSummariesWhenComparedThenOnlyAPassingCaseThatFailsNowRegresses(
 		})
 	}
 }
+
+// Agents act on these texts, so a run says little about the real server when the
+// fake sends others.
+func TestGivenTheRealServerTheFakeSaysTheSame(t *testing.T) {
+	source := func(path string) string {
+		b, err := os.ReadFile(filepath.FromSlash(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.ReplaceAll(string(b), "\r\n", "\n")
+		text = regexp.MustCompile(`\\\n\s*`).ReplaceAllString(text, "")
+		return strings.NewReplacer(`\"`, `"`, `\n`, "\n").Replace(text)
+	}
+	annotate := source("../src/mcp/shim/annotate.rs")
+	for _, name := range []string{"LEAD", "REMOTES_NOTE", "SCAN_NOTE", "SYNC_NOTE", "TOKEN_NOTE", "TERMINAL_NOTE"} {
+		_, rest, ok := strings.Cut(annotate, "const "+name+": &str = \"")
+		text, _, ended := strings.Cut(rest, "\";\n")
+		if !ok || !ended || !strings.Contains(fakeInstructions, text) {
+			t.Errorf("fakeInstructions lacks %s: %q", name, text)
+		}
+	}
+	_, list, _ := strings.Cut(annotate, "const UPFRONT: ")
+	list, _, _ = strings.Cut(list, "];\n")
+	if n := strings.Count(list, `",`); n != len(upfront) {
+		t.Errorf("the real server loads %d tools upfront, the fake %d", n, len(upfront))
+	}
+	for _, name := range upfront {
+		if !strings.Contains(list, `"`+name+`"`) {
+			t.Errorf("%s is not loaded upfront by the real server", name)
+		}
+	}
+	real := source("../src/cli/agent_tools.rs")
+	for _, tl := range fakeTools {
+		name, about := tl["name"].(string), tl["description"].(string)
+		if strings.HasPrefix(name, "sonarless_") && !strings.Contains(real, about) {
+			t.Errorf("%s is described otherwise in agent_tools.rs", name)
+		}
+	}
+}

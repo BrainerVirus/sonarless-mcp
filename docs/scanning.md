@@ -31,8 +31,8 @@ Scanner finished in 38s.
 Waiting for SonarQube to process the report ..
 Done. Quality gate: OK
   metrics:   new issues 3, issues 41, bugs 0, vulnerabilities 0, code smells 41, hotspots 2, coverage 0.0%, duplications 1.2%
-  dashboard: http://127.0.0.1:9234/dashboard?id=shop
-  issues:    the MCP tool search_sonar_issues, or http://127.0.0.1:9234/project/issues?id=shop&resolved=false
+  dashboard: http://localhost:9234/dashboard?id=shop
+  issues:    the MCP tool search_sonar_issues_in_projects, or http://localhost:9234/project/issues?id=shop&resolved=false
 ```
 
 The scanner's full output (build output too, for Maven, Gradle and .NET) is
@@ -164,8 +164,9 @@ its last request), the stdio bridges (`sonarless-mcp mcp`) still running, the
 scans in progress, CLI or agent-started (`waiting` for the server, or
 `scanning`), when the idle watcher stops everything, and the state of the MCP
 server's [class-data archive](configuration.md#mcp-class-data-archive-appcds).
-`--json` prints the same as JSON (`containers`, `appcds`, `gateway`, `shims`,
-`scans`, `idle`).
+`--json` prints the same as JSON (`engine`, `engine_reason`, `docker`,
+`containers`, `appcds`, `server_aot`, `gateway`, `shims`, `scans`, `idle`; some
+only when they apply).
 
 ## Start, stop and reset
 

@@ -148,6 +148,17 @@ impl Message {
         line
     }
 
+    /// Whether this is a tool's result that reports an error.
+    pub fn is_tool_error(&self) -> bool {
+        #[derive(serde::Deserialize)]
+        struct Outcome {
+            #[serde(default, rename = "isError")]
+            is_error: bool,
+        }
+        let outcome = self.result.as_ref().map(|r| serde_json::from_str::<Outcome>(r.get()));
+        matches!(outcome, Some(Ok(Outcome { is_error: true })))
+    }
+
     /// Adds text to an answer: to the error message, or as one more content item
     /// of the tool result.
     pub fn append(&mut self, text: &str) {

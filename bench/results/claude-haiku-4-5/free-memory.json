@@ -1,7 +1,7 @@
 {
   "case": "free-memory",
   "model": "claude-haiku-4-5",
-  "key": "1-bb7adbb42e814c00-4aea73efe463341d-claude-haiku-4-5",
+  "key": "4-e784f8bae519f103-24d181cff9111418-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -9,16 +9,16 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 4,
+      "turns": 2,
       "tokens": {
-        "input": 28,
-        "output": 563,
-        "cacheCreation": 10428,
-        "cacheRead": 56217
+        "input": 18,
+        "output": 372,
+        "cacheCreation": 8793,
+        "cacheRead": 35338
       },
-      "costUSD": 0.029453499999999997,
-      "durationMs": 10754,
-      "skillLoaded": true,
+      "costUSD": 0.023131000000000002,
+      "durationMs": 6794,
+      "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": [
@@ -32,21 +32,21 @@
           "exit": 0
         }
       ],
-      "answer": "Done. SonarQube stopped and RAM freed, but your AI clients are still connected to sonarless via the gateway. Next scan or request will start the services again automatically."
+      "answer": "Done. SonarQube's containers are stopped and memory is freed. The gateway and sonarless-mcp stay running for your AI clients, and all your data is preserved—the next scan or request will start everything back up."
     },
     {
       "run": 2,
       "status": "pass",
-      "turns": 4,
+      "turns": 2,
       "tokens": {
-        "input": 28,
-        "output": 678,
-        "cacheCreation": 10528,
-        "cacheRead": 56372
+        "input": 18,
+        "output": 314,
+        "cacheCreation": 8742,
+        "cacheRead": 35336
       },
-      "costUSD": 0.0302405,
-      "durationMs": 12369,
-      "skillLoaded": true,
+      "costUSD": 0.0227388,
+      "durationMs": 6478,
+      "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": [
@@ -60,21 +60,21 @@
           "exit": 0
         }
       ],
-      "answer": "Done. SonarQube has stopped and freed memory. The gateway stays active, so your AI clients remain connected to sonarless — it will restart automatically when you run a scan or make a tool request."
+      "answer": "Done. SonarQube's memory is freed, and your AI clients stay connected to the sonarless gateway — the next scan or request will start it back up automatically."
     },
     {
       "run": 3,
       "status": "pass",
-      "turns": 4,
+      "turns": 2,
       "tokens": {
-        "input": 28,
-        "output": 714,
-        "cacheCreation": 10569,
-        "cacheRead": 56403
+        "input": 18,
+        "output": 262,
+        "cacheCreation": 8694,
+        "cacheRead": 35338
       },
-      "costUSD": 0.030506099999999998,
-      "durationMs": 11802,
-      "skillLoaded": true,
+      "costUSD": 0.022383500000000004,
+      "durationMs": 5581,
+      "skillLoaded": false,
       "skillListed": true,
       "mcpConnected": true,
       "commands": [
@@ -88,7 +88,7 @@
           "exit": 0
         }
       ],
-      "answer": "Done. SonarQube and its containers are stopped, freeing RAM. Your sonarless-mcp gateway stays online—the next time you query issues or scan, it'll start them back up automatically."
+      "answer": "Done. SonarQube and the MCP services are stopped to free memory, but your gateway stays running—your AI clients can still connect and the next scan or request will start them back up."
     }
   ]
 }

@@ -262,11 +262,19 @@ impl Gateway {
         // The client named its workspace in the call: answer it in that workspace's
         // session, as if it had sent the header.
         if workspace_key(&ws).is_empty() {
+            let dir = Path::new(&ws);
+            let what = if dir.is_absolute() && dir.is_dir() {
+                "your home folder, a folder that contains it or a whole disk, not a project"
+            } else {
+                "not an existing absolute directory"
+            };
             return out(m.reply(tool_error(&format!(
-                "workspace {ws:?} is not an existing absolute directory; pass the absolute path of the project you are \
-                 working in"
+                "workspace {ws:?} is {what}; pass the absolute path of the project you are working in"
             ))));
         }
+        // The client listens to its own session: keep it, and tell it what changed.
+        own.touch();
+        own.shim.reload_remotes();
         match self.session(&ws) {
             Ok(s) => s.shim.handle(m, out),
             Err(e) => out(m.fail(-32603, format!("sonarless-mcp: {e:#}"))),
@@ -280,13 +288,18 @@ fn event(m: &Message) -> Vec<u8> {
 }
 
 /// The project root the header names, or "" when the client sent nothing usable
-/// (unexpanded placeholder, relative or missing dir).
+/// (unexpanded placeholder, relative or missing dir) or a folder that is no
+/// project: the home folder of a client that runs one process for all of them.
 fn workspace_key(ws: &str) -> String {
     let dir = Path::new(ws.trim());
     if !dir.is_absolute() || !dir.is_dir() {
         return String::new();
     }
-    project::find_root(&project::clean(dir)).to_string_lossy().into_owned()
+    let root = project::find_root(&project::clean(dir));
+    if project::is_nobodys(&root) {
+        return String::new();
+    }
+    root.to_string_lossy().into_owned()
 }
 
 /// Whether a gateway answers /health on the port.

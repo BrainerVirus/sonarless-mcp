@@ -60,10 +60,12 @@ which queries SonarQube.
   client, so no per-client process runs. The client sends its directory in an
   `X-Sonarless-Workspace` header, and the gateway keeps one session per
   workspace (forgotten after an hour unused). A client that can't put its
-  workspace in a header (VS Code's Copilot harness, Grok Build's terminal UI)
-  is asked instead to pass it as a `workspace` argument on each tool call
-  (the absolute path of the project), which the gateway routes on and strips
-  before the call reaches SonarQube: MCP replaces roots with exactly this.
+  workspace in a header (opencode, VS Code's Copilot harness, Grok Build's
+  terminal UI), or that names your home folder because one process serves all
+  its projects, is asked instead to pass it as a `workspace` argument on each
+  tool call (the absolute path of the project), which the gateway routes on and
+  strips before the call reaches SonarQube: MCP replaces roots with exactly
+  this. Every tool works that way, `sonarless_scan` included.
 - **The stdio bridge** (`sonarless-mcp mcp [workspace]`) does the same for one
   client session over stdin/stdout. Setup uses it for a client whose
   requirements for the gateway (below) are not met, and everywhere with
@@ -79,6 +81,11 @@ which queries SonarQube.
   told (`notifications/tools/list_changed`) when the rest appear.
 - Tools that take a `projectKey` default to the workspace's project (when that
   project exists on the server), and the agent is told which project it is.
+- Claude Code loads `sonarless_scan`, `search_sonar_issues_in_projects` and, when
+  remotes exist, `sonarless_remote_sync` at the start of a session, and finds the
+  other tools when it needs them. That costs roughly 1,000 tokens per session;
+  `"alwaysLoad": false` in the server's Claude Code entry turns it off, and
+  `setup` keeps that setting.
 
 ### Gateway token and autostart
 
@@ -90,7 +97,7 @@ reference the token instead of holding it:
 | Client | Entry | Token from | Workspace from | Gateway started by |
 |---|---|---|---|---|
 | Claude Code | `type: http` | `headersHelper`: `sonarless-mcp ensure --headers` | the helper: Claude Code's working directory | that same helper, before each connection |
-| opencode | `type: remote`, `oauth: false` (2.x under `mcp.servers`, 1.x under `mcp`) | `{file:<token file>}` | `{env:PWD}` | login autostart |
+| opencode | `type: remote`, `oauth: false` (2.x under `mcp.servers`, 1.x under `mcp`) | `{file:<token file>}` | the `workspace` tool argument (one opencode process serves every project) | login autostart |
 | Grok Build (Cursor) | `url` + `headers` | `${env:SONARLESS_MCP_TOKEN}` | `${workspaceFolder}` | login autostart |
 | VS Code | `type: http` in `~/.copilot/mcp-config.json` | `${SONARLESS_MCP_TOKEN}` | the `workspace` tool argument | login autostart |
 | Codex | `url` + `bearer_token_env_var` | `SONARLESS_MCP_TOKEN` | `env_http_headers` → `PWD` | login autostart |

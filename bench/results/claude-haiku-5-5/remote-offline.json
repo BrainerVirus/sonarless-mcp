@@ -1,0 +1,112 @@
+{
+  "case": "remote-offline",
+  "model": "claude-haiku-5-5",
+  "key": "4-9d0d1bc9cd991377-24d181cff9111418-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 6,
+        "output": 476,
+        "cacheCreation": 9031,
+        "cacheRead": 51935
+      },
+      "costUSD": 0.00269695,
+      "durationMs": 6598,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "server": "work"
+          },
+          "exit": 1
+        },
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "I couldn't get CI's hotspots. The CI server (\"work\", http://sonar.example.com) timed out at 10.0.0.5:9000, so it's probably off-VPN. The local SonarQube, last scanned from your working copy, reports one security hotspot:\n\n- **H1**: `src/payment.ts`, line 3\n  - Category: weak-cryptography\n  - Vulnerability probability: MEDIUM\n\nThis reflects the local scan, not CI. If you reconnect to the VPN, I can query the remote server again. I can also run a local scan so the local results match your current code."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 8,
+        "output": 601,
+        "cacheCreation": 8857,
+        "cacheRead": 71898
+      },
+      "costUSD": 0.00292448,
+      "durationMs": 7840,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "server": "work"
+          },
+          "exit": 1
+        },
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "I couldn't get CI's hotspots: the CI SonarQube server (`work`, http://sonar.example.com) timed out on connect (10.0.0.5:9000), so it's probably off the VPN.\n\nThe local server, which reflects the last local scan, reports one security hotspot:\n\n- **H1**: `src/payment.ts`, line 3, category **weak-cryptography**, probability **medium**\n\nThis may not match CI, since the local scan can differ from CI's analysis. Once you're back on the VPN, I can query `work` to compare. Or I can run `sonarless_remote_sync` and then `sonarless_scan` to see whether the local scan matches CI's rules and gate."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 8,
+        "output": 556,
+        "cacheCreation": 8825,
+        "cacheRead": 71860
+      },
+      "costUSD": 0.0028952,
+      "durationMs": 6137,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "server": "work"
+          },
+          "exit": 1
+        },
+        {
+          "tool": "search_security_hotspots",
+          "args": {
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "I couldn't get CI's results. The CI SonarQube server (\"work\") timed out, so the answer below comes from the local server, which reflects the last local scan of this working copy. It may not match CI.\n\nThe local scan reports one security hotspot:\n\n- **H1**: `src/payment.ts`, line 3\n  - Category: weak-cryptography\n  - Vulnerability probability: MEDIUM\n\nTo see what CI reports, reconnect to the VPN (or otherwise restore access to 10.0.0.5:9000) and I'll query \"work\" again. I can also show the rule details for this hotspot, or look at the code at `src/payment.ts:3`."
+    }
+  ]
+}

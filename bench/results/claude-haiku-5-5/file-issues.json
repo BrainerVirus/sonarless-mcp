@@ -1,0 +1,100 @@
+{
+  "case": "file-issues",
+  "model": "claude-haiku-5-5",
+  "key": "4-4134af3d13572a03-24d181cff9111418-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 302,
+        "cacheCreation": 8313,
+        "cacheRead": 31454
+      },
+      "costUSD": 0.00226244,
+      "durationMs": 6085,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "demo-app:src/payment.ts"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "`src/payment.ts` has 2 open issues in the local SonarQube:\n\n1. **Line 2**: `typescript:S1854` (MAJOR): Remove this useless assignment to variable \"fee\".\n2. **Line 4**: `typescript:S1481` (MINOR): Remove the declaration of the unused 'unused' variable.\n\nI haven't changed any code. If you fix these, I can run `sonarless_scan` to confirm they're gone."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 342,
+        "cacheCreation": 8315,
+        "cacheRead": 31456
+      },
+      "costUSD": 0.0022828600000000003,
+      "durationMs": 10201,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "demo-app:src/payment.ts"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "The local SonarQube reports 2 open issues in `src/payment.ts`, both from the last scan:\n\n1. **Line 2, `typescript:S1854` (MAJOR):** Remove this useless assignment to variable \"fee\".\n2. **Line 4, `typescript:S1481` (MINOR):** Remove the declaration of the unused 'unused' variable.\n\nThese reflect the code as last scanned. If you've edited the file since, I can run `sonarless_scan` to refresh the results."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 348,
+        "cacheCreation": 8315,
+        "cacheRead": 31456
+      },
+      "costUSD": 0.0022858600000000002,
+      "durationMs": 6909,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "demo-app:src/payment.ts"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "`src/payment.ts` has 2 open issues in the local SonarQube, from the last scan:\n\n| Line | Rule | Severity | Message |\n|---|---|---|---|\n| 2 | typescript:S1854 | MAJOR | Remove this useless assignment to variable \"fee\". |\n| 4 | typescript:S1481 | MINOR | Remove the declaration of the unused 'unused' variable. |\n\nThese reflect the code as it was last scanned. If you've edited the file since then, I can run a fresh local scan to update them."
+    }
+  ]
+}

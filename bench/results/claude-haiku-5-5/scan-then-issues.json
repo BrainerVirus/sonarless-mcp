@@ -1,0 +1,121 @@
+{
+  "case": "scan-then-issues",
+  "model": "claude-haiku-5-5",
+  "key": "4-6c9021f149d32de0-24d181cff9111418-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 6,
+        "output": 445,
+        "cacheCreation": 8491,
+        "cacheRead": 51412
+      },
+      "costUSD": 0.00257102,
+      "durationMs": 6961,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "sonarless_scan",
+          "exit": 0
+        },
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "src/payment.ts"
+            ],
+            "issueStatuses": [
+              "OPEN"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "After rescanning the local SonarQube server, one open issue remains in `src/payment.ts`:\n\n- **AZ2** (`typescript:S1481`, MINOR) at line 3: \"Remove the declaration of the unused 'unused' variable.\"\n\nThe scan finished and the quality gate passed for `demo-app`. The results are from the local server, which reflects the working copy as just scanned."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 6,
+        "output": 410,
+        "cacheCreation": 8514,
+        "cacheRead": 51431
+      },
+      "costUSD": 0.0025583100000000003,
+      "durationMs": 6370,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "sonarless_scan",
+          "exit": 0
+        },
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "src/payment.ts"
+            ],
+            "issueStatuses": [
+              "OPEN"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "I re-scanned the workspace on the local server. The quality gate passed.\n\nOne open issue remains in `src/payment.ts`:\n\n- **Line 3, `typescript:S1481` (MINOR):** Remove the declaration of the unused `unused` variable."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 6,
+        "output": 447,
+        "cacheCreation": 8502,
+        "cacheRead": 51419
+      },
+      "costUSD": 0.0025742900000000003,
+      "durationMs": 7620,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "sonarless_scan",
+          "exit": 0
+        },
+        {
+          "tool": "search_sonar_issues_in_projects",
+          "args": {
+            "files": [
+              "src/payment.ts"
+            ],
+            "issueStatuses": [
+              "OPEN"
+            ],
+            "server": "local"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "I re-scanned the workspace with the local SonarQube, and the quality gate passed. One open issue remains in `src/payment.ts`:\n\n- **AZ2** (`typescript:S1481`, MINOR), line 3: \"Remove the declaration of the unused 'unused' variable.\"\n\nThe scan is current, so this reflects the code as it is now. I didn't open the file myself, so I haven't checked the surrounding code."
+    }
+  ]
+}

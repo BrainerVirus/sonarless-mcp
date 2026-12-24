@@ -136,18 +136,69 @@ const WEAK_MARKERS: [&str; 5] = [
 /// The project root for `dir`: the topmost dir between dir and its git root
 /// holding a strong marker (so a Maven/Gradle module resolves to its parent
 /// build), else the nearest dir with any project file, else the git root, else
-/// dir itself.
+/// dir itself. A git repository of the home folder (dotfiles), or around it, is
+/// not the project of what lies in it.
 pub fn find_root(dir: &Path) -> PathBuf {
+    find_root_below(dir, home().as_deref())
+}
+
+fn find_root_below(dir: &Path, home: Option<&Path>) -> PathBuf {
     let dir = clean(dir);
     let git_root = dir.ancestors().find(|d| d.join(".git").exists());
+    // From a folder in home, by its name or where a link leads, the search ends below
+    // home, even in a repository around it.
+    let inside = |home: &Path| dir.starts_with(clean(home)) || real(&dir).starts_with(real(home));
+    let home = home.filter(|home| inside(home));
+    let ends = |d: &Path| {
+        let holds = |home: &Path| clean(home).starts_with(d) || real(home).starts_with(real(d));
+        home.is_some_and(holds) && !is_set_up(d)
+    };
     let chain: Vec<&Path> = match git_root {
-        Some(root) => dir.ancestors().take_while(|d| d.starts_with(root)).collect(),
+        Some(root) => dir
+            .ancestors()
+            .take_while(|d| d.starts_with(root) && !ends(d))
+            .collect(),
         None => vec![&dir], // outside git: don't wander up into unrelated dirs
     };
     let has = |d: &Path, markers: &[&str]| markers.iter().any(|m| d.join(m).exists());
     let strong = chain.iter().rev().find(|d| has(d, &STRONG_MARKERS));
     let weak = || chain.iter().find(|d| has(d, &WEAK_MARKERS) || is_dotnet(d));
+    let git_root = git_root.filter(|root| chain.last() == Some(root));
     strong.or_else(weak).copied().or(git_root).unwrap_or(&dir).into()
+}
+
+/// Whether a folder is only where a program happened to start, and no project: the
+/// home folder, one that contains it (unless it is a repository or a build, as
+/// when a sandbox puts HOME inside the checkout) or the root of a disk. One set up
+/// as a project always is one. A client that runs one process for every project
+/// names such a folder for all of them.
+pub fn is_nobodys(root: &Path) -> bool {
+    is_nobodys_at(root, home().as_deref())
+}
+
+/// The home folder, from the system when HOME is not set.
+fn home() -> Option<PathBuf> {
+    std::env::home_dir().filter(|home| !home.as_os_str().is_empty())
+}
+
+fn is_nobodys_at(root: &Path, home: Option<&Path>) -> bool {
+    let project = || root.join(".git").exists() || STRONG_MARKERS.iter().any(|m| root.join(m).exists());
+    let around_home = home.map(real).is_some_and(|home| {
+        let root = real(root);
+        home == root || home.starts_with(&root) && !project()
+    });
+    (around_home || root.parent().is_none()) && !is_set_up(root)
+}
+
+/// Whether someone made this folder a SonarQube project by hand.
+fn is_set_up(dir: &Path) -> bool {
+    ["sonar-project.properties", ".sonarless.env"]
+        .iter()
+        .any(|f| dir.join(f).exists())
+}
+
+fn real(path: &Path) -> PathBuf {
+    crate::files::real_path(path).unwrap_or_else(|_| clean(path))
 }
 
 /// The absolute path without `.` and `..` (Go's filepath.Abs).
@@ -709,5 +760,74 @@ mod tests {
         assert_eq!(key(r#"{"name":"a","sonar":{"projectKey":"k","x":null}}"#).unwrap(), "k");
         assert_eq!(key(r#"{"name":"a","sonar":{"exclusions":["dist"]}}"#), None);
         assert_eq!(key(r#"{"name":5}"#), None);
+    }
+
+    #[test]
+    fn the_home_folder_is_no_project_unless_set_up_as_one() {
+        let home = tempfile::tempdir().unwrap();
+        let (at, app) = (home.path(), home.path().join("app"));
+        std::fs::create_dir(&app).unwrap();
+        assert!(super::is_nobodys_at(at, Some(at)) && super::is_nobodys_at(&at.join("app/.."), Some(at)));
+        assert!(super::is_nobodys_at(at.ancestors().last().unwrap(), Some(at)));
+        assert!(super::is_nobodys_at(at.parent().unwrap(), Some(at)));
+        assert!(!super::is_nobodys_at(&app, Some(at)) && !super::is_nobodys_at(&app, None));
+        std::fs::write(at.join("sonar-project.properties"), "").unwrap();
+        assert!(!super::is_nobodys_at(at, Some(at)));
+    }
+
+    #[test]
+    fn a_repository_of_the_home_folder_is_not_the_project_of_what_lies_in_it() {
+        let around = tempfile::tempdir().unwrap();
+        let around = crate::files::real_path(around.path()).unwrap();
+        let home = around.join("me");
+        let dir = |path: &str| {
+            let dir = home.join(path);
+            std::fs::create_dir_all(&dir).unwrap();
+            dir
+        };
+        let (scripts, deep, app) = (dir("scripts"), dir("app/src/x"), dir("app"));
+        std::fs::write(app.join("package.json"), "{}").unwrap();
+        let root = |dir: &std::path::Path| super::find_root_below(dir, Some(&home));
+        for repository in [&around, &home] {
+            std::fs::create_dir(repository.join(".git")).unwrap();
+            assert_eq!(
+                (root(&scripts), root(&deep), root(&home)),
+                (scripts.clone(), app.clone(), home.clone())
+            );
+        }
+        std::fs::create_dir(app.join("src").join(".git")).unwrap();
+        assert_eq!(root(&deep), app.join("src"));
+        std::fs::write(home.join("sonar-project.properties"), "").unwrap();
+        assert_eq!(root(&scripts), home, "set up as a project");
+    }
+
+    #[test]
+    fn a_home_inside_a_checkout_leaves_the_checkout_a_project() {
+        let checkout = tempfile::tempdir().unwrap();
+        let checkout = crate::files::real_path(checkout.path()).unwrap();
+        let (home, module) = (checkout.join(".home"), checkout.join("module"));
+        for dir in [&home, &module, &checkout.join(".git")] {
+            std::fs::create_dir(dir).unwrap();
+        }
+        for pom in [&checkout, &module] {
+            std::fs::write(pom.join("pom.xml"), "<project/>").unwrap();
+        }
+        assert_eq!(super::find_root_below(&module, Some(&home)), checkout);
+        assert!(!super::is_nobodys_at(&checkout, Some(&home)));
+        assert_eq!(super::find_root_below(&home, Some(&home)), home);
+        assert!(super::is_nobodys_at(&home, Some(&home)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_work_folder_is_not_part_of_a_repository_in_home() {
+        let disk = tempfile::tempdir().unwrap();
+        let (home, code) = (disk.path().join("me"), disk.path().join("data/code"));
+        for dir in [&home.join(".git"), &code.join("scripts")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::os::unix::fs::symlink(&code, home.join("code")).unwrap();
+        let scripts = home.join("code/scripts");
+        assert_eq!(super::find_root_below(&scripts, Some(&home)), scripts);
     }
 }

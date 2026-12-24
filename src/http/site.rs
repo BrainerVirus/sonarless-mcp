@@ -2,27 +2,55 @@
 //! credentials go along to the same host or a host below it. ureq drops them on
 //! every redirect, which looks like a rejected token.
 use super::agent_for;
-use std::sync::OnceLock;
+use std::fmt;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use ureq::http::{HeaderMap, Method, Request, Response, Uri};
 use ureq::{Agent, Body, Error};
 
-const MAX_REDIRECTS: usize = 10;
+/// A server that redirects somewhere else each time must not fill the memory.
+const KEPT_AGENTS: usize = 4;
+/// How many requests one call makes when it is redirected, as in Go.
+const MAX_REQUESTS: usize = 10;
+
+/// A redirect that is not followed.
+#[derive(Debug)]
+struct BadRedirect(String);
+
+impl fmt::Display for BadRedirect {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for BadRedirect {}
+
+fn bad_redirect(why: String) -> Error {
+    Error::Other(Box::new(BadRedirect(why)))
+}
+
+/// What to say when a request failed because of where the server redirects: it is
+/// neither unreachable nor rejecting the token.
+pub fn redirect_problem(e: &anyhow::Error) -> Option<String> {
+    match e.downcast_ref() {
+        Some(Error::Other(e)) => e.downcast_ref::<BadRedirect>().map(ToString::to_string),
+        _ => None,
+    }
+}
 
 pub struct Site {
-    url: String,
     /// Bounds a request, its redirects and its answer.
     total: Option<Duration>,
-    /// Made on the first call: building it reads the system's certificates.
-    agent: OnceLock<Agent>,
+    /// By server, this one and those it redirects to: each may have its own proxy.
+    /// Made on the first call: building one reads the system's certificates.
+    agents: Mutex<Vec<(String, Agent)>>,
 }
 
 impl Site {
-    pub fn new(url: &str, total: Option<Duration>) -> Self {
+    pub fn new(total: Option<Duration>) -> Self {
         Self {
-            url: url.into(),
             total,
-            agent: OnceLock::new(),
+            agents: Mutex::default(),
         }
     }
 
@@ -36,6 +64,23 @@ impl Site {
         self.request(Method::POST, url, authorization, Some(body))
     }
 
+    fn agent(&self, at: &Uri) -> Agent {
+        let part = |part: Option<&str>| part.unwrap_or_default().to_ascii_lowercase();
+        let server = format!(
+            "{}://{}",
+            part(at.scheme_str()),
+            part(at.authority().map(|a| a.as_str()))
+        );
+        let mut agents = self.agents.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, agent)) = agents.iter().find(|(of, _)| *of == server) {
+            return agent.clone();
+        }
+        let agent = agent_for(&server, None);
+        agents.truncate(KEPT_AGENTS - 1);
+        agents.push((server, agent.clone()));
+        agent
+    }
+
     fn request(
         &self,
         mut method: Method,
@@ -47,7 +92,7 @@ impl Site {
         let mut trusted = !authorization.is_empty();
         let first: Uri = url.parse().map_err(|_| Error::BadUri(url.into()))?;
         let mut at = first.clone();
-        for _ in 0..=MAX_REDIRECTS {
+        for _ in 0..MAX_REQUESTS {
             let mut request = Request::builder().method(&method).uri(&at);
             if trusted {
                 request = request.header("Authorization", authorization);
@@ -55,13 +100,7 @@ impl Site {
             if let Some((content_type, _)) = body {
                 request = request.header("Content-Type", content_type);
             }
-            let elsewhere;
-            let agent = if same_server(&at, &first) {
-                self.agent.get_or_init(|| agent_for(&self.url, None))
-            } else {
-                elsewhere = agent_for(&at.to_string(), None); // it may have another proxy
-                &elsewhere
-            };
+            let agent = self.agent(&at);
             let left = until.map(|until| {
                 until
                     .saturating_duration_since(Instant::now())
@@ -82,30 +121,51 @@ impl Site {
                 301 | 302 | 303 | 307 | 308 => location(&at, answer.headers()),
                 _ => None,
             };
-            let Some(next) = next else { return Ok(answer) };
+            let Some(next) = next else {
+                let to = answer
+                    .headers()
+                    .get("Location")
+                    .filter(|_| (301..=308).contains(&status));
+                return match to {
+                    Some(to) => Err(bad_redirect(format!("{at} redirects to an unusable address: {to:?}"))),
+                    None => Ok(answer),
+                };
+            };
             if status < 307 {
                 (method, body) = (Method::GET, None);
             }
-            trusted = trusted && keeps_credentials(&first, &at, &next);
+            trusted = trusted && keeps_credentials(&first, &next);
+            // Refused without a token too, so that every question about a server gets
+            // the same answer.
+            if exposes(&at, &next) {
+                let server = at.authority().map_or("", |a| a.as_str());
+                return Err(bad_redirect(format!(
+                    "{server} redirects from https to {next}, where a token would travel unencrypted; correct the \
+                     server's redirect or the remote's URL"
+                )));
+            }
             at = next;
         }
-        Err(Error::TooManyRedirects)
+        Err(bad_redirect(format!(
+            "{first} redirects more than {} times",
+            MAX_REQUESTS - 1
+        )))
     }
 }
 
-fn same_server(a: &Uri, b: &Uri) -> bool {
-    a.scheme() == b.scheme() && a.authority() == b.authority()
+/// Whether a redirect leaves encryption behind.
+fn exposes(from: &Uri, to: &Uri) -> bool {
+    from.scheme_str() == Some("https") && to.scheme_str() != Some("https")
 }
 
-/// Whether credentials meant for `first` may go along from `from` to `to`: never
-/// to another domain, nor (unlike Go) from https to http.
-fn keeps_credentials(first: &Uri, from: &Uri, to: &Uri) -> bool {
+/// Whether credentials meant for `first` may go along to `to`: never to another
+/// domain.
+fn keeps_credentials(first: &Uri, to: &Uri) -> bool {
     let name = |uri: &Uri| uri.host().unwrap_or_default().to_ascii_lowercase();
     let (first, host) = (name(first), name(to));
     let is_name = !host.contains(':') && host.parse::<std::net::Ipv4Addr>().is_err();
     let below = || is_name && host.strip_suffix(&first).is_some_and(|sub| sub.ends_with('.'));
-    let exposed = from.scheme_str() == Some("https") && to.scheme_str() != Some("https");
-    !first.is_empty() && (host == first || below()) && !exposed
+    !first.is_empty() && (host == first || below())
 }
 
 /// Where the Location header leads from `url`.
@@ -127,7 +187,33 @@ pub fn location(url: &Uri, headers: &HeaderMap) -> Option<Uri> {
         let dir = url.path().rsplit_once('/').map_or("", |(dir, _)| dir);
         format!("{scheme}://{server}{dir}/{to}")
     };
-    absolute.parse().ok().filter(|to: &Uri| to.host().is_some())
+    let to: Uri = absolute.parse().ok().filter(|to: &Uri| to.host().is_some())?;
+    let query = to.query().map(|q| format!("?{q}")).unwrap_or_default();
+    let path = without_dots(to.path());
+    format!("{}://{}{path}{query}", to.scheme_str()?, to.authority()?)
+        .parse()
+        .ok()
+}
+
+/// A path with its `.` and `..` segments resolved (RFC 3986, 5.2.4).
+fn without_dots(path: &str) -> String {
+    let mut kept: Vec<&str> = vec![];
+    let segments: Vec<&str> = path.split('/').skip(1).collect();
+    for (i, segment) in segments.iter().enumerate() {
+        let last = i + 1 == segments.len();
+        match *segment {
+            "." | ".." => {
+                if *segment == ".." {
+                    kept.pop();
+                }
+                if last {
+                    kept.push(""); // the directory keeps its slash
+                }
+            }
+            segment => kept.push(segment),
+        }
+    }
+    format!("/{}", kept.join("/"))
 }
 
 #[cfg(test)]
@@ -174,9 +260,10 @@ mod tests {
             "/kept" => "307 T\r\nLocation: /new\r\n".into(),
             "/loop" => "302 F\r\nLocation: /loop\r\n".into(),
             "/nowhere" => "302 F\r\n".into(),
+            "/broken" => "302 F\r\nLocation: http://\r\n".into(),
             _ => "200 OK\r\n".into(),
         });
-        let site = Site::new(&url, Some(Duration::from_secs(20)));
+        let site = Site::new(Some(Duration::from_secs(20)));
         let form = ("application/x-www-form-urlencoded", &b"k=v"[..]);
         assert_eq!(site.get(&format!("{url}/a?x=1"), "Bearer t").unwrap().status(), 200);
         site.post(&format!("{url}/moved"), "Bearer t", form).unwrap();
@@ -195,32 +282,33 @@ mod tests {
                 "GET /nowhere [] ",
             ]
         );
-        let looped = site.get(&format!("{url}/loop"), "Bearer t");
-        assert!(matches!(looped, Err(Error::TooManyRedirects)));
+        let broken = site.get(&format!("{url}/broken"), "Bearer t").unwrap_err();
+        let broken = redirect_problem(&broken.into()).unwrap();
+        assert!(broken.contains("redirects to an unusable address"), "{broken}");
+        let looped = site.get(&format!("{url}/loop"), "Bearer t").unwrap_err();
+        let looped = redirect_problem(&looped.into()).unwrap();
+        assert!(looped.ends_with("/loop redirects more than 9 times"), "{looped}");
     }
 
     #[test]
     fn credentials_stay_with_the_host_they_are_for() {
-        for (first, from, to, kept) in [
-            ("http://sonar.corp", "http://sonar.corp", "https://sonar.corp/x", true),
-            (
-                "http://sonar.corp",
-                "http://sonar.corp",
-                "http://Sonar.corp:9000/x",
-                true,
-            ),
-            ("http://corp.test", "http://corp.test", "https://sonar.corp.test", true),
-            ("http://corp.test", "http://corp.test", "https://evilcorp.test", false),
-            ("https://sonar.corp", "https://sonar.corp", "http://sonar.corp", false),
-            ("https://sonar.corp", "https://sonar.corp", "https://sso.corp", false),
-            ("http://0.0.1", "http://0.0.1", "http://10.0.0.1", false),
+        let uri = |s: &str| s.parse::<Uri>().unwrap();
+        for (first, to, kept) in [
+            ("http://sonar.corp", "https://sonar.corp/x", true),
+            ("http://sonar.corp", "http://Sonar.corp:9000/x", true),
+            ("http://corp.test", "https://sonar.corp.test", true),
+            ("http://corp.test", "https://evilcorp.test", false),
+            ("https://sonar.corp", "https://sso.corp", false),
+            ("http://0.0.1", "http://10.0.0.1", false),
         ] {
-            let uri = |s: &str| s.parse::<Uri>().unwrap();
-            assert_eq!(
-                keeps_credentials(&uri(first), &uri(from), &uri(to)),
-                kept,
-                "{first} -> {to}"
-            );
+            assert_eq!(keeps_credentials(&uri(first), &uri(to)), kept, "{first} -> {to}");
+        }
+        for (from, to, exposed) in [
+            ("https://a.test", "http://a.test", true),
+            ("https://a.test", "https://a.test", false),
+            ("http://a.test", "http://a.test", false),
+        ] {
+            assert_eq!(exposes(&uri(from), &uri(to)), exposed, "{from} -> {to}");
         }
     }
 
@@ -233,6 +321,9 @@ mod tests {
             ("/x?y#z", "https://a.test/x?y"),
             ("x/y", "https://a.test/dir/x/y"),
             ("?n=1", "https://a.test/dir/page?n=1"),
+            ("../x/./y?a=../b", "https://a.test/x/y?a=../b"),
+            ("/../a/b/..", "https://a.test/a/"),
+            ("https://b.test", "https://b.test/"),
         ] {
             let headers = HeaderMap::from_iter([(ureq::http::header::LOCATION, to.parse().unwrap())]);
             assert_eq!(location(&from, &headers).unwrap().to_string(), want);

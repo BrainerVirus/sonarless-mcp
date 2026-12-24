@@ -289,16 +289,15 @@ impl Direct {
 
     /// Reads the token from the file ({file:} takes an absolute path; forward
     /// slashes work on Windows too). OAuth is on by default for remote servers, so
-    /// it is turned off.
+    /// it is turned off. It names no workspace: one opencode process serves every
+    /// project, and `{env:PWD}` is the folder that process was started in, so the
+    /// gateway asks for a `workspace` tool argument instead.
     pub fn opencode(&self, v2: bool) -> Value {
         let mut file = self.token_file.to_string_lossy().into_owned();
         if cfg!(windows) {
             file = file.replace('\\', "/");
         }
-        let headers = json!({
-            "Authorization": format!("Bearer {{file:{file}}}"),
-            WORKSPACE_HEADER: "{env:PWD}",
-        });
+        let headers = json!({"Authorization": format!("Bearer {{file:{file}}}")});
         if v2 {
             json!({"headers": headers, "oauth": false, "type": "remote", "url": self.url})
         } else {
@@ -482,9 +481,26 @@ impl Client {
     pub fn configured(self, e: &Env) -> bool {
         match self {
             Self::Claude => e.has("claude") && ours_among(|n| self.registered(e, "", n)).is_some(),
-            Self::Vscode => self.entry(e).is_some() || vscode_legacy_entry(e).is_some(),
-            _ => self.entry(e).is_some(),
+            Self::Vscode => self.entry(e).is_some() || vscode_legacy_entry(e).is_some() || self.unreadable(e).is_some(),
+            _ => self.entry(e).is_some() || self.unreadable(e).is_some(),
         }
+    }
+
+    /// Why an entry cannot be looked up in a config that names sonarless-mcp: it is
+    /// not plain JSON (a comment, say).
+    pub fn unreadable(self, e: &Env) -> Option<anyhow::Error> {
+        let why = |file: &Path| json::unreadable(file, "sonarless-mcp");
+        match self {
+            Self::Claude | Self::Codex => None,
+            Self::Vscode => why(&self.file(e)).or_else(|| why(&vscode_legacy_file(e))),
+            _ => why(&self.file(e)),
+        }
+    }
+
+    /// Whether the entry names the folder opencode was started in as the workspace
+    /// of every project, as setup wrote it up to 0.25.0.
+    pub fn names_one_workspace_for_all(self, entry: &str) -> bool {
+        self == Self::Opencode && entry.contains(WORKSPACE_HEADER) && entry.contains("env:PWD")
     }
 
     /// The raw text of the registered entry that launches sonarless-mcp (what
@@ -545,6 +561,7 @@ impl Client {
         let name = if foreign { ALT_SERVER_NAME } else { SERVER_NAME };
         match make(name, sections.len() > 1) {
             Entry::Claude(args) => {
+                let args = keep_always_load(args, json::entry(&self.file(e), "mcpServers", name));
                 let _ = claude_remove(e, name);
                 let args: Vec<_> = ["mcp"].into_iter().chain(args.iter().map(String::as_str)).collect();
                 (e.run)("claude", &args)?;
@@ -560,6 +577,9 @@ impl Client {
 
     /// Unregisters sonarless-mcp; other servers are left as they are.
     pub fn remove(self, e: &Env) -> Result<()> {
+        if let Some(why) = self.unreadable(e) {
+            return Err(why);
+        }
         for section in self.sections(e) {
             for name in NAMES {
                 if !self.registered(e, section, name).is_some_and(|v| ours(&v)) {
@@ -589,6 +609,31 @@ enum Entry {
 
 fn claude_remove(e: &Env, name: &str) -> Result<()> {
     (e.run)("claude", &["mcp", "remove", "-s", "user", name]).map(drop)
+}
+
+/// `claude mcp add` arguments that keep the user's choice of loading the server's
+/// tools upfront, which registering again would drop.
+fn keep_always_load(args: Vec<String>, before: Option<String>) -> Vec<String> {
+    let before: Option<Value> = before.and_then(|b| serde_json::from_str(&b).ok());
+    let choice = before.as_ref().and_then(|b| b.get("alwaysLoad"));
+    // Claude Code refuses anything but true and false.
+    let Some(choice) = choice.filter(|c| c.is_boolean()) else {
+        return args;
+    };
+    let (name, mut entry) = match &args[..] {
+        [add, _, _, name, _, exe, rest @ ..] if add == "add" => {
+            (name, json!({"type": "stdio", "command": exe, "args": rest}))
+        }
+        [_, _, _, name, entry] => match serde_json::from_str(entry) {
+            Ok(entry) => (name, entry),
+            Err(_) => return args,
+        },
+        _ => return args,
+    };
+    entry["alwaysLoad"] = choice.clone();
+    ["add-json", "-s", "user", name, &entry.to_string()]
+        .map(Into::into)
+        .to_vec()
 }
 
 /// Whether opencode uses its v2 layout: servers under `mcp.servers` (not directly
@@ -721,10 +766,12 @@ pub fn find_sonarqube_credentials(e: &Env) -> Vec<Credentials> {
         env: Option<BTreeMap<String, String>>,
         environment: Option<BTreeMap<String, String>>,
     }
+    let opencode = e.opencode_dir().join("opencode.json");
     let sources = [
         ("VS Code", vscode_legacy_file(e), "servers"),
         ("Cursor", at(&e.home, ".cursor/mcp.json"), "mcpServers"),
-        ("opencode", at(&e.home, ".config/opencode/opencode.json"), "mcp"),
+        ("opencode", opencode.clone(), "mcp.servers"),
+        ("opencode", opencode, "mcp"),
     ];
     let mut out = vec![];
     for (client, file, section) in sources {
@@ -889,6 +936,10 @@ env_http_headers = { "X-Sonarless-Workspace" = "PWD" }
         ] {
             assert!(opencode.contains(want), "{want} not in {opencode}");
         }
+        assert!(
+            !opencode.contains(WORKSPACE_HEADER),
+            "one process serves every project: {opencode}"
+        );
         let vscode = h.read(".copilot/mcp-config.json");
         assert!(
             vscode.contains("\"Bearer ${SONARLESS_MCP_TOKEN}\"") && !vscode.contains(WORKSPACE_HEADER),
@@ -1041,6 +1092,24 @@ env_http_headers = { "X-Sonarless-Workspace" = "PWD" }
     }
 
     #[test]
+    fn an_entry_that_cannot_be_read_is_not_reported_as_removed() {
+        let h = Home::new("linux");
+        let file = ".config/opencode/opencode.json";
+        let text = "{\n  // mine\n  \"mcp\": {\"sonarqube\": {\"command\": [\"/b/sonarless-mcp\", \"mcp\"]}}\n}\n";
+        h.write(file, text);
+        assert!(
+            Client::Opencode.configured(&h.env),
+            "the gateway would be removed under it"
+        );
+        let refused = Client::Opencode.remove(&h.env).unwrap_err().to_string();
+        assert!(refused.contains("by hand"), "{refused}");
+        assert_eq!(h.read(file), text);
+        h.write(file, "{ // nothing of ours\n}");
+        Client::Opencode.remove(&h.env).unwrap();
+        assert!(!Client::Opencode.configured(&h.env));
+    }
+
+    #[test]
     fn vscode_moves_from_the_editors_file_to_copilots() {
         let mut h = Home::new("linux");
         let legacy = ".config/Code/User/mcp.json";
@@ -1058,6 +1127,26 @@ env_http_headers = { "X-Sonarless-Workspace" = "PWD" }
         h.set_vars(&[("COPILOT_HOME", h.env.home.join("copilot").display().to_string())]);
         Client::Vscode.register(&h.env, EXE).unwrap();
         assert!(h.read("copilot/mcp-config.json").contains("\"stdio\""));
+    }
+
+    #[test]
+    fn registering_again_keeps_the_choice_of_loading_tools_upfront() {
+        let h = Home::new("linux");
+        let entry = r#"{"mcpServers":{"sonarqube":{"command":"/old/sonarless-mcp","alwaysLoad":false}}}"#;
+        h.write(".claude.json", entry);
+        Client::Claude.register(&h.env, EXE).unwrap();
+        let want = r#"claude mcp add-json -s user sonarqube {"type":"stdio","command":"/opt/bin/sonarless-mcp","args":["mcp"],"alwaysLoad":false}"#;
+        assert_eq!(h.calls.borrow().last().unwrap(), want);
+        let direct = r#"{"type":"http","url":"u"}"#;
+        let args = ["add-json", "-s", "user", "sonarqube", direct]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(keep_always_load(args.clone(), None), args);
+        for invalid in [r#"{"alwaysLoad":null}"#, r#"{"alwaysLoad":"false"}"#, "[", "0"] {
+            assert_eq!(keep_always_load(args.clone(), Some(invalid.into())), args, "{invalid}");
+        }
+        let kept = keep_always_load(args, Some(r#"{"alwaysLoad":true}"#.into()));
+        assert_eq!(kept[4], r#"{"type":"http","url":"u","alwaysLoad":true}"#);
     }
 
     #[cfg(unix)]
@@ -1091,6 +1180,12 @@ env_http_headers = { "X-Sonarless-Workspace" = "PWD" }
             (c.client, &c.file, c.url.as_str(), c.token.as_str()),
             ("VS Code", &file, "https://sonar.example.com", "squ_x")
         );
+        let entry = r#"{"environment":{"SONARQUBE_URL":"https://o","SONARQUBE_TOKEN":"squ_o"}}"#;
+        for layout in [r#"{"mcp":{"servers":{"sonar":ENTRY}}}"#, r#"{"mcp":{"sonar":ENTRY}}"#] {
+            h.write(".config/opencode/opencode.json", &layout.replace("ENTRY", entry));
+            let got = find_sonarqube_credentials(&h.env);
+            assert_eq!((got.len(), got[1].url.as_str()), (2, "https://o"), "{layout}");
+        }
     }
 
     #[cfg(unix)]

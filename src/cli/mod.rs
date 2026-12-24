@@ -94,7 +94,9 @@ pub fn root() -> Command {
          Exit status: 0 on success, 1 on any error (a usage error names the flag you\n\
          probably meant; doctor exits 1 when a check fails), 2 when scan --fail-on-gate\n\
          (or SONARLESS_FAIL_ON_GATE=true) finds a failing quality gate. Without it a\n\
-         failing gate is reported, not an error.\n\n{}",
+         failing gate is reported, not an error.\n\n\
+         Agents: issues, hotspots, rules, quality gates and a remote server's results are\n\
+         read by calling the `sonarqube` MCP server's tools; no command here lists them.\n\n{}",
         env_help()
     );
     let root = Command::new("sonarless-mcp")

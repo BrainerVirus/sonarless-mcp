@@ -1,24 +1,24 @@
 //! sonarless-mcp's own features exposed to AI agents next to the SonarQube tools,
 //! so an agent can scan, check and sync without knowing the CLI.
 use super::new_code::{self, Query, Remotes};
-use super::remote::{Unconfirmed, apply, remote_project};
+use super::remote::{Unconfirmed, apply, reach, remote_project};
 use super::status::{self, or_none, scan_line};
 use super::{Env, doctor, feedback, scan as scan_command};
 use crate::config::{self, AGENT_TOOLS, Config};
+use crate::http::redirect_problem;
 use crate::mcp::gateway::{GatewayState, since};
-use crate::mcp::shim::LocalTool;
-use crate::remote::{self, LOCAL, Remote, Resolution};
+use crate::mcp::shim::{LocalTool, WORKSPACE_ARG};
+use crate::remote::{self, LOCAL, Resolution};
 use crate::scan::{GATE_FAILED, Options, run_gate};
 use crate::sonar::Client;
-use crate::sonar::api::status_of;
+use crate::sonar::api::{Reach, status_of};
 use crate::sonar::sync::Report;
-use crate::{docker, gofmt, idle};
+use crate::{docker, gofmt, idle, project};
 use anyhow::{Result, anyhow, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::fmt::Write;
 use std::sync::Arc;
-use std::thread;
 use std::time::{Duration, SystemTime};
 
 /// How token-bearing changes are made: by the user in a terminal (hidden prompt),
@@ -33,6 +33,8 @@ const REPOSITORY: &str = "https://github.com/BrainerVirus/sonarless-mcp";
 const STATUS: &str = "sonarless_status";
 const DOCTOR: &str = "sonarless_doctor";
 const FEEDBACK: &str = "sonarless_feedback_draft";
+const SCAN: &str = "sonarless_scan";
+const SYNC: &str = "sonarless_remote_sync";
 
 /// `writeln!` to a String, which cannot fail.
 macro_rules! line {
@@ -54,6 +56,13 @@ pub fn agent_tools(e: &Env) -> Vec<LocalTool> {
         let e = e.clone();
         LocalTool {
             definition: json!({
+                // Without hints a client has to expect the worst of a tool.
+                "annotations": {
+                    "readOnlyHint": !matches!(name, SCAN | SYNC),
+                    "destructiveHint": name == SYNC, // it replaces the project's local gate and rules
+                    "idempotentHint": true,
+                    "openWorldHint": true, // remote servers
+                },
                 "description": description,
                 "inputSchema": {"type": "object", "properties": properties},
                 "name": name,
@@ -72,7 +81,7 @@ pub fn agent_tools(e: &Env) -> Vec<LocalTool> {
     let mut tools = vec![
         tool(
             STATUS,
-            "sonarless-mcp status: the local SonarQube and MCP containers and the remote MCP containers (with memory \
+            "What is running: the local SonarQube and MCP containers and the remote MCP containers (with memory \
              in use), the gateway and its workspace sessions, running stdio bridges and scans, configured remote \
              SonarQube servers (and whether they are reachable right now), idle auto-stop and version. Use it to \
              diagnose problems, before starting a scan, or before suggesting remote changes.",
@@ -81,7 +90,7 @@ pub fn agent_tools(e: &Env) -> Vec<LocalTool> {
         ),
         tool(
             DOCTOR,
-            "sonarless-mcp doctor (read-only): checks the install, docker, containers, ports, gateway, stdio bridges, \
+            "Diagnose sonarless-mcp (read-only): checks the install, docker, containers, ports, gateway, stdio bridges, \
              tokens, remotes, the agent skill and each AI client's entry, and returns JSON: checks [{id, status \
              pass|warn|fail, summary, fix}] and overall. Use it when a tool fails or the setup seems broken; give the \
              user each fix command (`sonarless-mcp doctor --fix` applies the safe ones).",
@@ -114,10 +123,10 @@ pub fn agent_tools(e: &Env) -> Vec<LocalTool> {
             |e, _| Ok(project_text(e)),
         ),
         tool(
-            "sonarless_scan",
-            "Scan this workspace with the local SonarQube (starting it if needed) and return the quality gate result. \
-             Takes about 1-5 minutes. Use it after changing code to refresh what the SonarQube tools report for \
-             server \"local\".",
+            SCAN,
+            "Scan this workspace with the local SonarQube (starting it if needed) and return the quality gate with its \
+             failing conditions. Takes 1-5 minutes; the results are ready when it returns. Run it after code changes: \
+             for server \"local\" the SonarQube tools report the last scan. Reading results needs no scan.",
             json!({
                 "scanner": one_of(json!(["cli", "maven", "gradle", "dotnet"]), "Override the detected scanner (rarely needed)."),
                 "tests": {"type": "boolean",
@@ -142,10 +151,11 @@ pub fn agent_tools(e: &Env) -> Vec<LocalTool> {
     if !remotes.is_empty() {
         tools.push(require(
             tool(
-                "sonarless_remote_sync",
+                SYNC,
                 "Make local scans judge this project like a remote server (typically CI): copy its quality gate, the \
-                 rule sets the project uses there and its new-code definition to the local server. Run sonarless_scan \
-                 afterwards to see the project through the remote's rules.",
+                 rule sets the project uses there and its new-code definition to the local server, replacing the \
+                 project's local ones. Use it when the user wants local scans to match CI or asks whether the code will \
+                 pass CI's gate, then run sonarless_scan; otherwise offer it.",
                 json!({
                     "remote": one_of(json!(remotes), "Remote to copy from."),
                     "key": text("The project's key on the remote, only when it differs from this workspace's (e.g. a \
@@ -159,8 +169,25 @@ pub fn agent_tools(e: &Env) -> Vec<LocalTool> {
     tools
 }
 
-/// Whether a client that named no workspace gets the tool.
-pub fn needs_no_workspace(tool: &LocalTool) -> bool {
+/// The tool for a client that named no workspace: one about a project requires the
+/// `workspace` argument, and a call with it is answered by that project's session.
+pub fn asking_for_workspace(mut tool: LocalTool) -> LocalTool {
+    if needs_no_workspace(&tool) {
+        return tool;
+    }
+    let mut required = vec![json!(WORKSPACE_ARG)];
+    if let Some(Value::Array(own)) = tool.definition["inputSchema"].get("required") {
+        required.extend(own.iter().cloned());
+    }
+    tool.definition["inputSchema"]["required"] = json!(required);
+    let name = arg(&tool.definition, "name").to_owned();
+    tool.run = Arc::new(move |_| {
+        bail!("{name} works on one project: pass `{WORKSPACE_ARG}`, the absolute path of the project directory")
+    });
+    tool
+}
+
+fn needs_no_workspace(tool: &LocalTool) -> bool {
     [STATUS, DOCTOR, FEEDBACK]
         .iter()
         .any(|name| tool.definition["name"] == *name)
@@ -236,7 +263,8 @@ fn status_text(e: &Env) -> String {
         b += "remotes: none.\n";
     } else {
         b += "remotes (query with the `server` argument of the SonarQube tools):\n";
-        for (r, reachable) in remotes.iter().zip(probe(&remotes)) {
+        for (r, reach) in remotes.iter().zip(reach(&remotes)) {
+            let reachable = reach_text(&reach);
             let branch = if r.branch.is_empty() { "main branch" } else { &r.branch };
             line!(b, "  {}: {}, {reachable}, default branch {branch}", r.name, r.url);
         }
@@ -287,23 +315,12 @@ fn counted(items: Vec<String>) -> String {
     }
 }
 
-/// Checks all remotes in parallel with a short timeout.
-fn probe(remotes: &[Remote]) -> Vec<&'static str> {
-    let reachable = |r: &Remote| {
-        let asked = Client::within(&r.url, "", "", Duration::from_secs(3)).status();
-        if asked.map_or_else(|e| status_of(&e).is_some(), |_| true) {
-            "reachable"
-        } else {
-            "UNREACHABLE right now (VPN/network down?)"
-        }
-    };
-    thread::scope(|s| {
-        let probes: Vec<_> = remotes.iter().map(|r| s.spawn(move || reachable(r))).collect();
-        probes
-            .into_iter()
-            .map(|p| p.join().unwrap_or("UNREACHABLE right now (VPN/network down?)"))
-            .collect()
-    })
+fn reach_text(reach: &Reach) -> String {
+    match reach {
+        Reach::Up => "reachable".into(),
+        Reach::BadRedirect(why) => format!("UNUSABLE ({why})"),
+        Reach::Down => "UNREACHABLE right now (VPN/network down?)".into(),
+    }
 }
 
 fn project_text(e: &Env) -> String {
@@ -319,9 +336,12 @@ fn project_text(e: &Env) -> String {
     let has = |url: &str, token: &str, key: &str| {
         let c = Client::within(url, token, "", Duration::from_secs(5));
         match c.check("/api/components/show", &[("component", key)]) {
-            Ok(()) => "has it",
-            Err(e) if status_of(&e).is_some() => "doesn't have it (scan it / not analyzed there)",
-            Err(_) => "unknown (server not running or unreachable)",
+            Ok(()) => "has it".into(),
+            Err(e) if status_of(&e).is_some() => "doesn't have it (scan it / not analyzed there)".into(),
+            Err(e) => match redirect_problem(&e) {
+                Some(why) => format!("unknown ({why})"),
+                None => "unknown (server not running or unreachable)".to_owned(),
+            },
         }
     };
     let token = e.server.stored_token().unwrap_or_default();
@@ -340,6 +360,12 @@ fn project_text(e: &Env) -> String {
 }
 
 fn scan_text(e: &Env, args: &Value) -> Result<String> {
+    if project::is_nobodys(&e.project.root) {
+        bail!(
+            "{} is not a project, so it was not scanned: run `sonarless-mcp scan <dir>` with the project's directory",
+            e.project.root.display()
+        );
+    }
     let scanner = Some(args["scanner"].as_str().unwrap_or_default()).filter(|s| !s.is_empty());
     let mut log = vec![];
     idle::touch(&e.cfg);
@@ -444,8 +470,16 @@ fn new_code_text(e: &Env, args: &Value) -> Result<String> {
 }
 
 fn sync_text(e: &Env, args: &Value) -> Result<String> {
-    let name = args["remote"].as_str().unwrap_or_default();
+    // `server` is what every other tool calls it.
+    let name = args["remote"].as_str().or(args["server"].as_str()).unwrap_or_default();
     let Ok(Some(r)) = remote::get(&e.cfg, name) else {
+        let known: Vec<_> = remote::load(&e.cfg)?.into_iter().map(|r| r.name).collect();
+        if !known.is_empty() {
+            bail!(
+                "No remote named {name:?}: pass `remote`, one of {}. {SECRETS_NOTE}",
+                known.join(", ")
+            );
+        }
         bail!("No remote named {name:?}. {SECRETS_NOTE}");
     };
     let token = remote::token(&e.cfg, name)?;
@@ -515,6 +549,7 @@ mod tests {
     use crate::mcp::gateway::GatewaySession;
     use crate::mcp::shim::testing::{Answer, Http};
     use crate::project::Project;
+    use crate::remote::Remote;
     use crate::sonar::Server;
 
     fn env(dir: &std::path::Path, server: &str) -> Env {
@@ -580,6 +615,24 @@ mod tests {
         assert_eq!(tools.iter().filter(|t| needs_no_workspace(t)).count(), 3);
         Arc::make_mut(&mut e.cfg).set_for_test(AGENT_TOOLS, "false");
         assert!(agent_tools(&e).is_empty());
+
+        let asking: Vec<_> = tools.into_iter().map(asking_for_workspace).collect();
+        let named = |name: &str| asking.iter().find(|t| t.definition["name"] == name).unwrap();
+        assert_eq!(asking.len(), 7);
+        assert_eq!(named(STATUS).definition["inputSchema"]["required"], Value::Null);
+        assert_eq!(
+            named("sonarless_scan").definition["inputSchema"]["required"],
+            json!(["workspace"])
+        );
+        assert_eq!(
+            named("sonarless_remote_sync").definition["inputSchema"]["required"],
+            json!(["workspace", "remote"])
+        );
+        let refused = (named("sonarless_scan").run)(&json!({})).unwrap_err().to_string();
+        assert!(
+            refused.starts_with("sonarless_scan works on one project: pass `workspace`"),
+            "{refused}"
+        );
     }
 
     #[test]
@@ -589,6 +642,8 @@ mod tests {
         let e = env(dir.path(), "x:1");
         add_remote(&e, &sonar.url);
         let refused = sync_text(&e, &json!({"remote": "work"})).unwrap_err().to_string();
+        let as_server = sync_text(&e, &json!({"server": "work"})).unwrap_err().to_string();
+        assert_eq!(refused, as_server);
         assert!(
             refused.contains("its only close match \"acme:billing\" was not synced"),
             "{refused}"
@@ -616,7 +671,7 @@ mod tests {
         );
         let unknown = sync_text(&e, &json!({"remote": "ci"})).unwrap_err().to_string();
         assert!(
-            unknown.starts_with("No remote named \"ci\". Adding a remote"),
+            unknown.starts_with("No remote named \"ci\": pass `remote`, one of work. Adding a remote"),
             "{unknown}"
         );
     }
@@ -635,7 +690,8 @@ mod tests {
         let mapped = "has it (as \"acme:billing\", saved with remote sync --key)\n";
         assert_eq!(project_text(&e), format!("{start}{mapped}"));
         let remotes = remote::load(&e.cfg).unwrap();
-        assert_eq!(probe(&remotes), ["reachable"]);
+        let reached: Vec<String> = reach(&remotes).iter().map(reach_text).collect();
+        assert_eq!(reached, ["reachable"]);
     }
 
     #[test]

@@ -5,7 +5,7 @@ mod site;
 
 use crate::config::env_var;
 use forward::Forward;
-pub use site::{Site, location};
+pub use site::{Site, location, redirect_problem};
 use std::net::IpAddr;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;

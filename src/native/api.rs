@@ -102,7 +102,7 @@ impl Server {
         let base = base.strip_suffix('/').unwrap_or(base);
         Self {
             base: base.into(),
-            site: http::Site::new(base, None),
+            site: http::Site::new(None),
         }
     }
 

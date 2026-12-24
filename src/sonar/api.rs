@@ -38,6 +38,17 @@ pub fn status_of(e: &anyhow::Error) -> Option<u16> {
     e.downcast_ref::<ApiError>().map(|e| e.status)
 }
 
+/// Whether a server can be used from here.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Reach {
+    /// It answers; whatever it says, auth is checked separately.
+    Up,
+    /// It answers with a redirect that is not followed: what to tell the user.
+    BadRedirect(String),
+    /// No answer: offline, VPN down.
+    Down,
+}
+
 type Params<'a> = &'a [(&'a str, &'a str)];
 
 impl Client {
@@ -58,7 +69,7 @@ impl Client {
         Self {
             base_url: base_url.into(),
             auth,
-            site: Arc::new(http::Site::new(base_url, Some(limit))),
+            site: Arc::new(http::Site::new(Some(limit))),
         }
     }
 
@@ -99,6 +110,14 @@ impl Client {
             status: String,
         }
         Ok(self.get::<Answer>("/api/system/status", &[])?.status)
+    }
+
+    /// Asks for the status without needing a token.
+    pub fn reach(&self) -> Reach {
+        match self.status() {
+            Err(e) if status_of(&e).is_none() => http::redirect_problem(&e).map_or(Reach::Down, Reach::BadRedirect),
+            _ => Reach::Up,
+        }
     }
 
     /// The server's version, if it says.

@@ -40,14 +40,15 @@ prints each as `PASS`, `WARN` or `FAIL` with the exact command that fixes it:
 | `config.project` | only when the project's `.sonarless.env` sets a machine-wide setting such as a port: a warning, since it is ignored there |
 | `config.<SETTING>` | only when a port setting is invalid: then it is the only check doctor runs ([configuration](configuration.md)) |
 
-It reaches only localhost and your remotes. `--json` prints
+It reaches only localhost and your remotes (and GitHub with `--check-latest`).
+`--json` prints
 `{schema, version, os, arch, checks: [{id, status, summary, fix}], overall}`;
 the `schema` number changes only if a field is removed or changes meaning.
 Agents get the same JSON from the read-only `sonarless_doctor` tool.
 
 `sonarless-mcp doctor --fix` lists the safe local repairs it found (register
 a client again, install or refresh skill copies, start the gateway or the
-server, install the login service), asks y/N and applies them; `--yes` skips
+server, install the login service, create a new local token), asks y/N and applies them; `--yes` skips
 the question, and without a terminal it is required. It never deletes
 containers, volumes or data.
 
@@ -112,9 +113,12 @@ link to report it privately ([SECURITY.md](../SECURITY.md)).
   read the gateway token from `SONARLESS_MCP_TOKEN`; export it in your shell
   profile (setup prints the line), open a new terminal and re-run setup
   ([AI clients](clients.md#gateway-token-and-autostart)).
-- **Tools require `projectKey` and the `sonarless_project` / `sonarless_scan`
-  tools are missing.** The client did not send its workspace. Run
-  `sonarless-mcp project` in the workspace and pass the key explicitly.
+- **Tools ask for a `workspace`.** The client serves several projects over one
+  connection, or did not say which project it is in: the agent passes the
+  absolute path of the project directory on each call
+  ([AI clients](clients.md)). Your home folder is not a project, nor is a
+  folder that only contains it, unless it has a `sonar-project.properties` or
+  `.sonarless.env`.
 - **Gateway problems.** Its log is `<cache dir>/gateway.log`;
   `sonarless-mcp ensure` starts it if it is not running.
 - **Your own `sonarqube` server entry.** Setup leaves it alone and registers as

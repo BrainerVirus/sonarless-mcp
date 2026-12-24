@@ -1,0 +1,94 @@
+{
+  "case": "ci-gate",
+  "model": "claude-haiku-5-5",
+  "key": "4-779405865eca99d4-24d181cff9111418-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 6,
+        "output": 585,
+        "cacheCreation": 8722,
+        "cacheRead": 51705
+      },
+      "costUSD": 0.0026871499999999997,
+      "durationMs": 17804,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "get_project_quality_gate_status",
+          "args": {
+            "projectKey": "demo-app",
+            "server": "work"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "No, the CI server does not show the quality gate passing. The gate status is **ERROR** for `demo-app` on the remote server (`http://sonar.example.com`).\n\nThe only failing condition is **`new_reliability_rating`**: the actual value is 3 (C), and the gate requires 1 (A) or better. So the new code added reliability issues, such as bugs.\n\nI didn't pass a branch, so this reflects the remote's default branch, which the server description says is `develop`. If CI runs on a different branch or a pull request, tell me which one and I'll check that instead.\n\nI can also list the open reliability issues on the remote to show what needs fixing."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 6,
+        "output": 463,
+        "cacheCreation": 8698,
+        "cacheRead": 51684
+      },
+      "costUSD": 0.00262114,
+      "durationMs": 18254,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "get_project_quality_gate_status",
+          "args": {
+            "projectKey": "demo-app",
+            "server": "work"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "No, the CI server shows the quality gate **failing** for `demo-app`. The gate status is `ERROR`.\n\nThe only failing condition is `new_reliability_rating`: the rating on new code is **3 (C)**, but the gate requires **1 (A)**. The query used the remote's default branch, `develop`.\n\nI can list the open reliability issues on the remote to show what is driving the C rating, if you want that."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 3,
+      "tokens": {
+        "input": 6,
+        "output": 556,
+        "cacheCreation": 8710,
+        "cacheRead": 51696
+      },
+      "costUSD": 0.00267016,
+      "durationMs": 17416,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": null,
+      "calls": [
+        {
+          "tool": "get_project_quality_gate_status",
+          "args": {
+            "projectKey": "demo-app",
+            "server": "work"
+          },
+          "exit": 0
+        }
+      ],
+      "answer": "No. The CI server (`work`, http://sonar.example.com) shows the quality gate for `demo-app` **failing**.\n\nThe one failing condition is `new_reliability_rating`: the rating is 3 (C), and the gate requires 1 (A) or better. That means the new code has reliability issues (bugs) worse than the gate allows.\n\nI queried the default branch without specifying one, so this reflects the server's default analysis, which the tool notes is `develop`. If you meant a different branch or a pull request, tell me which and I'll check that one. I can also pull the open reliability issues from the remote to see what's driving the rating."
+    }
+  ]
+}

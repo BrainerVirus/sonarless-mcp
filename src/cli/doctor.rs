@@ -4,12 +4,13 @@ use super::status::other_config;
 use super::{Env, Verb};
 use crate::clients::skill::{self, Registry};
 use crate::clients::{self, Client, Needs, SetupOptions, autostart, json};
-use crate::config::{self, PortError, env_var};
+use crate::config::{self, GATEWAY_PATH, PortError, env_var};
+use crate::http::redirect_problem;
 use crate::idle::procs;
 use crate::mcp::cds;
 use crate::mcp::gateway::{self, GatewayState};
 use crate::remote::{self, Remote};
-use crate::sonar::api::status_of;
+use crate::sonar::api::{Reach, status_of};
 use crate::update::{self, ARCH, Http, OS, Release};
 use crate::{docker, files};
 use anyhow::{Context, Result, anyhow, bail};
@@ -1021,7 +1022,11 @@ impl Probes<'_> {
     }
 
     fn accepts(&self, url: &str, token: &str) -> Result<bool> {
-        crate::sonar::Client::within(url, token, "", self.limit(PROBE_LIMIT)).check_auth()
+        self.client(url, token).check_auth()
+    }
+
+    fn client(&self, url: &str, token: &str) -> crate::sonar::Client {
+        crate::sonar::Client::within(url, token, "", self.limit(PROBE_LIMIT))
     }
 
     fn check_remotes(&self) -> Vec<Check> {
@@ -1048,12 +1053,25 @@ impl Probes<'_> {
         if token.is_empty() {
             return Check::fail(id, format!("{name}: no token stored"), new_token);
         }
-        match self.accepts(url, &token) {
+        // The status is what every other command asks first.
+        let accepted = self.accepts(url, &token);
+        let reach = accepted.is_ok().then(|| self.client(url, "").reach());
+        match accepted {
+            Ok(_) if let Some(Reach::BadRedirect(why)) = reach => Check::fail(
+                id,
+                format!("{name}: {why}"),
+                format!("sonarless-mcp remote update {name} --url <url>"),
+            ),
             Ok(true) => Check::pass(id, format!("{name} ({url}) reachable; token accepted")),
             Ok(false) => Check::fail(id, format!("{name} ({url}) rejects the stored token"), new_token),
             Err(e) if status_of(&e).is_some() => {
                 Check::warn(id, format!("{name} ({url}) answered {e}"), "sonarless-mcp remote list")
             }
+            Err(e) if let Some(why) = redirect_problem(&e) => Check::fail(
+                id,
+                format!("{name}: {why}"),
+                format!("sonarless-mcp remote update {name} --url <url>"),
+            ),
             Err(_) => Check::warn(
                 id,
                 format!("{name} ({url}) unreachable right now (VPN or network down?)"),
@@ -1174,13 +1192,16 @@ impl Machine<'_> {
         let gateway = self.probes.e.cfg.gateway_url();
         let check = |client: Client| {
             let entry = client.entry(env);
-            if entry.is_none() && !client.detected(env) {
+            let unreadable = client.unreadable(env);
+            if entry.is_none() && unreadable.is_none() && !client.detected(env) {
                 return None;
             }
             let (id, label) = (format!("client.{}", client.id()), client.label());
             // A registered client keeps its transport: a stdio entry is rewritten as a
             // stdio entry, never switched to direct HTTP behind the user's back.
-            let stdio = entry.as_ref().is_some_and(|e| !e.contains(&gateway));
+            let stdio = entry
+                .as_ref()
+                .is_some_and(|e| !(e.contains("//127.0.0.1:") && e.contains(GATEWAY_PATH)));
             let register = |summary: String| {
                 let flag = if stdio { " --stdio" } else { "" };
                 let fix = format!(
@@ -1190,6 +1211,10 @@ impl Machine<'_> {
                 Check::warn(id.clone(), summary, fix).repaired_by(Repair::Register { client, stdio })
             };
             let Some(entry) = entry else {
+                if let Some(why) = unreadable {
+                    let fix = "check the sonarqube entry in that file by hand";
+                    return Some(Check::warn(id, format!("{label}: {why}"), fix));
+                }
                 return Some(register(format!(
                     "{label} is installed but sonarless-mcp is not registered in it"
                 )));
@@ -1199,6 +1224,16 @@ impl Machine<'_> {
                 && !binaries.iter().any(|b| resolved(Path::new(b)) == *exe)
             {
                 return Some(register(format!("{label}'s entry runs {first}, not {exe}")));
+            }
+            if !stdio && !entry.contains(&gateway) {
+                return Some(register(format!(
+                    "{label}'s entry does not connect to the gateway at {gateway}"
+                )));
+            }
+            if client.names_one_workspace_for_all(&entry) {
+                return Some(register(format!(
+                    "{label}'s entry names the folder {label} was started in as every project's"
+                )));
             }
             let how = if stdio {
                 "stdio bridge"
@@ -1996,6 +2031,58 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("PASS  client.cursor"), "{out}");
+    }
+
+    #[test]
+    fn an_opencode_entry_with_one_folder_for_all_projects_is_rewritten() {
+        let f = Fixture::new(FakeDocker::default());
+        let url = f.cfg.gateway_url();
+        f.home.write(
+            ".config/opencode/opencode.json",
+            &format!(
+                r#"{{"mcp": {{"sonarqube": {{"url": "{url}", "x": "sonarless-mcp",
+                "headers": {{"X-Sonarless-Workspace": "{{env:PWD}}"}}}}}}}}"#
+            ),
+        );
+        expect(
+            f.report().check("client.opencode"),
+            Warn,
+            "names the folder opencode was started in as every project's",
+            "sonarless-mcp setup --clients opencode, then restart opencode",
+        );
+    }
+
+    #[test]
+    fn an_entry_for_an_old_gateway_port_stays_a_direct_one() {
+        let f = Fixture::new(FakeDocker::default());
+        let entry = r#"{"mcpServers": {"sonarqube": {"url": "http://127.0.0.1:1/sonarless-mcp"}}}"#;
+        f.home.write(".cursor/mcp.json", entry);
+        let r = f.report();
+        let (client, stdio) = (Client::Cursor, false);
+        assert_eq!(
+            r.check("client.cursor").repair,
+            Some(Repair::Register { client, stdio })
+        );
+        assert!(
+            r.check("client.cursor")
+                .summary
+                .contains("does not connect to the gateway at")
+        );
+    }
+
+    #[test]
+    fn a_commented_config_is_not_called_unregistered() {
+        let f = Fixture::new(FakeDocker::default());
+        f.home.write(
+            ".config/opencode/opencode.json",
+            "{ // mine\n\"mcp\": {\"sonarqube\": {\"command\": [\"/b/sonarless-mcp\"]}}}",
+        );
+        expect(
+            f.report().check("client.opencode"),
+            Warn,
+            "only plain JSON is edited",
+            "by hand",
+        );
     }
 
     #[test]

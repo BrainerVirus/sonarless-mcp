@@ -276,6 +276,25 @@ fn a_call_is_routed_on_its_workspace_argument() {
 }
 
 #[test]
+fn a_client_started_outside_any_project_is_asked_for_one() {
+    let s = serve(up);
+    let ws = s.workspace();
+    let disk = s.dir.path().ancestors().last().unwrap().to_string_lossy().into_owned();
+    let header = [(WORKSPACE_HEADER, disk.as_str())];
+    let list = s.post(LIST, &header).1;
+    assert!(list.contains("Defaults to the project in `workspace`"), "{list}");
+    let list: Value = serde_json::from_str(&list).unwrap();
+    assert!(list["result"]["tools"][0]["inputSchema"]["properties"]["workspace"].is_object());
+    assert_eq!(
+        s.reached(json!({"workspace": ws}), &header),
+        json!({"projectKey": "acme_web"})
+    );
+    let refused = s.call(json!({"workspace": disk}), &header).to_string();
+    assert!(refused.contains("whole disk, not a project"), "{refused}");
+    assert_eq!(*lock(&s.workspaces), ["", ws.as_str()]);
+}
+
+#[test]
 fn a_request_counts_as_activity() {
     let s = serve(up);
     s.post(LIST, &[]);

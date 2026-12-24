@@ -215,14 +215,22 @@ fn lookup(text: &str, path: &[&str]) -> Option<String> {
     }
 }
 
+/// Why a file that mentions `name` cannot be read as JSON, if it cannot.
+pub fn unreadable(file: &Path, name: &str) -> Option<anyhow::Error> {
+    let text = read(file).ok().filter(|text| text.contains(name))?;
+    parse(&text).err()?;
+    parse_file(file, &text).err()
+}
+
 /// The raw JSON of section.name, if present.
 pub fn entry(file: &Path, section: &str, name: &str) -> Option<String> {
     lookup(&read(file).ok()?, &path_of(section, name))
 }
 
-/// The members of a file's section, raw.
+/// The members of a file's section ("mcp.servers" is one in another), raw.
 pub fn section(file: &Path, name: &str) -> Option<Vec<String>> {
-    let section = lookup(&read(file).ok()?, &[name])?;
+    let path: Vec<_> = name.split('.').collect();
+    let section = lookup(&read(file).ok()?, &path)?;
     let members = parse(&section).ok()?;
     Some(members.into_iter().map(|(_, v)| v.into_owned()).collect())
 }

@@ -254,7 +254,7 @@ fn wait_processed(
     say!(out, "  dashboard: {url}/dashboard?id={key}");
     say!(
         out,
-        "  issues:    the MCP tool search_sonar_issues, or {url}/project/issues?id={key}&resolved=false"
+        "  issues:    the MCP tool search_sonar_issues_in_projects, or {url}/project/issues?id={key}&resolved=false"
     );
     Ok(ScanResult { gate })
 }

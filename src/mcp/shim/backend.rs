@@ -4,7 +4,7 @@ use crate::native;
 use crate::project::Project;
 use crate::remote::{self, Found};
 use crate::sonar::Client;
-use crate::sonar::api::status_of;
+use crate::sonar::api::Reach;
 use anyhow::{Context, Result};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -48,9 +48,9 @@ pub struct Backend {
 /// What a backend learned while running.
 #[derive(Default)]
 pub struct State {
-    /// Whether the server answered, and when it was asked. Held during the probe:
+    /// How the server answered, and when it was asked. Held during the probe:
     /// concurrent calls share one.
-    probe: Mutex<Option<(Instant, bool)>>,
+    probe: Mutex<Option<(Instant, Reach)>>,
     /// Held during a boot: concurrent calls must not start the containers twice.
     boot: Mutex<()>,
     ready: AtomicBool,
@@ -87,21 +87,21 @@ impl Backend {
     /// Checks that a remote server answers, with a short timeout.
     pub fn reachable(&self) -> Result<(), String> {
         let mut probe = lock(&self.state.probe);
-        let up = match *probe {
-            Some((at, up)) if at.elapsed() < PROBE_TTL => up,
+        let reach = match &*probe {
+            Some((at, reach)) if at.elapsed() < PROBE_TTL => reach.clone(),
             _ => {
-                let asked = Client::within(&self.api_url, "", "", Duration::from_secs(3)).status();
-                // Any HTTP answer will do; auth is checked separately.
-                let up = asked.map_or_else(|e| status_of(&e).is_some(), |_| true);
-                *probe = Some((Instant::now(), up));
-                up
+                let reach = Client::within(&self.api_url, "", "", Duration::from_secs(3)).reach();
+                *probe = Some((Instant::now(), reach.clone()));
+                reach
             }
         };
-        if up {
-            return Ok(());
-        }
+        let why = match reach {
+            Reach::Up => return Ok(()),
+            Reach::BadRedirect(why) => format!("cannot be used: {why}"),
+            Reach::Down => "is unreachable right now (VPN or network down?)".into(),
+        };
         Err(format!(
-            "server {:?} ({}) is unreachable right now (VPN or network down?); the local server still works",
+            "server {:?} ({}) {why}; the local server still works",
             self.name, self.api_url
         ))
     }

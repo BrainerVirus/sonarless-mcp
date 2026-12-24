@@ -15,7 +15,7 @@ Measured on 2026-11-25: Linux 6.8, 14 cores, 31 GiB RAM, Docker 29.10, SonarQube
 |---|---|---|
 | Is a 256m Elasticsearch heap enough for a large repo? | Yes. No OutOfMemoryError, no full GC, live old generation at most 72 MiB; same compute-engine time as 384m | `SONARLESS_SEARCH_HEAP=256m` kept |
 | Where does the MCP JVM's memory outside the heap go? | Class metadata (71 MiB) and symbols (34 MiB) for 14.5k loaded classes; code cache 13 MiB; 82 threads 8 MiB | `SONARLESS_MCP_JAVA_OPTS` kept |
-| What does the native MCP engine save? | First tool call 35 ms after process start instead of 5.5 s (median, MCP container stopped); no MCP container (178 MiB) and no 572 MB image; the bridge process is the same size (~26 MiB either way) | `SONARLESS_MCP_ENGINE=java` kept until the native engine has had more use; see [Native MCP engine](#native-mcp-engine) |
+| What does the native MCP engine save? | First tool call 35 ms after process start instead of 5.5 s (median, MCP container stopped); no MCP container (178 MiB) and no 572 MB image; no extra process (the bridge itself: [Go against Rust](#go-against-rust)) | `SONARLESS_MCP_ENGINE=native` is the default, `java` stays selectable; see [Native MCP engine](#native-mcp-engine) |
 | Does a JDK AOT cache speed up a SonarQube restart? | Yes: ready in 19.4 s instead of 30.2 s (median of 4 restarts each, alternating), web server RSS 22 MiB lower; only the web server and compute engine can use one | `SONARLESS_SERVER_AOT=true`: each JVM writes its cache when the server stops, the next start maps it; see [AOT cache](#sonarqube-restart-jdk-aot-cache) |
 | Can SonarQube's JVMs use less memory under a scan? | Candidates save about 370 MiB at the peak (launcher -86 MiB, compute engine -221 MiB), but one run each showed a slower compute engine (16.4 s against 13.4 s) and the launcher's old generation near its cap | Nothing shipped; see [Server memory](#sonarqube-server-memory) |
 | What did moving from Go to Rust save? | Nine open clients' stdio bridges: 11.2 MiB instead of 34.8 MiB together; the gateway 6.6 MiB instead of 12.4 | Rust since v0.25; see [Go against Rust](#go-against-rust) |
@@ -236,7 +236,7 @@ The native engine is the default; `java` stays selectable
 | First tool call, MCP container stopped | 5.5 s | 0.035 s | ~157x |
 | `initialize` answered, container stopped | 3.0 s | 0.022 s | ~136x |
 | First tool call, container running | 0.06 s | 0.035 s | ~1.7x |
-| MCP tools' memory | 178 MiB (container) | 0 extra (in the ~26 MiB bridge) | 178 MiB less |
+| MCP tools' memory | 178 MiB (container) | 0 extra (answered inside the bridge or gateway) | 178 MiB less |
 | Image to download | 572 MB | none | 572 MB less |
 | 36-call session | 1.43 s | 1.33 s | ~1.1x |
 

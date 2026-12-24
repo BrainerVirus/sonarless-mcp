@@ -40,6 +40,7 @@ impl Request {
 
 pub enum Answer {
     Body(u16, &'static str, String),
+    Redirect(&'static str),
     /// Closes the connection without an answer.
     Drop,
 }
@@ -99,8 +100,13 @@ fn answer(stream: TcpStream, handler: &dyn Fn(&Request) -> Answer) -> Option<()>
             headers,
             body: String::from_utf8(body).unwrap(),
         };
-        let Answer::Body(status, kind, body) = handler(&request) else {
-            return None;
+        let (status, kind, body) = match handler(&request) {
+            Answer::Body(status, kind, body) => (status, kind, body),
+            Answer::Redirect(to) => {
+                write!(output, "HTTP/1.1 302 X\r\nLocation: {to}\r\nContent-Length: 0\r\n\r\n").ok()?;
+                continue;
+            }
+            Answer::Drop => return None,
         };
         write!(
             output,

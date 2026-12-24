@@ -1,0 +1,97 @@
+{
+  "case": "upgrade-check",
+  "model": "claude-haiku-5-5",
+  "key": "4-bd05bb69d40ee6b4-24d181cff9111418-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 254,
+        "cacheCreation": 8281,
+        "cacheRead": 31494
+      },
+      "costUSD": 0.0022316400000000004,
+      "durationMs": 6531,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp upgrade --check"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "upgrade",
+            "--check"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "Yes. You have sonarless-mcp v0.14.2 installed, and v0.15.0 is available. I only ran the check, so nothing was installed. To upgrade, run `sonarless-mcp upgrade`. Installed binaries also upgrade themselves a day after a release."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 252,
+        "cacheCreation": 8277,
+        "cacheRead": 31492
+      },
+      "costUSD": 0.0022298200000000004,
+      "durationMs": 5486,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp upgrade --check"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "upgrade",
+            "--check"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "Yes. You have sonarless-mcp v0.14.2 installed, and v0.15.0 is available. I only ran the check, so nothing is installed. To upgrade, run `sonarless-mcp upgrade`. Installed binaries also upgrade themselves a day after a release."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 2,
+      "tokens": {
+        "input": 4,
+        "output": 281,
+        "cacheCreation": 8278,
+        "cacheRead": 31492
+      },
+      "costUSD": 0.0022445200000000007,
+      "durationMs": 15286,
+      "skillLoaded": false,
+      "skillListed": true,
+      "mcpConnected": true,
+      "commands": [
+        "sonarless-mcp upgrade --check"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "upgrade",
+            "--check"
+          ],
+          "exit": 0
+        }
+      ],
+      "answer": "Yes. You have sonarless-mcp v0.14.2 installed, and v0.15.0 is available. I ran `sonarless-mcp upgrade --check` only, so nothing was installed.\n\nThe output says installed binaries also upgrade themselves a day after a release. If you want v0.15.0 now, run `sonarless-mcp upgrade` in your terminal."
+    }
+  ]
+}
