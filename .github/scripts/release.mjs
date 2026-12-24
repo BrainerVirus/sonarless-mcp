@@ -23,8 +23,13 @@ if (!dryRun && (!context.envCi.isCi || context.envCi.isPr)) {
 let configured;
 try {
   configured = await resolveConfig(context, { dryRun }, { buildPlugins: true });
+  const names = configured.options.plugins.map((plugin) => [plugin].flat()[0]);
+  if (!names.includes("@semantic-release/github")) {
+    throw new Error("No @semantic-release/github in .releaserc.json: this would tag a version and publish nothing.");
+  }
 } catch (error) {
-  console.error(error.message);
+  const tokens = [env.GITHUB_TOKEN, env.GH_TOKEN].filter(Boolean);
+  console.error(tokens.reduce((text, token) => text.replaceAll(token, "[secure]"), error.message));
   process.exit(1);
 }
 context.options = configured.options;
