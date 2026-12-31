@@ -15,7 +15,8 @@ The pieces:
 | `.github/workflows/workflows.yml` | when `.github/` changes: actionlint, and zizmor's security audit with `.github/zizmor.yml` (every action pinned to a commit) |
 | `.github/workflows/dependabot-automerge.yml` | turns on auto-merge (squash) for Dependabot's minor and patch PRs; labels the rest `needs-review` |
 | `.github/workflows/upstream.yml` + `scripts/upstream/` | daily: checks SonarQube, the scanner image, Rust, the SonarQube MCP server and cosign; smoke-tests the result live; compares the latest MCP image's tools with the native engine's; opens the `deps/upstream` PR or issues |
-| `.github/workflows/ci-failure-issue.yml` | when `ci` fails on a `dependabot/*` or `deps/upstream` branch, opens one issue for that branch; closes it when CI passes there again |
+| `.github/workflows/vulnerabilities.yml` | Mondays, and when crates or Go code change: cargo-deny on the crates (advisories, licences, sources, bans; `deny.toml`) and govulncheck on the Go tools |
+| `.github/workflows/ci-failure-issue.yml` | when `ci` fails on a `dependabot/*` or `deps/upstream` branch, or `vulnerabilities` on `main`, opens one issue for that branch; closes it when the workflow passes there again |
 
 ## Decision table
 
@@ -58,6 +59,12 @@ depends on it.
   failed smoke test closes the `deps/upstream` PR and opens no new one; a red
   CI run keeps that Dependabot or `deps/upstream` PR from auto-merging (the
   ruleset requires CI). The issue closes itself once a later run passes.
+- A `vulnerabilities fails on main` issue: update the crate it names. Dependabot
+  opens such a PR only for advisories in GitHub's own database, which can lack
+  one that RustSec has. If there is no fix yet, ignore the advisory in
+  `deny.toml` with the reason. A finding of govulncheck is in Go's standard
+  library, the tools' only dependency: raise the `go` line in go.mod. The check
+  is not required, so it blocks no merge.
 - `needs-review` Dependabot PRs.
 - Review issues for new features: close them once read; a closed review
   issue is never reopened or opened again for the same version line.
@@ -147,8 +154,9 @@ Every run can be repeated without duplicating anything:
   for cosign). Open or closed, an existing one means "already
   noticed".
 - Break issues: one per item and version. A smoke break is keyed by the pins
-  it tried (SonarQube, scanner, MCP image); a CI break by its branch. A repeat
-  failure comments once per run; a failure after it was closed reopens it.
+  it tried (SonarQube, scanner, MCP image); a failed workflow by its name and
+  branch. A repeat failure comments once per run; a failure after it was closed
+  reopens it.
 - The tool drift issue: one, keyed
   `<!-- upstream:kind=drift;item=sonarqube-mcp-tools;version=default-toolsets -->`,
   with a fingerprint of the difference

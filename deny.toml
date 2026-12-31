@@ -1,0 +1,47 @@
+# What .github/workflows/vulnerabilities.yml accepts of the crates
+# sonarless-mcp is built from (cargo-deny).
+
+[graph]
+# The release platforms (.github/workflows/build.yml).
+targets = [
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-gnu",
+    "aarch64-pc-windows-gnullvm",
+]
+
+[advisories]
+# Ignore one only with an `id` and a `reason`.
+ignore = []
+
+[licenses]
+# All may go into an MIT binary. A new one needs a look.
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+# MPL-2.0 covers only its own files, which are used unchanged.
+exceptions = [{ crate = "option-ext", allow = ["MPL-2.0"] }]
+
+[licenses.private]
+ignore = true
+
+[bans]
+# Two versions of a crate cost size, not safety; `cargo tree -d` lists them.
+multiple-versions = "allow"
+wildcards = "deny"
+deny = [
+    { crate = "openssl-sys", reason = "TLS is rustls; a system library would break the static build" },
+    { crate = "native-tls", reason = "TLS is rustls" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

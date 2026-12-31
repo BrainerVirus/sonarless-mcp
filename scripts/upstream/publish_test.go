@@ -254,18 +254,18 @@ func TestCIResult(t *testing.T) {
 	f := newFakeGH()
 	g, _ := testGitHub(f)
 	branch := "dependabot/go_modules/golang.org/x/term-0.49.0"
-	if err := ciResult(g, branch, "failure", "u1"); err != nil {
+	if err := ciResult(g, "ci", branch, "failure", "u1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ciResult(g, branch, "failure", "u2"); err != nil {
+	if err := ciResult(g, "ci", branch, "failure", "u2"); err != nil {
 		t.Fatal(err)
 	}
-	if f.count("gh issue create --title CI fails on "+branch) != 1 || len(f.comments[1]) != 1 {
+	if f.count("gh issue create --title ci fails on "+branch) != 1 || len(f.comments[1]) != 1 {
 		t.Fatalf("writes %q comments %v", f.writes, f.comments)
 	}
 	// Other branches and conclusions are ignored.
 	for _, c := range [][2]string{{"feat/x", "failure"}, {branch, "cancelled"}} {
-		if err := ciResult(g, c[0], c[1], "u"); err != nil {
+		if err := ciResult(g, "ci", c[0], c[1], "u"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -273,17 +273,51 @@ func TestCIResult(t *testing.T) {
 		t.Errorf("ignored runs opened issues: %v", f.issues)
 	}
 	// A pass on another branch leaves it open; a pass on its branch closes it.
-	if err := ciResult(g, upstreamPR, "success", "u3"); err != nil {
+	if err := ciResult(g, "ci", upstreamPR, "success", "u3"); err != nil {
 		t.Fatal(err)
 	}
 	if f.issue(1)["state"] != "open" {
 		t.Error("a pass on another branch closed the issue")
 	}
-	if err := ciResult(g, branch, "success", "u4"); err != nil {
+	if err := ciResult(g, "ci", branch, "success", "u4"); err != nil {
 		t.Fatal(err)
 	}
 	if f.issue(1)["state"] != "closed" || len(f.comments[1]) != 2 {
 		t.Errorf("state %v comments %q", f.issue(1)["state"], f.comments[1])
+	}
+}
+
+func TestCIResultOnMain(t *testing.T) {
+	f := newFakeGH()
+	g, _ := testGitHub(f)
+	report := func(workflow, branch, conclusion, url string) {
+		t.Helper()
+		if err := ciResult(g, workflow, branch, conclusion, url); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A dependency branch may merge while vulnerabilities fails: no issue for it.
+	report("vulnerabilities", "dependabot/cargo/zip-9.1.0", "failure", "u1")
+	if len(f.issues) != 0 {
+		t.Fatalf("a dependency branch opened an issue: %q", f.writes)
+	}
+	report("vulnerabilities", "main", "failure", "u2")
+	report("vulnerabilities", "main", "failure", "u3")
+	if f.count("gh issue create --title vulnerabilities fails on main") != 1 || len(f.issues) != 1 {
+		t.Fatalf("want one issue: %q", f.writes)
+	}
+	report("ci", upstreamPR, "failure", "u4")
+	report("ci", upstreamPR, "success", "u5")
+	if f.issue(1)["state"] != "open" || f.issue(2)["state"] != "closed" {
+		t.Errorf("a pass closes only its own issue: main %v, ci %v", f.issue(1)["state"], f.issue(2)["state"])
+	}
+	// Issues opened before the workflow was part of the key still match.
+	if body := fmt.Sprint(f.issue(2)["body"]); !strings.Contains(body, "item=ci;version="+upstreamPR+" ") {
+		t.Errorf("the marker of ci changed: %s", body)
+	}
+	report("vulnerabilities", "main", "success", "u6")
+	if f.issue(1)["state"] != "closed" {
+		t.Error("a pass on main left its issue open")
 	}
 }
 
