@@ -1,8 +1,8 @@
 name: ci-failure-issue
 
-# Watches ci and vulnerabilities on main and the dependency branches
-# (dependabot/*, deps/upstream): a failure opens one upstream-break issue per
-# workflow and branch, a later pass closes it. The logic is in scripts/upstream
+# Watches ci on the dependency branches (dependabot/*, deps/upstream) and
+# vulnerabilities on main: a failure opens one upstream-break issue per workflow
+# and branch, a later pass closes it. The logic is in scripts/upstream
 # (ci-result) and unit-tested; see docs/automation.md.
 #
 # workflow_run runs with this repository's default-branch code and token, never
@@ -29,6 +29,10 @@ jobs:
     permissions:
       contents: read
       issues: write
+    # One at a time per workflow and branch, or two failures open two issues.
+    concurrency:
+      group: ci-failure-issue-${{ github.event.workflow_run.name }}-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

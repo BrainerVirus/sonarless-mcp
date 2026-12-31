@@ -16,7 +16,7 @@ The pieces:
 | `.github/workflows/dependabot-automerge.yml` | turns on auto-merge (squash) for Dependabot's minor and patch PRs; labels the rest `needs-review` |
 | `.github/workflows/upstream.yml` + `scripts/upstream/` | daily: checks SonarQube, the scanner image, Rust, the SonarQube MCP server and cosign; smoke-tests the result live; compares the latest MCP image's tools with the native engine's; opens the `deps/upstream` PR or issues |
 | `.github/workflows/vulnerabilities.yml` | Mondays, and when crates or Go code change: cargo-deny on the crates (advisories, licences, sources, bans; `deny.toml`) and govulncheck on the Go tools |
-| `.github/workflows/ci-failure-issue.yml` | when `ci` or `vulnerabilities` fails on `main`, a `dependabot/*` branch or `deps/upstream`, opens one issue per workflow and branch; closes it when the workflow passes there again |
+| `.github/workflows/ci-failure-issue.yml` | when `ci` fails on a `dependabot/*` or `deps/upstream` branch, or `vulnerabilities` on `main`, opens one issue for that branch; closes it when the workflow passes there again |
 
 ## Decision table
 
@@ -62,7 +62,9 @@ depends on it.
 - A `vulnerabilities fails on main` issue: update the crate it names. Dependabot
   opens such a PR only for advisories in GitHub's own database, which can lack
   one that RustSec has. If there is no fix yet, ignore the advisory in
-  `deny.toml` with the reason. Its check is not required, so it blocks no merge.
+  `deny.toml` with the reason. A finding of govulncheck is in Go's standard
+  library, the tools' only dependency: raise the `go` line in go.mod. The check
+  is not required, so it blocks no merge.
 - `needs-review` Dependabot PRs.
 - Review issues for new features: close them once read; a closed review
   issue is never reopened or opened again for the same version line.

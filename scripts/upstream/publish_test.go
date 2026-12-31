@@ -290,26 +290,32 @@ func TestCIResult(t *testing.T) {
 func TestCIResultOnMain(t *testing.T) {
 	f := newFakeGH()
 	g, _ := testGitHub(f)
-	branch := "dependabot/cargo/zip-9.1.0"
-	for _, r := range [][3]string{
-		{"vulnerabilities", "main", "failure"},
-		{"vulnerabilities", branch, "failure"},
-		{"ci", "main", "success"}, // another workflow's pass closes nothing
-		{"vulnerabilities", branch, "success"},
-	} {
-		if err := ciResult(g, r[0], r[1], r[2], "https://run/"+r[1]); err != nil {
+	report := func(workflow, branch, conclusion, url string) {
+		t.Helper()
+		if err := ciResult(g, workflow, branch, conclusion, url); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if f.count("gh issue create --title vulnerabilities fails on main") != 1 || len(f.issues) != 2 {
-		t.Fatalf("want one issue per branch: %q", f.writes)
+	// A dependency branch may merge while vulnerabilities fails: no issue for it.
+	report("vulnerabilities", "dependabot/cargo/zip-9.1.0", "failure", "u1")
+	if len(f.issues) != 0 {
+		t.Fatalf("a dependency branch opened an issue: %q", f.writes)
 	}
+	report("vulnerabilities", "main", "failure", "u2")
+	report("vulnerabilities", "main", "failure", "u3")
+	if f.count("gh issue create --title vulnerabilities fails on main") != 1 || len(f.issues) != 1 {
+		t.Fatalf("want one issue: %q", f.writes)
+	}
+	report("ci", upstreamPR, "failure", "u4")
+	report("ci", upstreamPR, "success", "u5")
 	if f.issue(1)["state"] != "open" || f.issue(2)["state"] != "closed" {
-		t.Errorf("main %v, %s %v", f.issue(1)["state"], branch, f.issue(2)["state"])
+		t.Errorf("a pass closes only its own issue: main %v, ci %v", f.issue(1)["state"], f.issue(2)["state"])
 	}
-	if err := ciResult(g, "vulnerabilities", "main", "success", "https://run/fixed"); err != nil {
-		t.Fatal(err)
+	// Issues opened before the workflow was part of the key still match.
+	if body := fmt.Sprint(f.issue(2)["body"]); !strings.Contains(body, "item=ci;version="+upstreamPR+" ") {
+		t.Errorf("the marker of ci changed: %s", body)
 	}
+	report("vulnerabilities", "main", "success", "u6")
 	if f.issue(1)["state"] != "closed" {
 		t.Error("a pass on main left its issue open")
 	}

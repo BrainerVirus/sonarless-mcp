@@ -115,11 +115,25 @@ func publish(g *github, git gitOps, p Plan, s SmokeResult, drift *DriftReport, r
 	return errors.Join(errs...)
 }
 
-// ciResult tracks a workflow on main and the dependency branches: a failure
-// upserts one break issue per workflow and branch, a later success closes it.
+// watched says whether a workflow's results on branch are tracked: ci on the
+// branches whose PRs merge themselves, vulnerabilities on main. It is not a
+// required check, so a branch can merge while it fails and never run it again,
+// which would leave the branch's issue open.
+func watched(workflow, branch string) bool {
+	switch workflow {
+	case "ci":
+		return strings.HasPrefix(branch, "dependabot/") || branch == upstreamPR
+	case "vulnerabilities":
+		return branch == "main"
+	}
+	return false
+}
+
+// ciResult tracks a watched workflow: a failure upserts one break issue per
+// workflow and branch, a later success closes it.
 func ciResult(g *github, workflow, branch, conclusion, runURL string) error {
-	if !strings.HasPrefix(branch, "dependabot/") && branch != upstreamPR && branch != "main" {
-		g.log("ignoring branch %q", branch)
+	if !watched(workflow, branch) {
+		g.log("ignoring %q on branch %q", workflow, branch)
 		return nil
 	}
 	if conclusion != "failure" && conclusion != "success" {
@@ -135,7 +149,7 @@ func ciResult(g *github, workflow, branch, conclusion, runURL string) error {
 		return g.resolveBreaks(all, func(x key) bool { return x == k },
 			"`"+workflow+"` passed on `"+branch+"`: "+runURL+". Closing.", runURL)
 	}
-	what := "Fix the branch, or close its PR."
+	what := "Its auto-merge waits until CI is green. Fix the branch, or close its PR."
 	if branch == "main" {
 		what = "main is red: fix it there."
 	}
