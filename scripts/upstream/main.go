@@ -7,7 +7,7 @@
 //	go run ./scripts/upstream check [--dry-run] [--apply] [--plan FILE]
 //	go run ./scripts/upstream smoke --binary PATH [--report FILE] [--drift FILE]
 //	go run ./scripts/upstream publish --plan FILE --smoke FILE [--drift FILE] [--dry-run]
-//	go run ./scripts/upstream ci-result --branch B --conclusion C --run-url U
+//	go run ./scripts/upstream ci-result --workflow W --branch B --conclusion C --run-url U
 package main
 
 import (
@@ -237,13 +237,14 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return publish(g, git, p, s, drift, runURL())
 
 	case "ci-result":
-		branch := fs.String("branch", "", "head branch of the ci run")
-		conclusion := fs.String("conclusion", "", "conclusion of the ci run")
-		url := fs.String("run-url", "", "URL of the ci run")
+		workflow := fs.String("workflow", "ci", "name of the workflow that ran")
+		branch := fs.String("branch", "", "head branch of the run")
+		conclusion := fs.String("conclusion", "", "conclusion of the run")
+		url := fs.String("run-url", "", "URL of the run")
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
-		return ciResult(gh(), *branch, *conclusion, *url)
+		return ciResult(gh(), *workflow, *branch, *conclusion, *url)
 	}
 	return fmt.Errorf("unknown command %q", cmd)
 }

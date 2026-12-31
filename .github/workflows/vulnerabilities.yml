@@ -1,0 +1,54 @@
+name: vulnerabilities
+
+# cargo-deny checks the crates sonarless-mcp ships (advisories, licences,
+# sources, bans; deny.toml), and govulncheck the vulnerabilities the Go tools
+# reach. New advisories appear without any change here, so it also runs
+# weekly; a code or dependency change runs it at once. A failure on main opens
+# an issue (ci-failure-issue.yml).
+on:
+  push:
+    branches: [main]
+    paths: ["**.go", "go.mod", "Cargo.toml", "Cargo.lock", "deny.toml", ".github/workflows/vulnerabilities.yml"]
+  pull_request:
+    paths: ["**.go", "go.mod", "Cargo.toml", "Cargo.lock", "deny.toml", ".github/workflows/vulnerabilities.yml"]
+  schedule:
+    - cron: "11 5 * * 1" # Mondays 05:11 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vulnerabilities-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_DENY_VERSION: 0.22.3
+  GOVULNCHECK_VERSION: v1.11.0
+
+jobs:
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30 # it builds cargo-deny when the cache has none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Only cargo-deny, at the version above.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: cargo-deny-${{ env.CARGO_DENY_VERSION }}
+          cache-targets: false
+          cache-directories: .cargo-deny
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: cargo-deny
+        run: |
+          [ -x .cargo-deny/bin/cargo-deny ] || cargo install --quiet --locked --root .cargo-deny "cargo-deny@$CARGO_DENY_VERSION"
+          .cargo-deny/bin/cargo-deny --locked check
+      - name: govulncheck
+        if: ${{ !cancelled() }}
+        run: go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" ./...

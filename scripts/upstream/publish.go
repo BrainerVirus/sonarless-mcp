@@ -115,10 +115,10 @@ func publish(g *github, git gitOps, p Plan, s SmokeResult, drift *DriftReport, r
 	return errors.Join(errs...)
 }
 
-// ciResult tracks CI on dependency branches: a failure upserts one break
-// issue per branch, a later success closes it.
-func ciResult(g *github, branch, conclusion, runURL string) error {
-	if !strings.HasPrefix(branch, "dependabot/") && branch != upstreamPR {
+// ciResult tracks a workflow on main and the dependency branches: a failure
+// upserts one break issue per workflow and branch, a later success closes it.
+func ciResult(g *github, workflow, branch, conclusion, runURL string) error {
+	if !strings.HasPrefix(branch, "dependabot/") && branch != upstreamPR && branch != "main" {
 		g.log("ignoring branch %q", branch)
 		return nil
 	}
@@ -130,13 +130,16 @@ func ciResult(g *github, branch, conclusion, runURL string) error {
 	if err != nil {
 		return err
 	}
-	k := key{"break", "ci", branch}
+	k := key{"break", workflow, branch}
 	if conclusion == "success" {
 		return g.resolveBreaks(all, func(x key) bool { return x == k },
-			"CI passed on `"+branch+"`: "+runURL+". Closing.", runURL)
+			"`"+workflow+"` passed on `"+branch+"`: "+runURL+". Closing.", runURL)
 	}
-	body := fmt.Sprintf("CI failed on the dependency branch `%s`: %s\n\n"+
-		"Its auto-merge waits until CI is green. Fix the branch (or close the PR); this issue closes itself when CI passes on it.\n",
-		branch, runURL)
-	return g.reportBreak(all, k, "CI fails on "+branch, body, runURL)
+	what := "Fix the branch, or close its PR."
+	if branch == "main" {
+		what = "main is red: fix it there."
+	}
+	body := fmt.Sprintf("The `%s` workflow failed on `%s`: %s\n\n%s This issue closes itself when the workflow passes there again.\n",
+		workflow, branch, runURL, what)
+	return g.reportBreak(all, k, workflow+" fails on "+branch, body, runURL)
 }

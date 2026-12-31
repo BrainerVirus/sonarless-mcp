@@ -254,18 +254,18 @@ func TestCIResult(t *testing.T) {
 	f := newFakeGH()
 	g, _ := testGitHub(f)
 	branch := "dependabot/go_modules/golang.org/x/term-0.49.0"
-	if err := ciResult(g, branch, "failure", "u1"); err != nil {
+	if err := ciResult(g, "ci", branch, "failure", "u1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ciResult(g, branch, "failure", "u2"); err != nil {
+	if err := ciResult(g, "ci", branch, "failure", "u2"); err != nil {
 		t.Fatal(err)
 	}
-	if f.count("gh issue create --title CI fails on "+branch) != 1 || len(f.comments[1]) != 1 {
+	if f.count("gh issue create --title ci fails on "+branch) != 1 || len(f.comments[1]) != 1 {
 		t.Fatalf("writes %q comments %v", f.writes, f.comments)
 	}
 	// Other branches and conclusions are ignored.
 	for _, c := range [][2]string{{"feat/x", "failure"}, {branch, "cancelled"}} {
-		if err := ciResult(g, c[0], c[1], "u"); err != nil {
+		if err := ciResult(g, "ci", c[0], c[1], "u"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -273,17 +273,45 @@ func TestCIResult(t *testing.T) {
 		t.Errorf("ignored runs opened issues: %v", f.issues)
 	}
 	// A pass on another branch leaves it open; a pass on its branch closes it.
-	if err := ciResult(g, upstreamPR, "success", "u3"); err != nil {
+	if err := ciResult(g, "ci", upstreamPR, "success", "u3"); err != nil {
 		t.Fatal(err)
 	}
 	if f.issue(1)["state"] != "open" {
 		t.Error("a pass on another branch closed the issue")
 	}
-	if err := ciResult(g, branch, "success", "u4"); err != nil {
+	if err := ciResult(g, "ci", branch, "success", "u4"); err != nil {
 		t.Fatal(err)
 	}
 	if f.issue(1)["state"] != "closed" || len(f.comments[1]) != 2 {
 		t.Errorf("state %v comments %q", f.issue(1)["state"], f.comments[1])
+	}
+}
+
+func TestCIResultOnMain(t *testing.T) {
+	f := newFakeGH()
+	g, _ := testGitHub(f)
+	branch := "dependabot/cargo/zip-9.1.0"
+	for _, r := range [][3]string{
+		{"vulnerabilities", "main", "failure"},
+		{"vulnerabilities", branch, "failure"},
+		{"ci", "main", "success"}, // another workflow's pass closes nothing
+		{"vulnerabilities", branch, "success"},
+	} {
+		if err := ciResult(g, r[0], r[1], r[2], "https://run/"+r[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f.count("gh issue create --title vulnerabilities fails on main") != 1 || len(f.issues) != 2 {
+		t.Fatalf("want one issue per branch: %q", f.writes)
+	}
+	if f.issue(1)["state"] != "open" || f.issue(2)["state"] != "closed" {
+		t.Errorf("main %v, %s %v", f.issue(1)["state"], branch, f.issue(2)["state"])
+	}
+	if err := ciResult(g, "vulnerabilities", "main", "success", "https://run/fixed"); err != nil {
+		t.Fatal(err)
+	}
+	if f.issue(1)["state"] != "closed" {
+		t.Error("a pass on main left its issue open")
 	}
 }
 
