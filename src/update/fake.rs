@@ -94,6 +94,7 @@ pub fn archive(name: &str, binary: &[u8]) -> Vec<u8> {
     let bin = if zipped { "sonarless-mcp.exe" } else { "sonarless-mcp" };
     let files = [
         ("LICENSE", &b"MIT\n"[..]),
+        ("NOTICE", b"option-ext\n"),
         ("README.md", b"# sonarless-mcp\n"),
         (bin, binary),
     ];
