@@ -2,6 +2,12 @@
 
 All notable changes are generated from [Conventional Commits](https://www.conventionalcommits.org/) by semantic-release; GitHub Releases carry the same notes.
 
+## [0.26.2](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.26.1...v0.26.2) (2026-12-31)
+
+### Bug Fixes
+
+* say in the downloads where the source of option-ext is ([#87](https://github.com/BrainerVirus/sonarless-mcp/issues/87)) ([cc4af2a](https://github.com/BrainerVirus/sonarless-mcp/commit/cc4af2aa4170331bfabb775b3101562e8f2a1d9b))
+
 ## [0.26.1](https://github.com/BrainerVirus/sonarless-mcp/compare/v0.26.0...v0.26.1) (2026-12-24)
 
 ### Bug Fixes
