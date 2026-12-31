@@ -10,18 +10,18 @@ cargo zigbuild --release --locked --target "$target"
 
 mkdir -p dist
 pack=$(mktemp -d)
-cp LICENSE README.md "$pack/"
+cp LICENSE NOTICE README.md "$pack/"
 case "$archive" in
   windows_*)
     cp "target/$target/release/sonarless-mcp.exe" "$pack/"
     file="$PWD/dist/sonarless-mcp_$archive.zip"
-    (cd "$pack" && zip -q -9 "$file" LICENSE README.md sonarless-mcp.exe)
+    (cd "$pack" && zip -q -9 "$file" LICENSE NOTICE README.md sonarless-mcp.exe)
     ;;
   *)
     cp "target/$target/release/sonarless-mcp" "$pack/"
     # No macOS metadata files.
     file="$PWD/dist/sonarless-mcp_$archive.tar.gz"
-    COPYFILE_DISABLE=1 tar -C "$pack" -cf - LICENSE README.md sonarless-mcp | gzip -9 > "$file"
+    COPYFILE_DISABLE=1 tar -C "$pack" -cf - LICENSE NOTICE README.md sonarless-mcp | gzip -9 > "$file"
     ;;
 esac
 ls -l dist

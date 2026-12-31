@@ -1,0 +1,16 @@
+sonarless-mcp
+Copyright (c) 2026 Cristhofer Pincetti. MIT licensed; see LICENSE.
+
+Third-party code in the binary
+==============================
+
+option-ext, by Simon Ochsenreither
+Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/
+
+  Compiled in unchanged. Its source code is available at no charge from
+  https://crates.io/crates/option-ext and https://github.com/soc/option-ext.
+  Cargo.lock, at the tag of each release, has the version used.
+
+The binary also contains other Rust crates, each under its own license.
+Cargo.lock lists them, and deny.toml the licenses allowed:
+https://github.com/BrainerVirus/sonarless-mcp

@@ -27,7 +27,8 @@ allow = [
     "Zlib",
 ]
 
-# MPL-2.0 covers only its own files, which are used unchanged.
+# MPL-2.0 covers only its own files, which are used unchanged. NOTICE, packed in
+# every release archive, says where their source is: add a new exception there.
 exceptions = [{ crate = "option-ext", allow = ["MPL-2.0"] }]
 
 [licenses.private]

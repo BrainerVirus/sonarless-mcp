@@ -188,4 +188,4 @@ Report vulnerabilities privately, never in a public issue: see
   idea and CLI this project grew from (MIT).
 - [SonarSource/sonarqube-mcp-server](https://github.com/SonarSource/sonarqube-mcp-server) — the MCP server this shares.
 
-MIT licensed; see [LICENSE](LICENSE).
+MIT licensed; see [LICENSE](LICENSE), and [NOTICE](NOTICE) for third-party code.
